@@ -250,28 +250,102 @@ function readCode(gray, w, h, map, layout, decode) {
 // Share of printed bubble outlines found exactly where the layout puts them. A wrong
 // frame (wrong corners, or upside down) scores low and is never used.
 export const ALIGNED = 0.75;
+/** True when this bubble's printed outline is where the layout puts it. */
+function outlined(gray, w, h, map, b) {
+  let ring = 0;
+  for (let a = 0; a < 16; a += 1) {
+    const t = (a / 16) * Math.PI * 2;
+    const [px, py] = map(b.x + Math.cos(t) * b.r, b.y + Math.sin(t) * b.r);
+    ring += sample(gray, w, h, px, py);
+  }
+  ring /= 16;
+  // Paper just outside the outline, left and right (between neighbouring bubbles).
+  const gap = Math.max(...[-1, 1].map((d) => {
+    const [px, py] = map(b.x + d * (b.r + 0.45), b.y - b.r * 0.8);
+    return sample(gray, w, h, px, py);
+  }));
+  return gap - ring > Math.max(8, gap * 0.06);
+}
 function alignment(gray, w, h, map, layout) {
   const step = Math.max(1, Math.floor(layout.bubbles.length / 120));
   let hit = 0;
   let n = 0;
   for (let i = 0; i < layout.bubbles.length; i += step) {
-    const b = layout.bubbles[i];
-    let ring = 0;
-    for (let a = 0; a < 16; a += 1) {
-      const t = (a / 16) * Math.PI * 2;
-      const [px, py] = map(b.x + Math.cos(t) * b.r, b.y + Math.sin(t) * b.r);
-      ring += sample(gray, w, h, px, py);
-    }
-    ring /= 16;
-    // Paper just outside the outline, left and right (between neighbouring bubbles).
-    const gap = Math.max(...[-1, 1].map((d) => {
-      const [px, py] = map(b.x + d * (b.r + 0.45), b.y - b.r * 0.8);
-      return sample(gray, w, h, px, py);
-    }));
-    if (gap - ring > Math.max(8, gap * 0.06)) hit += 1;
+    if (outlined(gray, w, h, map, layout.bubbles[i])) hit += 1;
     n += 1;
   }
   return n ? hit / n : 0;
+}
+
+// Bent, folded or curled paper: the corners fit, but in the middle the bubbles are off, and one
+// row off reads the NEXT row's answer. Somewhere between "fits" and "one whole row off" there is
+// always a row (or a column, when it bends sideways) whose outlines are nowhere near the layout:
+// such a sheet is refused, never scored.
+export const BAND_ALIGNED = 0.6;
+function bent(gray, w, h, map, layout) {
+  const seen = layout.bubbles.map((b) => outlined(gray, w, h, map, b));
+  for (const axis of ['x', 'y']) {
+    const bands = new Map();
+    layout.bubbles.forEach((b, i) => {
+      const k = Math.round(b[axis] * 10);
+      const t = bands.get(k) || [0, 0];
+      bands.set(k, [t[0] + (seen[i] ? 1 : 0), t[1] + 1]);
+    });
+    // A row with few bubbles (True or False alone) is judged with the next: one smudge is not a bend.
+    let hit = 0;
+    let n = 0;
+    for (const k of [...bands.keys()].sort((a, b) => a - b)) {
+      hit += bands.get(k)[0];
+      n += bands.get(k)[1];
+      if (n < 4) continue;
+      if (hit / n < BAND_ALIGNED) return true;
+      hit = 0;
+      n = 0;
+    }
+    if (n >= 2 && hit / n < 0.5) return true;
+  }
+  return false;
+}
+
+/** Where a side marker really is (mm on the sheet), looked for around its place, or null. */
+function findSide(gray, w, h, map, side, black, reach) {
+  const step = side.size / 6;
+  const spots = [];
+  for (let dy = -reach; dy <= reach; dy += step) {
+    for (let dx = -reach / 2; dx <= reach / 2; dx += step) {
+      const [px, py] = map(side.x + dx, side.y + dy);
+      spots.push([dx, dy, sample(gray, w, h, px, py)]);
+    }
+  }
+  const values = spots.map((s) => s[2]).sort((a, b) => b - a);
+  const white = values[Math.floor(values.length * 0.2)];
+  if (white - black < 30) return null;
+  const on = spots.filter((s) => s[2] < (white + black) / 2);
+  const area = on.length * step * step;
+  if (area < side.size * side.size * 0.6 || area > side.size * side.size * 1.6) return null;
+  const mean = (i) => on.reduce((sum, p) => sum + p[i], 0) / on.length;
+  const mx = mean(0);
+  const my = mean(1);
+  // One square, not scattered dark spots.
+  if (on.some(([x, y]) => Math.abs(x - mx) > side.size || Math.abs(y - my) > side.size)) return null;
+  return [side.x + mx, side.y + my];
+}
+
+/**
+ * A version 2 sheet that is a little bent: the side markers show where its middle really is, and
+ * the upper and lower halves are each lined up by themselves. → a better map, or the same one.
+ */
+function straighten(gray, w, h, map, layout, black) {
+  if (!layout.sides) return map;
+  const F = layout.frame;
+  const [L, R] = layout.sides.map((s) => findSide(gray, w, h, map, s, black, layout.tier.row * 1.3));
+  if (!L || !R) return map;
+  const half = layout.sides[0].y;
+  const on = (p) => map(p[0], p[1]);
+  const upper = homography([[0, 0], [F.w, 0], [F.w, half], [0, half]], [[0, 0], [F.w, 0], R, L].map(on));
+  const lower = homography([[0, half], [F.w, half], [F.w, F.h], [0, F.h]], [L, R, [F.w, F.h], [0, F.h]].map(on));
+  if (!upper || !lower) return map;
+  return (x, y) => (y <= half ? upper(x, y) : lower(x, y));
 }
 
 const defaultDecode = (rgba, w, h) => jsQR(rgba, w, h, { inversionAttempts: 'dontInvert' })?.data ?? null;
@@ -303,7 +377,8 @@ export function readSheet(image, layout, { accept = () => true, decode = default
       const map = homography(frameCorners, [0, 1, 2, 3].map((i) => corners[(i + k) % 4]));
       if (!map) continue;
       const fit = alignment(gray, w, h, map, layout);
-      if (fit < ALIGNED) continue;
+      // A bent version 2 sheet may line up only after its side markers are used (checked below).
+      if (fit < (layout.sides ? ALIGNED - 0.25 : ALIGNED)) continue;
       const text = readCode(gray, w, h, map, layout, decode);
       const code = text && accept(text) ? text : null;
       const score = fit + (code ? 1 : 0);
@@ -312,10 +387,12 @@ export function readSheet(image, layout, { accept = () => true, decode = default
     if (chosen?.code) break;
   }
   if (!chosen) return { ok: false, error: 'alignment' };
-  const { map, code } = chosen;
+  const { code } = chosen;
 
   // Printed black (the markers) and the paper white beside each item's bubbles.
-  const black = frameCorners.reduce((s, [x, y]) => s + diskMean(gray, w, h, map, x, y, layout.marker * 0.25), 0) / 4;
+  const black = frameCorners.reduce((s, [x, y]) => s + diskMean(gray, w, h, chosen.map, x, y, layout.marker * 0.25), 0) / 4;
+  const map = straighten(gray, w, h, chosen.map, layout, black);
+  if (bent(gray, w, h, map, layout)) return { ok: false, error: 'bent' };
   const byItem = new Map();
   for (const b of layout.bubbles) {
     if (!byItem.has(b.item)) byItem.set(b.item, []);

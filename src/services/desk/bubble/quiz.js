@@ -11,7 +11,7 @@
  * Nothing leaves the computer: no AI and no internet are used to check.
  */
 
-import { sheetLayout, newSetId, parseSheetCode, LAYOUT_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
+import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
 import { parseAnswerKey, scoreSheet, hardestItems } from '../generators/answerSheets.js';
 
 export const QUIZ_FILE = 'KaTuro bubble quiz.json';
@@ -121,7 +121,8 @@ export const isTestFolderPath = (path) => {
 
 /**
  * A new quiz from the teacher's settings.
- *   setup: { title, section?, items, choices, paper, perPage, blanks?, learners: [{ name, lrn?, include? }], listPath? }
+ *   setup: { title, section?, items, choices, paper, perPage, blanks?, learners: [{ name, lrn?, include? }], listPath?,
+ *            parts? (instead of items and choices: [{ type, items, choices }], layout.js PART_TYPES) }
  * → { ok: true, quiz } or { ok: false, problems: [text] }
  */
 export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) {
@@ -136,7 +137,7 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
   const twice = lrns.filter((x, i) => lrns.indexOf(x) !== i);
   if (twice.length) problems.push(`The LRN ${twice[0]} is given to two learners. Please fix it.`);
   if (lrns.some((x) => !/^\d{12}$/.test(x))) problems.push('An LRN should have 12 digits. Fix or clear the ones marked.');
-  const layout = sheetLayout({ paper: setup.paper, perPage: Number(setup.perPage), items: Number(setup.items), choices: Number(setup.choices) });
+  const layout = sheetLayout({ paper: setup.paper, perPage: Number(setup.perPage), items: Number(setup.items), choices: Number(setup.choices), parts: setup.parts || null });
   if (!layout.ok) problems.push(layout.error);
   if (problems.length) return { ok: false, problems };
   return {
@@ -144,12 +145,13 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
     quiz: {
       kind: 'katuro-bubble-quiz',
       version: 1,
-      layout: LAYOUT_VERSION,
+      layout: layout.version,
       setId: newSetId(random),
       title,
       section: clean(setup.section),
       items: layout.items,
       choices: layout.choices,
+      ...(layout.parts ? { parts: layout.parts } : {}),
       paper: layout.paper,
       perPage: layout.perPage,
       blanks,
@@ -172,8 +174,12 @@ export function parseQuiz(text) {
   } catch {
     return null;
   }
-  if (q?.kind !== 'katuro-bubble-quiz' || q.layout !== LAYOUT_VERSION || !/^[A-Z0-9]{6}$/.test(q.setId || '')) return null;
-  if (!BUBBLE_PAPERS[q.paper] || !PER_PAGE.includes(q.perPage) || !CHOICE_SETS[q.choices]) return null;
+  if (q?.kind !== 'katuro-bubble-quiz' || ![LAYOUT_VERSION, PARTS_VERSION].includes(q.layout) || !/^[A-Z0-9]{6}$/.test(q.setId || '')) return null;
+  if (!BUBBLE_PAPERS[q.paper] || !PER_PAGE.includes(q.perPage)) return null;
+  if (q.layout === PARTS_VERSION) {
+    const { parts } = cleanParts(q.parts);
+    if (!parts || parts.reduce((n, p) => n + p.items, 0) !== q.items) return null;
+  } else if (q.parts || !CHOICE_SETS[q.choices]) return null;
   if (!Number.isInteger(q.items) || q.items < 1 || q.items > MAX_ITEMS || !Array.isArray(q.learners)) return null;
   return q;
 }
@@ -182,16 +188,26 @@ export const layoutOf = (quiz) => sheetLayout(quiz);
 
 /** What is wrong with a key (letters) for this quiz, or null when it fits. */
 export function keyProblem(key, quiz) {
-  const letters = CHOICE_SETS[quiz.choices] || CHOICE_SETS[4];
-  const bad = key.map((k, i) => (letters.includes(k) ? null : i + 1)).filter(Boolean);
-  if (bad.length) return `Item${bad.length > 1 ? 's' : ''} ${bad.slice(0, 5).join(', ')} in the key ${bad.length > 1 ? 'are' : 'is'} not one of ${letters.join(', ')}.`;
+  // With parts the length comes first: one answer too few or too many shifts every item after it.
+  if (quiz.parts && key.length !== quiz.items) return `The key has ${key.length} answers, but the quiz has ${quiz.items} items.`;
+  const bad = key.map((k, i) => (itemLetters(quiz, i + 1).includes(k) ? null : i + 1)).filter(Boolean);
+  if (bad.length) return `Item${bad.length > 1 ? 's' : ''} ${bad.slice(0, 5).join(', ')} in the key ${bad.length > 1 ? 'are' : 'is'} not one of ${itemLetters(quiz, bad[0]).join(', ')}.`;
   if (key.length !== quiz.items) return `The key has ${key.length} answers, but the quiz has ${quiz.items} items.`;
   return null;
 }
 
+const WORD_LETTER = { TRUE: 'T', TAMA: 'T', FALSE: 'F', MALI: 'F' };
+/** A typed key for a test with parts: "ABCDEF TTFTF…", "1. A 2. C", True/Tama, False/Mali; "Part I" lines are skipped. */
+function parsePartsKey(text) {
+  const lines = String(text || '').toUpperCase().split('\n').filter((l) => !l.trim().startsWith('PART '));
+  const words = lines.join(' ').replace(/ANSWER KEY/g, ' ').match(/[A-Z]+/g) || [];
+  const key = words.flatMap((w) => (WORD_LETTER[w] ? [WORD_LETTER[w]] : [...w]));
+  return key.length ? { key } : { key, error: 'empty' };
+}
+
 /** The teacher's typed key, checked against this quiz. → { key } or { error } */
 export function readKey(text, quiz) {
-  const { key, error } = parseAnswerKey(text);
+  const { key, error } = quiz.parts ? parsePartsKey(text) : parseAnswerKey(text);
   if (error) return { error: `The answer key: ${error}.` };
   const problem = keyProblem(key, quiz);
   return problem ? { error: problem } : { key };
@@ -212,6 +228,7 @@ export function sheetFromRead(quiz, res) {
 export const ERROR_TEXT = {
   corners: 'The four black corner squares were not all found. Retake the photo with the whole sheet in view, on a plain light surface.',
   alignment: 'The sheet could not be lined up (it may be from another quiz, folded, or blurry). Retake the photo.',
+  bent: 'The paper is bent, folded or curled, so the bubbles are not where they should be. Flatten it and retake the photo.',
   unreadable: 'This photo could not be opened.',
 };
 

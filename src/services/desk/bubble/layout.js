@@ -4,14 +4,70 @@
  * The sheet maker (sheetPdf.js) and the photo reader (reader.js) both use THIS file, so a
  * bubble is read exactly where it was printed. Layout version 1 must never change once
  * sheets are printed: a new design gets a new version number, and old quizzes keep theirs.
+ *   version 1: one set of choices (A–D or A–E) for the whole sheet
+ *   version 2: parts (True or False, Matching, Multiple choice), each with its own choices, and two
+ *              small side markers halfway down, so slightly bent paper is straightened when read
  *
  * Frame coordinates: the origin is the centre of the top-left corner marker, x to the
  * right, y down. The four corner markers' centres are (0,0), (W,0), (W,H), (0,H).
  */
 
 export const LAYOUT_VERSION = 1;
+export const PARTS_VERSION = 2;
 export const MAX_ITEMS = 100;
 export const CHOICE_SETS = { 4: ['A', 'B', 'C', 'D'], 5: ['A', 'B', 'C', 'D', 'E'] };
+
+// The kinds of parts a test can have (version 2). counts = how many choices it may have.
+export const PART_TYPES = {
+  mc: { label: 'Multiple choice', counts: [3, 4, 5, 6], start: 4 },
+  tf: { label: 'True or False', counts: [2], start: 2 },
+  match: { label: 'Matching type', counts: [3, 4, 5, 6, 7, 8, 9, 10], start: 6 },
+};
+export const MAX_PARTS = 6;
+const ABC = 'ABCDEFGHIJ';
+/** The letters of a part: T and F, or A, B, C… */
+export const partLetters = (p) => (p?.type === 'tf' ? ['T', 'F'] : [...ABC.slice(0, Number(p?.choices) || 4)]);
+
+/** Parts as given (a setup form, a saved quiz, the phone), checked. → { parts } or { error } */
+export function cleanParts(raw) {
+  if (!Array.isArray(raw) || !raw.length) return { error: 'Add at least one part.' };
+  if (raw.length > MAX_PARTS) return { error: `A test can have up to ${MAX_PARTS} parts.` };
+  const parts = [];
+  for (const [i, p] of raw.entries()) {
+    const type = Object.keys(PART_TYPES).includes(p?.type) ? p.type : null;
+    const items = Number(p?.items);
+    if (!type) return { error: `Part ${i + 1}: choose the kind of part.` };
+    if (!Number.isInteger(items) || items < 1 || items > MAX_ITEMS) return { error: `Part ${i + 1}: enter the number of items.` };
+    const choices = type === 'tf' ? 2 : Number(p.choices);
+    if (!PART_TYPES[type].counts.includes(choices)) return { error: `Part ${i + 1}: choose how many choices.` };
+    parts.push({ type, items, choices });
+  }
+  const total = parts.reduce((n, p) => n + p.items, 0);
+  if (total > MAX_ITEMS) return { error: `The most is ${MAX_ITEMS} items in all.` };
+  return { parts };
+}
+
+/** The choices of one item of a test (T/F, A–F…), by its number. */
+export function itemLetters(quiz, item) {
+  if (!Array.isArray(quiz?.parts)) return CHOICE_SETS[quiz?.choices] || CHOICE_SETS[4];
+  let last = 0;
+  for (const p of quiz.parts) {
+    last += p.items;
+    if (item <= last) return partLetters(p);
+  }
+  return [];
+}
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+/** Each part with its heading and item numbers. → [{ title, type, from, to, letters }] */
+export function partRanges(quiz) {
+  let from = 1;
+  return (quiz?.parts || []).map((p, i) => {
+    const r = { title: `Part ${ROMAN[i]}: ${PART_TYPES[p.type].label}`, type: p.type, from, to: from + p.items - 1, letters: partLetters(p) };
+    from += p.items;
+    return r;
+  });
+}
 
 export const BUBBLE_PAPERS = {
   a4: { label: 'A4', width: 210, height: 297 },
@@ -52,11 +108,11 @@ export function pageCells(paper, perPage) {
  * → { ok: true, frame: { w, h }, tier, header, qr, bubbles: [{ item, choice, letter, x, y, r }],
  *     numbers: [{ item, x, y }], capacity, cell } or { ok: false, error, capacity }
  */
-export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4 } = {}) {
+export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4, parts = null } = {}) {
   const cells = pageCells(paper, perPage);
   const letters = CHOICE_SETS[choices];
   if (!cells.length) return { ok: false, error: 'Choose a paper size and how many sheets go on one page.', capacity: 0 };
-  if (!letters) return { ok: false, error: 'Choices must be A to D or A to E.', capacity: 0 };
+  if (!parts && !letters) return { ok: false, error: 'Choices must be A to D or A to E.', capacity: 0 };
   const t = tierFor(perPage);
   const cell = cells[0];
   const m = t.marker;
@@ -77,6 +133,7 @@ export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4 } = 
   const gy1 = frame.h - m / 2 - 1.5;
   const gx0 = m / 2 + 1;
   const gx1 = frame.w - m / 2 - 1;
+  if (parts) return partsLayout({ parts, paper, perPage, t, m, cell, frame, header, qr, gx0, gx1, gy0, gy1 });
   const colW = t.num + choices * t.pitch + t.colGap;
   const maxRows = Math.floor((gy1 - gy0) / t.row);
   const maxCols = Math.floor((gx1 - gx0 + t.colGap) / colW);
@@ -102,6 +159,54 @@ export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4 } = 
   return { ok: true, version: LAYOUT_VERSION, paper, perPage, items: n, choices, frame, tier: t, marker: m, header, qr, bubbles, numbers, capacity, cell, pad: CELL_PAD };
 }
 
+/**
+ * Version 2: the parts side by side, left to right. A part starts at the top of a new column under
+ * its heading (a long one goes on in the next column). All columns share the same rows; the fewest
+ * rows that fit the width are used.
+ */
+function partsLayout({ parts: raw, paper, perPage, t, m, cell, frame, header, qr, gx0, gx1, gy0, gy1 }) {
+  const { parts, error } = cleanParts(raw);
+  if (error) return { ok: false, error, capacity: 0 };
+  const head = t.row * 1.15; // the part's heading
+  const maxRows = Math.floor((gy1 - gy0 - head) / t.row);
+  const gap = t.colGap + 1;
+  const widthOf = (choices) => t.num + choices * t.pitch;
+  const total = parts.reduce((n, p) => n + p.items, 0);
+  let rows = 0;
+  for (let r = 1; r <= maxRows && !rows; r += 1) {
+    const need = parts.reduce((w, p) => w + Math.ceil(p.items / r) * (widthOf(p.choices) + gap), -gap);
+    if (need <= gx1 - gx0) rows = r;
+  }
+  if (!rows) return { ok: false, error: `These parts (${total} items) do not fit when ${perPage} sheet${perPage > 1 ? 's' : ''} share a page. Use fewer sheets per page, a bigger paper, or fewer items.`, capacity: 0 };
+  const gridW = parts.reduce((w, p) => w + Math.ceil(p.items / rows) * (widthOf(p.choices) + gap), -gap);
+  const bubbles = [];
+  const numbers = [];
+  const headings = [];
+  let x = gx0 + (gx1 - gx0 - gridW) / 2;
+  let item = 0;
+  for (const part of partRanges({ parts })) {
+    const colW = widthOf(part.letters.length) + gap;
+    const n = part.to - part.from + 1;
+    const cols = Math.ceil(n / rows);
+    headings.push({ text: part.title, x, y: gy0 + head * 0.62, w: cols * colW - gap });
+    for (let i = 0; i < n; i += 1) {
+      item += 1;
+      const at = item;
+      const cx = x + Math.floor(i / rows) * colW;
+      const cy = gy0 + head + (i % rows) * t.row + t.row / 2;
+      numbers.push({ item: at, x: cx + t.num - 1.2, y: cy });
+      part.letters.forEach((letter, c) => bubbles.push({ item: at, choice: c, letter, x: cx + t.num + c * t.pitch + t.pitch / 2, y: cy, r: t.bubble / 2 }));
+    }
+    x += cols * colW;
+  }
+  const side = { y: frame.h / 2, size: m * 0.5 };
+  return {
+    ok: true, version: PARTS_VERSION, paper, perPage, items: total, choices: Math.max(...parts.map((p) => p.choices)), parts,
+    frame, tier: t, marker: m, header, qr, bubbles, numbers, headings, capacity: total, cell, pad: CELL_PAD,
+    sides: [{ x: 0, ...side }, { x: frame.w, ...side }],
+  };
+}
+
 /** The most items each "sheets per page" choice holds, for the settings screen. */
 export function capacities(paper, choices) {
   return Object.fromEntries(PER_PAGE.map((k) => [k, sheetLayout({ paper, perPage: k, items: 1, choices }).capacity]));
@@ -125,7 +230,7 @@ export function cutStackOrder(count, perPage) {
 export const paperCount = (count, perPage) => Math.ceil(Math.max(0, count) / perPage);
 
 // ── The learner code printed in the QR code ─────────────────────
-// "KT1:<set>:<nnn>" — set = 6 letters/digits naming this quiz, nnn = the learner's number
+// "KT1:<set>:<nnn>" (version 2 sheets: "KT2:…", which older KaTuro Apps leave alone) — set = 6 letters/digits naming this quiz, nnn = the learner's number
 // in the list (000 = a blank sheet). Only QR "alphanumeric" characters, so it stays small.
 const SET_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -135,12 +240,12 @@ export function newSetId(random = Math.random) {
   return s;
 }
 
-export function sheetCode(setId, number) {
-  return `KT1:${setId}:${String(number).padStart(3, '0')}`;
+export function sheetCode(setId, number, version = LAYOUT_VERSION) {
+  return `KT${version}:${setId}:${String(number).padStart(3, '0')}`;
 }
 
 /** → { setId, number } or null. */
 export function parseSheetCode(text) {
-  const m = String(text || '').trim().match(/^KT1:([A-Z0-9]{6}):(\d{3})$/);
+  const m = String(text || '').trim().match(/^KT[12]:([A-Z0-9]{6}):(\d{3})$/);
   return m ? { setId: m[1], number: Number(m[2]) } : null;
 }

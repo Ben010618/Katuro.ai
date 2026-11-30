@@ -1,16 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import {
-  sheetLayout, capacities, cutStackOrder, paperCount, sheetCode, parseSheetCode, newSetId, MAX_ITEMS, BUBBLE_PAPERS, PER_PAGE,
+  cleanParts, itemLetters, partRanges, sheetLayout, capacities, cutStackOrder, paperCount, sheetCode, parseSheetCode, newSetId, MAX_ITEMS, BUBBLE_PAPERS, PER_PAGE,
 } from './layout';
 import { qrModules, sheetsOf, buildBubbleSheetsPdf } from './sheetPdf';
 import { readSheet, homography } from './reader';
+import { keyProblem, newQuiz, parseQuiz, readKey } from './quiz';
+import { createScanSession } from './scanSession';
+import { scoreSheet } from '../generators/answerSheets';
 
 /**
  * A pretend phone photo of a filled-in sheet: the layout drawn in millimetres, seen
  * through a perspective (tilted phone), with uneven light, noise and a background.
  * marks: { item: letter | [letters] | { letter, gray } }
  */
-function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, rotate180 = false }) {
+function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, rotate180 = false, bendY = 0, bendX = 0 }) {
   const F = layout.frame;
   const m = layout.marker;
   const toFrame = homography(corners, [[0, 0], [F.w, 0], [F.w, F.h], [0, F.h]]);
@@ -34,6 +37,7 @@ function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, 
   const ink = (x, y) => {
     if (x < -m / 2 - 3 || y < -m / 2 - 3 || x > F.w + m / 2 + 3 || y > F.h + m / 2 + 3) return 110; // table
     for (const [cx, cy] of [[0, 0], [F.w, 0], [F.w, F.h], [0, F.h]]) if (Math.abs(x - cx) <= m / 2 && Math.abs(y - cy) <= m / 2) return 20;
+    for (const s of layout.sides || []) if (Math.abs(x - s.x) <= s.size / 2 && Math.abs(y - s.y) <= s.size / 2) return 20;
     const q = layout.qr;
     if (x >= q.x && y >= q.y && x < q.x + q.size && y < q.y + q.size) return mods[Math.floor((y - q.y) / mod)][Math.floor((x - q.x) / mod)] ? 20 : 238;
     for (const b of hash.get(`${Math.floor(x / 3)},${Math.floor(y / 3)}`) || []) {
@@ -49,7 +53,11 @@ function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, 
   const noise = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 14; };
   for (let py = 0; py < height; py += 1) {
     for (let px = 0; px < width; px += 1) {
-      const [x, y] = toFrame(px + 0.5, py + 0.5);
+      // Bent paper: the middle is shifted (mm), the corners are where they should be.
+      const [x0, y0] = toFrame(px + 0.5, py + 0.5);
+      const bow = (v, size) => Math.sin(Math.PI * Math.min(1, Math.max(0, v / size)));
+      const x = x0 + bendX * bow(x0, F.w);
+      const y = y0 + bendY * bow(y0, F.h);
       const light = 0.75 + 0.25 * (px / width);
       gray[py * width + px] = Math.max(0, Math.min(255, ink(x, y) * light + noise()));
     }
@@ -163,5 +171,104 @@ describe('reading a photo of a sheet', () => {
     const gray = new Uint8Array(width * height).fill(200);
     for (let i = 0; i < 4000; i += 1) gray[(i * 7919) % gray.length] = 30;
     expect(readSheet({ gray, width, height }, layout, { accept })).toEqual({ ok: false, error: 'corners' });
+  });
+});
+
+// A sheet per page, like the tests teachers print: matching, true or false, multiple choice.
+const PARTS = [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10 }, { type: 'mc', items: 10, choices: 4 }];
+const answersFor = (layout) => Object.fromEntries(Array.from({ length: layout.items }, (_, i) => {
+  const row = layout.bubbles.filter((b) => b.item === i + 1);
+  return [i + 1, i % 7 === 6 ? '' : row[(i * 5 + 1) % row.length].letter];
+}));
+const marksOf = (answers) => Object.fromEntries(Object.entries(answers).filter(([, a]) => a));
+
+describe('bent paper is never scored wrong', () => {
+  it.each([[sheetLayout({ paper: 'a4', perPage: 1, items: 50 }), 'KT1:ABC234:001'], [sheetLayout({ paper: 'a4', perPage: 1, parts: PARTS }), 'KT2:ABC234:001']])('every bend either reads right or is refused', (layout, code) => {
+    const want = answersFor(layout);
+    const outcomes = [];
+    for (const bend of [{ bendY: 2 }, { bendY: 3 }, { bendY: 4 }, { bendY: 5 }, { bendY: 6.6 }, { bendY: -4 }, { bendY: -6.6 }, { bendX: 3 }, { bendX: 6.6 }]) {
+      const r = readSheet(photo(layout, { code, marks: marksOf(want), corners: tilted, ...bend }), layout);
+      if (!r.ok) { outcomes.push(r.error); continue; }
+      const wrong = Object.keys(want).filter((i) => r.answers[i] !== want[i] && r.answers[i] !== '?');
+      expect(wrong, JSON.stringify(bend)).toEqual([]);
+      outcomes.push('read');
+    }
+    expect(outcomes.filter((o) => o !== 'read').every((o) => ['bent', 'alignment'].includes(o))).toBe(true);
+    expect(outcomes).toContain('bent');
+  }, 120000);
+});
+
+describe('sheets with parts (version 2)', () => {
+  it('every part has its own choices, numbered on; all bubbles and headings inside the markers', () => {
+    const L = sheetLayout({ paper: 'a4', perPage: 1, parts: PARTS });
+    expect(L).toMatchObject({ ok: true, version: 2, items: 25 });
+    expect(partRanges(L).map((p) => [p.title, p.from, p.to, p.letters.join('')])).toEqual([
+      ['Part I: Matching type', 1, 5, 'ABCDEF'], ['Part II: True or False', 6, 15, 'TF'], ['Part III: Multiple choice', 16, 25, 'ABCD'],
+    ]);
+    expect(itemLetters(L, 6)).toEqual(['T', 'F']);
+    expect(L.bubbles).toHaveLength(5 * 6 + 10 * 2 + 10 * 4);
+    for (const perPage of PER_PAGE) for (const paper of Object.keys(BUBBLE_PAPERS)) {
+      const l = sheetLayout({ paper, perPage, parts: PARTS });
+      if (!l.ok) { expect(l.error).toMatch(/do not fit/); continue; }
+      for (const b of l.bubbles) {
+        expect(b.x - b.r).toBeGreaterThan(l.marker / 2);
+        expect(b.x + b.r).toBeLessThan(l.frame.w - l.marker / 2);
+        expect(b.y - b.r).toBeGreaterThan(l.header.y + l.header.h);
+        expect(b.y + b.r).toBeLessThan(l.frame.h - l.marker / 2);
+      }
+      for (let i = 0; i < l.bubbles.length; i += 1) for (let j = i + 1; j < l.bubbles.length; j += 1) {
+        const [a, b] = [l.bubbles[i], l.bubbles[j]];
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r);
+      }
+    }
+  });
+
+  it('what cannot be printed is said plainly', () => {
+    expect(cleanParts([]).error).toMatch(/at least one part/);
+    expect(cleanParts([{ type: 'essay', items: 5 }]).error).toMatch(/kind of part/);
+    expect(cleanParts([{ type: 'constructor', items: 5, choices: 4 }]).error).toMatch(/kind of part/);
+    expect(cleanParts([{ type: 'mc', items: 0, choices: 4 }]).error).toMatch(/number of items/);
+    expect(cleanParts([{ type: 'mc', items: 5, choices: 26 }]).error).toMatch(/how many choices/);
+    expect(cleanParts([{ type: 'mc', items: 60, choices: 4 }, { type: 'tf', items: 60 }]).error).toMatch(/most is 100/);
+    expect(sheetLayout({ paper: 'a4', perPage: 8, parts: [{ type: 'match', items: 90, choices: 10 }] }).error).toMatch(/do not fit/);
+  });
+
+  it('read from a tilted photo, upside down too; printed as a PDF', async () => {
+    const L = sheetLayout({ paper: 'a4', perPage: 1, parts: PARTS });
+    const want = answersFor(L);
+    for (const rotate180 of [false, true]) {
+      const r = readSheet(photo(L, { code: 'KT2:ABC234:007', marks: marksOf(want), corners: tilted, rotate180 }), L);
+      expect(r).toMatchObject({ ok: true, code: 'KT2:ABC234:007', answers: want });
+    }
+    const res = newQuiz({ title: 'Values Ed', items: 1, choices: 4, parts: PARTS, paper: 'a4', perPage: 1, learners: [{ name: 'Cruz, Ana' }] });
+    expect(res.ok).toBe(true);
+    expect((await buildBubbleSheetsPdf(res.quiz)).length).toBeGreaterThan(1000);
+    expect(parseQuiz(JSON.stringify(res.quiz))).toEqual(res.quiz);
+    expect(parseQuiz(JSON.stringify({ ...res.quiz, items: 24 }))).toBeNull();
+    expect(parseQuiz(JSON.stringify({ ...res.quiz, layout: 1 }))).toBeNull(); // parts never read as an old sheet
+  }, 60000);
+
+  it('an older sheet is never read with the new layout, nor a new one with the old', () => {
+    const v1 = sheetLayout({ paper: 'a4', perPage: 1, items: 25 });
+    const v2 = sheetLayout({ paper: 'a4', perPage: 1, parts: PARTS });
+    expect(readSheet(photo(v2, { code: 'KT2:ABC234:001', marks: marksOf(answersFor(v2)), corners: tilted }), v1).ok).toBe(false);
+    expect(readSheet(photo(v1, { code: 'KT1:ABC234:001', marks: marksOf(answersFor(v1)), corners: tilted }), v2).ok).toBe(false);
+    expect(parseSheetCode(sheetCode('ABC234', 5, 2))).toEqual({ setId: 'ABC234', number: 5 });
+    expect(sheetCode('ABC234', 5)).toBe('KT1:ABC234:005'); // unchanged
+  }, 60000);
+
+  it('the key: typed, checked per part, scanned, scored', () => {
+    const quiz = newQuiz({ title: 'T', parts: PARTS, paper: 'a4', perPage: 1, learners: [{ name: 'A' }] }).quiz;
+    const letters = 'FEDCB' + 'TFTFTFTFTF' + 'ABCDABCDAB';
+    expect(readKey('Part I\n1. F 2. E 3. D 4. C 5. B\nPart II\nTrue False Tama Mali T F T F T F\nPart III\nABCDABCDAB', quiz).key.join('')).toBe(letters);
+    expect(readKey(letters, quiz).key).toHaveLength(25);
+    expect(readKey(letters.slice(1), quiz).error).toMatch(/24 answers/);
+    expect(keyProblem([...('G' + letters.slice(1))], quiz)).toMatch(/Item 1 .* A, B, C, D, E, F/);
+    expect(keyProblem([...(letters.slice(0, 5) + 'A' + letters.slice(6))], quiz)).toMatch(/Item 6 .* T, F/);
+    const session = createScanSession(quiz, { mode: 'key' });
+    const read = { ok: true, code: null, answers: Object.fromEntries([...letters].map((a, i) => [i + 1, a])) };
+    session.feed(read);
+    expect(session.feed(read)).toEqual({ status: 'key', key: [...letters] });
+    expect(scoreSheet({ answers: read.answers }, [...letters]).score).toBe(25);
   });
 });

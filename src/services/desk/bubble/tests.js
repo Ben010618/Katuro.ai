@@ -68,6 +68,7 @@ export function testSummary({ path, quiz, check = null, photos = 0 }) {
     setId: quiz.setId,
     items: quiz.items,
     choices: quiz.choices,
+    ...(quiz.parts ? { parts: quiz.parts } : {}),
     learners: quiz.learners.length,
     hasKey: Boolean(keyOf(quiz, check)),
     recordPath: quiz.recordPath || null,

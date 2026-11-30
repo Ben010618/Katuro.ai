@@ -82,8 +82,21 @@ export async function buildBubbleSheetsPdf(quiz) {
         page.drawRectangle({ x: px * PT, y: Y(py), width: m * PT, height: m * PT, color: black });
       }
 
+      // Side markers and part headings (version 2 sheets).
+      for (const sd of layout.sides || []) {
+        const [px, py] = P(sd.x - sd.size / 2, sd.y + sd.size / 2);
+        page.drawRectangle({ x: px * PT, y: Y(py), width: sd.size * PT, height: sd.size * PT, color: black });
+      }
+      for (const hd of layout.headings || []) {
+        const [px, py] = P(hd.x, hd.y);
+        const hs = layout.tier.font * 0.85;
+        // A heading wider than its part (two True or False columns are narrow) is made smaller, never cut.
+        const wide = bold.widthOfTextAtSize(pdfSafe(hd.text), hs) / PT;
+        text(pdfSafe(hd.text), px, py, hs * Math.min(1, hd.w / wide), bold, black);
+      }
+
       // Learner code.
-      const mods = qrModules(sheetCode(quiz.setId, sheet.number));
+      const mods = qrModules(sheetCode(quiz.setId, sheet.number, layout.version));
       const mod = layout.qr.size / mods.length;
       mods.forEach((row, r) => row.forEach((dark, c) => {
         if (!dark) return;

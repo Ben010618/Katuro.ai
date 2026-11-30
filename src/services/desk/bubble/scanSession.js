@@ -10,11 +10,12 @@
  *   mode 'sheets': learners' answered sheets → { status: 'accepted', sheet } (sheetFromRead form)
  *   mode 'key':    one sheet filled as the answer key → { status: 'key', key: ['A', …] }
  */
-import { parseSheetCode } from './layout.js';
+import { itemLetters, parseSheetCode } from './layout.js';
 
 export const SCAN_STATUS = {
   searching: 'Point the camera at a sheet: all four black corners in view.',
   adjust: 'Almost: hold the phone straight above the sheet, a little closer.',
+  bent: 'The paper is bent or curled. Press it flat on the table.',
   steady: 'Hold still…',
   accepted: 'Got it. Next sheet.',
   held: 'Got it. Next sheet.',
@@ -74,7 +75,7 @@ export function createScanSession(quiz, { mode = 'sheets', taken = [] } = {}) {
     if (!res?.ok) {
       if (res?.error === 'corners') { justTaken = ''; justAnswers = null; } // the sheet left the camera
       last = '';
-      return { status: res?.error === 'corners' ? 'searching' : 'adjust' };
+      return { status: res?.error === 'corners' ? 'searching' : res?.error === 'bent' ? 'bent' : 'adjust' };
     }
     const code = res.code ? parseSheetCode(res.code) : null;
     if (code && code.setId !== quiz.setId) { last = ''; return { status: 'otherQuiz' }; }
@@ -85,7 +86,7 @@ export function createScanSession(quiz, { mode = 'sheets', taken = [] } = {}) {
     // Two readings agree.
     if (mode === 'key') {
       const key = Array.from({ length: quiz.items }, (_, i) => res.answers[i + 1] || '');
-      const unclear = key.map((k, i) => (/^[A-E]$/.test(k) ? null : i + 1)).filter(Boolean);
+      const unclear = key.map((k, i) => (itemLetters(quiz, i + 1).includes(k) ? null : i + 1)).filter(Boolean);
       if (unclear.length) return { status: 'unclear', items: unclear };
       return { status: 'key', key };
     }
