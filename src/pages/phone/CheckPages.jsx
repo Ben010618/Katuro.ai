@@ -1,12 +1,12 @@
 /** The pages inside Check (CheckHub.jsx): tests, one test, a new test, printing, results, help. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BarChart3, CheckCircle2, ChevronRight, ClipboardCheck, FileText, KeyRound, Loader2, Plus, Printer, ScanLine, Trash2 } from 'lucide-react';
 import PartsEditor from '../../components/bubble/PartsEditor';
 import SheetPreview from '../../components/bubble/SheetPreview';
-import { BUBBLE_PAPERS, PER_PAGE, cleanParts, paperCount, partRanges, sheetLayout } from '../../services/desk/bubble/layout';
+import { BUBBLE_PAPERS, PER_PAGE, START_PARTS, cleanParts, paperCount, partRanges, sheetLayout } from '../../services/desk/bubble/layout';
 import { testReport } from '../../services/desk/bubble/tests';
 import { cachedClasses, loadClass } from '../../services/link/scoreEntry';
-import { checkOf, copyOf, dropCheck, keepCopy, stateBadge } from '../../services/link/phoneChecks';
+import { checkOf, copyOf, dropCheck, keepCopy, keyInUse, stateBadge } from '../../services/link/phoneChecks';
 import { isOffline, isOldDesk, testLine } from '../../services/link/phoneTests';
 import { printSheets, sheetsToPrint } from '../../services/link/phonePrint';
 
@@ -53,7 +53,7 @@ export function TestPage({ client, test, entry, onCheck, onPrint, onReport }) {
     return () => { alive = false; };
   }, [client, test]);
   const quiz = opened?.quiz;
-  const key = entry?.key || opened?.answerKey || checkOf(test.path)?.answerKey;
+  const key = keyInUse(checkOf(test.path), opened?.answerKey);
   const badge = stateBadge(entry);
   return (
     <div className="space-y-4">
@@ -82,10 +82,11 @@ export function TestPage({ client, test, entry, onCheck, onPrint, onReport }) {
 export function NewTestPage({ client, onMade }) {
   const [classes, setClasses] = useState(() => cachedClasses().list || []);
   const [cls, setCls] = useState(null);
-  const [f, setF] = useState({ recordPath: '', title: '', column: '', mode: 'mc', items: 20, choices: 4, parts: [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }], paper: 'a4', perPage: 1 });
+  const [f, setF] = useState({ recordPath: '', title: '', column: '', mode: 'mc', items: 20, choices: 4, parts: START_PARTS, paper: 'a4', perPage: 1 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const wanted = useRef('');
   useEffect(() => {
     let alive = true;
     client.request('classes').then((r) => alive && setClasses(r.classes)).catch((err) => alive && isOffline(err) && setError('A new test is made on KaTuroDesk: connect to the same Wi-Fi first.'));
@@ -94,7 +95,8 @@ export function NewTestPage({ client, onMade }) {
   const pick = (recordPath) => {
     set({ recordPath, column: '' });
     setCls(null);
-    if (recordPath) loadClass(client, recordPath).then((r) => setCls(r.cls)).catch((err) => setError(err.message));
+    wanted.current = recordPath; // a late answer for a class chosen before is not used
+    if (recordPath) loadClass(client, recordPath).then((r) => { if (wanted.current === recordPath) setCls(r.cls); }).catch((err) => { if (wanted.current === recordPath) setError(err.message); });
   };
   const shape = f.mode === 'parts' ? { parts: f.parts } : { items: Number(f.items), choices: Number(f.choices) };
   const layout = sheetLayout({ paper: f.paper, perPage: Number(f.perPage), ...shape });
@@ -201,9 +203,9 @@ export function PickTest({ tests, icon, onPick, hint }) {
 /** Results: what was checked on this phone, what needs the teacher first. */
 export function ResultsPage({ checked, onOpen, onChanged }) {
   if (!checked.length) return <Empty title="Nothing checked yet" hint="Tap the camera below and hold the phone over a KaTuro bubble sheet." />;
-  const order = { needs: 0, ready: 1, recorded: 2 };
+  const order = { needs: 0, ready: 1, waiting: 2, recorded: 3 };
   const drop = (e) => {
-    if (!window.confirm(`Remove the ${e.review.rows.length} sheet(s) of "${e.test.title}" from this phone?${e.state === 'recorded' ? '' : ' Their scores are not in your class record yet.'}`)) return;
+    if (!window.confirm(`Remove the ${e.review.rows.length} sheet(s) of "${e.test.title}" from this phone?${e.state === 'recorded' ? '' : ' Their scores are not in your class record yet.'}${e.check.unsent ? ' KaTuroDesk does not have them yet.' : ' KaTuroDesk keeps its copy.'}`)) return;
     dropCheck(e.path);
     onChanged();
   };
@@ -224,14 +226,15 @@ export function ReportPage({ client, test }) {
   const [state, setState] = useState(() => {
     const copy = copyOf(test.path);
     const c = checkOf(test.path);
-    return { report: copy && c ? testReport(copy.quiz, copy.answerKey || c.answerKey, c.sheets, c.decisions) : null, from: 'phone', busy: true, note: '' };
+    return { report: copy && c ? testReport(copy.quiz, keyInUse(c, copy.answerKey), c.sheets, c.decisions) : null, from: 'phone', busy: true, note: '' };
   });
   useEffect(() => {
     let alive = true;
     client.request('testResults', { path: test.path }).then((r) => {
       if (!alive) return;
       // Not sent yet (or nothing checked there): what is on this phone says more.
-      setState((s) => (s.report && s.report.checked > r.report.checked ? { ...s, busy: false } : { report: r.report, from: 'desk', busy: false, note: '' }));
+      const waiting = checkOf(test.path);
+      setState((s) => (s.report && (waiting?.unsent || waiting?.keyWaiting || s.report.checked > r.report.checked) ? { ...s, busy: false } : { report: r.report, from: 'desk', busy: false, note: '' }));
     }).catch((err) => alive && setState((s) => ({ ...s, busy: false, note: isOldDesk(err) ? 'Update KaTuroDesk to see what was checked there too.' : isOffline(err) ? 'From this phone (KaTuroDesk can’t be reached).' : err.message })));
     return () => { alive = false; };
   }, [client, test.path]);
@@ -271,7 +274,7 @@ const HELP = [
   ['Print', 'Print sheets → Print. Use 100% size (Actual size). Cut and stack when there is more than one sheet on a page.'],
   ['Answer key', 'Shade one sheet with the right answers and scan it, or type the letters.'],
   ['Check', 'Tap the camera. Hold the phone straight above a sheet on a flat table, all four black corners in view. It beeps and goes on by itself.'],
-  ['Bent paper', 'KaTuro refuses a bent or curled sheet instead of guessing. Press it flat and scan again.'],
+  ['Bent paper', 'KaTuro does not guess on a bent or curled sheet: press it flat and scan again, or decide the item it shows you.'],
   ['Needs you', 'Two marks, a light mark, or no name: you decide. KaTuro never guesses an answer.'],
   ['Save the scores', 'Results → the test → Next. The scores go to your class record, after a backup.'],
   ['No Wi-Fi', 'Tests opened before can be checked anywhere. The scores go to KaTuroDesk when you are back on the same Wi-Fi.'],

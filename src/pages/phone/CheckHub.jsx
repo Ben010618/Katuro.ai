@@ -108,6 +108,14 @@ export default function CheckHub({ client, online, deskName, initials, shown, pa
     };
   }, [shown]);
 
+  // Check left while a test is being checked (a file shared from another app): the camera closes; every
+  // sheet is already kept.
+  useEffect(() => {
+    if (shown) return undefined;
+    const t = setTimeout(() => setChecking(null), 0);
+    return () => clearTimeout(t);
+  }, [shown]);
+
   const entryOf = (path) => checked.find((c) => c.path === path);
   const waiting = queuedRecordings().length;
   const active = IN_BAR[page.id] || (page.id === 'home' ? 'home' : '');
@@ -201,7 +209,7 @@ export default function CheckHub({ client, online, deskName, initials, shown, pa
           )))}
         </div>
       </nav>
-      {checking && <TestCheck client={client} kind="bubble" start={checking.start || null} paused={paused} onClose={done} onSent={onSent} />}
+      {checking && shown && <TestCheck client={client} kind="bubble" start={checking.start || null} paused={paused} onClose={done} onSent={onSent} />}
     </div>
   );
 }

@@ -95,12 +95,34 @@ describe('phone Tests requests (KaTuroDesk side)', () => {
     expect(Object.keys(saved.sheets).sort()).toEqual([`${FOLDER}/Photos/IMG_1.jpg`, 'phone:dev-1:Scan 001', 'phone:dev-1:x', 'phone:other:Scan 001']);
     expect(saved.sheets['phone:dev-1:x']).toEqual({ ok: true, number: null, answers: { 1: '?', 2: '?', 3: '?', 4: '?' }, notes: {} }); // odd marks are never an answer
     expect(saved.decisions).toEqual({ 'phone:other:Scan 001': { skip: true }, 'phone:dev-1:Scan 001': { learner: 1, answers: { 4: 'D' } } });
-    await ask('testSheets', { path: PATH, sheets: { 'Scan 001': sheets['Scan 001'] }, decisions: { 'Scan 001': { answers: { 4: 'D' } } } }, device); // sent again: replaced, not doubled
+    await ask('testSheets', { path: PATH, sheets: { 'Scan 001': sheets['Scan 001'] }, decisions: { 'Scan 001': { answers: { 4: 'D' } } } }, device); // sent again: not doubled
+    // The odd sheet is settled on KaTuroDesk; the phone (which no longer has it) sends again: nothing is taken away.
+    const disk = await text(ws, `${FOLDER}/${CHECK_FILE}`);
+    disk.decisions['phone:dev-1:x'] = { skip: true, at: 50 };
+    disk.decisions['phone:dev-1:Scan 001'] = { ...disk.decisions['phone:dev-1:Scan 001'], answers: { 4: 'D', 3: 'C' }, at: 60 };
+    ws.handle.saveVirtualFile(`${FOLDER}/${CHECK_FILE}`, JSON.stringify(disk));
+    await ask('testSheets', { path: PATH, sheets: { 'Scan 001': sheets['Scan 001'], 'Scan 002-zz1': { ...sheets['Scan 001'], number: 9 } }, decisions: { 'Scan 001': { answers: { 4: 'B' }, at: 40 }, 'Scan 002-zz1': { skip: true, at: 70 } } }, device);
+    await ask('testSheets', { path: PATH, sheets: {}, decisions: {} }, device);
+    const after = await text(ws, `${FOLDER}/${CHECK_FILE}`);
+    expect(Object.keys(after.sheets).filter((id) => id.startsWith('phone:dev-1'))).toHaveLength(3);
+    expect(after.decisions['phone:dev-1:x']).toEqual({ skip: true, at: 50 });
+    expect(after.decisions['phone:dev-1:Scan 001']).toMatchObject({ answers: { 4: 'D', 3: 'C' }, at: 60 }); // the later one counts
     const { report, hasKey } = await ask('testResults', { path: PATH });
     expect(hasKey).toBe(true);
     expect(report).toMatchObject({ items: 4, checked: 2, open: 0, average: 3.5, percent: 88, highest: 4, lowest: 3, learners: [{ n: 1, score: 4 }, { n: 2, score: 3 }] });
     expect(report.hard[0]).toEqual({ item: 3, correct: 1, percent: 50, answer: 'C' });
     await expect(ask('testSheets', { path: PATH, sheets })).rejects.toMatchObject({ code: 'INVALID' }); // no phone
+  });
+
+  it('two writers of one check file never write over each other', async () => {
+    const { ws } = home();
+    const ask = createDeskRequestHandler({ handle: ws.handle });
+    const one = (n) => ({ [`Scan 00${n}`]: { ok: true, number: n, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }, notes: {} } });
+    await Promise.all([1, 2].map((n) => ask('testSheets', { path: PATH, sheets: one(n) }, { id: `p${n}` })).concat(ask('testKey', { path: PATH, key: ['A', 'B', 'C', 'D'] })));
+    const saved = await text(ws, `${FOLDER}/${CHECK_FILE}`);
+    expect(Object.keys(saved.sheets)).toHaveLength(2);
+    expect(saved.answerKey).toEqual(['A', 'B', 'C', 'D']);
+    await expect(ask('testCreate', { recordPath: 'Records/x.xlsx', title: 'X', paper: 'toString' })).rejects.toThrow();
   });
 
   it('checkPhotos reads the photos with the AI against the key and the learners; nothing is saved', async () => {

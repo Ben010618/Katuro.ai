@@ -1,7 +1,8 @@
 /** Checking kept on the phone (phoneChecks.js): nothing scanned is lost, offline checking, what is sent later. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newQuiz } from '../desk/bubble/quiz.js';
-import { CHECK_DATA_KEYS, checkOf, checkStats, checkedTests, copyOf, dropCheck, hasCopies, keepCopy, refreshCopies, saveCheck, sendChecks, stateBadge, unrecordedChecks } from './phoneChecks.js';
+import { queueRecording } from './scoreEntry.js';
+import { CHECK_DATA_KEYS, checkOf, checkStats, checkedTests, copyOf, dropCheck, hasCopies, keepCopy, keyInUse, newSheetId, refreshCopies, saveCheck, sendChecks, settleKey, stateBadge, unrecordedChecks } from './phoneChecks.js';
 import { sheetsToPrint } from './phonePrint.js';
 
 const quiz = newQuiz({ title: 'Quiz 1', items: 3, choices: 4, paper: 'a4', perPage: 4, learners: [{ name: 'Cruz, Ana', lrn: '136512340001' }, { name: 'Reyes, Ben', lrn: '136512340003' }] }).quiz;
@@ -60,8 +61,8 @@ describe('checking kept on the phone', () => {
     expect(await sendChecks({ request: offline })).toEqual({ sent: 0, unreachable: true });
     expect(checkOf(test.path)).toMatchObject({ unsent: true, keyWaiting: true });
     const asked = [];
-    await sendChecks({ request: async (op, args) => { asked.push([op, args.path]); if (op === 'testSheets') saveCheck(test.path, { sheets: { 'Scan 001': sheet(1, 'ABC'), 'Scan 002': sheet(2, 'ABC') }, unsent: true }, 200); } });
-    expect(asked).toEqual([['testKey', test.path], ['testSheets', test.path]]);
+    await sendChecks({ request: async (op, args) => { asked.push([op, args.path]); if (op === 'testSheets') saveCheck(test.path, { sheets: { 'Scan 001': sheet(1, 'ABC'), 'Scan 002': sheet(2, 'ABC') }, unsent: true }, 200); return {}; } });
+    expect(asked).toEqual([['test', test.path], ['testKey', test.path], ['testSheets', test.path]]);
     expect(checkOf(test.path).unsent).toBe(true);
     await sendChecks({ request: async () => ({ ok: true }) });
     expect(checkOf(test.path)).toMatchObject({ unsent: false, keyWaiting: false });
@@ -70,11 +71,82 @@ describe('checking kept on the phone', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('a refusal for good is not asked again and again; the sheets stay on the phone', async () => {
-    saveCheck(test.path, { sheets: { 'Scan 001': sheet(1, 'ABC') }, unsent: true });
-    await sendChecks({ request: () => Promise.reject(Object.assign(new Error('old'), { code: 'UNKNOWN_OP' })) });
-    expect(checkOf(test.path)).toMatchObject({ unsent: false });
-    expect(Object.keys(checkOf(test.path).sheets)).toHaveLength(1);
+  it('an older KaTuroDesk (or a file open elsewhere) is tried again later, never given up; the sheets stay', async () => {
+    for (const code of ['UNKNOWN_OP', 'NOT_FOUND', 'NOT_ALLOWED', 'ERROR']) {
+      saveCheck(test.path, { sheets: { 'Scan 001': sheet(1, 'ABC') }, unsent: true });
+      await sendChecks({ request: () => Promise.reject(Object.assign(new Error('no'), { code })) });
+      expect(checkOf(test.path)).toMatchObject({ unsent: true });
+    }
+  });
+
+  it('one sender at a time: the list sent last is the newest, however slow the Wi-Fi', async () => {
+    saveCheck(test.path, { sheets: { a: sheet(1, 'ABC') }, unsent: true });
+    const got = [];
+    let running = 0;
+    const client = { request: async (op, args) => {
+      running += 1;
+      expect(running).toBe(1);
+      const n = Object.keys(args.sheets).length;
+      await new Promise((r) => { setTimeout(r, n === 1 ? 60 : 5); });
+      got.push(n);
+      running -= 1;
+      return {};
+    } };
+    const first = sendChecks(client);
+    saveCheck(test.path, { sheets: { a: sheet(1, 'ABC'), b: sheet(2, 'ABC') }, unsent: true });
+    const second = sendChecks(client);
+    await Promise.all([first, second]);
+    expect(got).toEqual([1, 2]);
+    expect(checkOf(test.path).unsent).toBe(false);
+  });
+
+  it('a key given here is never written over a different one on KaTuroDesk: the teacher is asked', async () => {
+    const desk = { key: ['A', 'B', 'D'] };
+    const request = vi.fn(async (op, args) => { if (op === 'test') return { answerKey: desk.key }; if (op === 'testKey') desk.key = args.key; return {}; });
+    keepCopy({ test, quiz, answerKey: null });
+    saveCheck(test.path, { sheets: { a: sheet(1, 'ABC') }, answerKey: key, keyWaiting: true });
+    await sendChecks({ request });
+    expect(desk.key).toEqual(['A', 'B', 'D']);
+    expect(checkOf(test.path)).toMatchObject({ keyWaiting: false, keyConflict: ['A', 'B', 'D'], answerKey: key });
+    expect(checkedTests()[0].state).toBe('needs');
+    await settleKey({ request }, test.path, true);
+    expect(checkOf(test.path)).toMatchObject({ keyConflict: null, answerKey: ['A', 'B', 'D'] });
+    expect(checkedTests()[0].key).toEqual(['A', 'B', 'D']);
+    saveCheck(test.path, { answerKey: key, keyConflict: ['A', 'B', 'D'] });
+    await settleKey({ request }, test.path, false);
+    expect(desk.key).toEqual(key);
+    expect(checkedTests()[0].key).toEqual(key);
+    expect(keyInUse(null, null)).toBeNull();
+  });
+
+  it('a key that arrived is not sent again when the sheets did not (a corrected key on KaTuroDesk stays)', async () => {
+    const desk = { key: null };
+    let up = false;
+    const request = vi.fn(async (op, args) => { if (op === 'test') return { answerKey: desk.key }; if (op === 'testKey') desk.key = args.key; if (op === 'testSheets' && !up) return offline(); return {}; });
+    saveCheck(test.path, { sheets: { a: sheet(1, 'ABC') }, answerKey: ['A', 'A', 'A'], keyWaiting: true, unsent: true });
+    await sendChecks({ request });
+    desk.key = key; // corrected on KaTuroDesk
+    up = true;
+    await sendChecks({ request });
+    expect(desk.key).toEqual(key);
+  });
+
+  it('every scan has its own id, numbered on; a test with scans keeps its copy whatever else is copied', () => {
+    const a = newSheetId({});
+    expect(a).toMatch(/^Scan 001-[a-z0-9]+$/);
+    expect(newSheetId({ [a]: {} })).toMatch(/^Scan 002-/);
+    keepCopy({ test, quiz, answerKey: key }, 1);
+    saveCheck(test.path, { sheets: { [a]: sheet(1, 'ABC') } });
+    for (let i = 0; i < 50; i += 1) keepCopy({ test: { ...test, path: `other ${i}` }, quiz, answerKey: key }, 100 + i);
+    expect(checkedTests()).toHaveLength(1);
+  });
+
+  it('a recording that still waits on the phone is not called recorded', () => {
+    keepCopy({ test, quiz, answerKey: key });
+    saveCheck(test.path, { sheets: { a: sheet(1, 'ABC') }, recordedAt: 'now', queued: true });
+    expect(checkedTests()[0].state).toBe('recorded'); // sent since
+    queueRecording({ id: 'q1', testPath: test.path });
+    expect(checkedTests()[0].state).toBe('waiting');
   });
 
   it('a full phone says so (the scan is not silently lost)', () => {
@@ -90,11 +162,12 @@ describe('checking kept on the phone', () => {
     const off = vi.fn(offline);
     await refreshCopies({ request: off }, [{ ...test, path: 'c' }, { ...test, path: 'd' }]);
     expect(off).toHaveBeenCalledTimes(1);
+    await refreshCopies({ request }, [{ ...test, path: 'b' }]); // just copied: not asked again
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('what to print: every learner, some, or blank ones', () => {
+  it('what to print: every learner, or blank ones', () => {
     expect(sheetsToPrint(quiz).learners).toHaveLength(2);
-    expect(sheetsToPrint(quiz, { learners: [2] }).learners.map((l) => l.n)).toEqual([2]);
     expect(sheetsToPrint(quiz, { kind: 'blank', count: 900 })).toMatchObject({ learners: [], blanks: 200, setId: quiz.setId });
     expect(sheetsToPrint(quiz, { kind: 'blank', count: '' }).blanks).toBe(1);
   });

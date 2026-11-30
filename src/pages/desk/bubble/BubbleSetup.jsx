@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { writeFileToDirectory, fileExists, trashInWorkspace } from '../../../services/localFileSystem';
-import { BUBBLE_PAPERS, PER_PAGE, capacities, paperCount, sheetLayout } from '../../../services/desk/bubble/layout';
+import { BUBBLE_PAPERS, PER_PAGE, capacities, paperCount, sheetLayout, START_PARTS } from '../../../services/desk/bubble/layout';
 import PartsEditor from '../../../components/bubble/PartsEditor';
 import SheetPreview from '../../../components/bubble/SheetPreview';
 import { newQuiz, claimQuizFolder, writeQuizFolder } from '../../../services/desk/bubble/quiz';
@@ -71,7 +71,7 @@ export default function BubbleSetup({ art, save }) {
           <span className={label}>Kinds of items</span>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => set({ parts: null })} className={seg(!s.parts)}>Multiple choice only</button>
-            <button type="button" onClick={() => set({ parts: s.parts || [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }], ...(s.parts ? {} : { perPage: 1 }) })} className={seg(Boolean(s.parts))}>Several parts (matching, true or false…)</button>
+            <button type="button" onClick={() => set({ parts: s.parts || START_PARTS, ...(s.parts ? {} : { perPage: 1 }) })} className={seg(Boolean(s.parts))}>Several parts (matching, true or false…)</button>
           </div>
           {s.parts && <PartsEditor value={s.parts} onChange={(parts) => set({ parts })} />}
         </div>

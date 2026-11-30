@@ -266,6 +266,32 @@ function outlined(gray, w, h, map, b) {
   }));
   return gap - ring > Math.max(8, gap * 0.06);
 }
+
+/**
+ * The same, stricter: the printed circle is dark nearly all the way round (a bubble moved aside by a
+ * curl crosses its neighbours' circles in a few places only). Each direction is looked for a little
+ * in and out, so a slightly off frame, a thin print or a low-resolution photo still passes.
+ */
+const ROUND = 0.8;
+function encircled(gray, w, h, map, b) {
+  const slack = Math.min(0.5, b.r * 0.22);
+  let outside = 0;
+  for (let a = 0; a < 4; a += 1) {
+    const t = (a / 4 + 0.125) * Math.PI * 2;
+    const [px, py] = map(b.x + Math.cos(t) * (b.r + 0.75), b.y + Math.sin(t) * (b.r + 0.75));
+    outside = Math.max(outside, sample(gray, w, h, px, py));
+  }
+  const need = outside - Math.max(8, outside * 0.06);
+  let hit = 0;
+  for (let a = 0; a < 20; a += 1) {
+    const t = (a / 20) * Math.PI * 2;
+    for (const k of [0, -0.5, 0.5, -1, 1]) {
+      const [px, py] = map(b.x + Math.cos(t) * (b.r + k * slack), b.y + Math.sin(t) * (b.r + k * slack));
+      if (sample(gray, w, h, px, py) < need) { hit += 1; break; }
+    }
+  }
+  return hit / 20 >= ROUND;
+}
 function alignment(gray, w, h, map, layout) {
   const step = Math.max(1, Math.floor(layout.bubbles.length / 120));
   let hit = 0;
@@ -281,9 +307,8 @@ function alignment(gray, w, h, map, layout) {
 // row off reads the NEXT row's answer. Somewhere between "fits" and "one whole row off" there is
 // always a row (or a column, when it bends sideways) whose outlines are nowhere near the layout:
 // such a sheet is refused, never scored.
-export const BAND_ALIGNED = 0.6;
-function bent(gray, w, h, map, layout) {
-  const seen = layout.bubbles.map((b) => outlined(gray, w, h, map, b));
+const BAND_ALIGNED = 0.6;
+function bent(seen, layout) {
   for (const axis of ['x', 'y']) {
     const bands = new Map();
     layout.bubbles.forEach((b, i) => {
@@ -305,6 +330,39 @@ function bent(gray, w, h, map, layout) {
     if (n >= 2 && hit / n < 0.5) return true;
   }
   return false;
+}
+
+/**
+ * Paper curled only at an edge or a corner: most of the sheet fits, a few bubbles do not. Their items
+ * are never read ('?', the teacher looks): two outlines missing in one item, or two of three bubbles
+ * above each other. → { off: Set of those items, missing: Map(item → outlines not found) }
+ */
+function misplaced(seen, layout) {
+  const out = new Set();
+  const missing = new Map();
+  const columns = new Map();
+  layout.bubbles.forEach((b, i) => {
+    if (!seen[i]) missing.set(b.item, (missing.get(b.item) || 0) + 1);
+    const k = Math.round(b.x * 10);
+    columns.set(k, [...(columns.get(k) || []), { b, seen: seen[i] }]);
+  });
+  for (const [item, n] of missing) if (n >= 2) out.add(item);
+  for (const col of columns.values()) {
+    col.sort((a, b) => a.b.y - b.b.y);
+    for (let i = 0; i < col.length; i += 1) {
+      const near = col.slice(Math.max(0, i - 1), i + 2);
+      if (near.filter((c) => !c.seen).length >= 2) for (const c of near) { c.off = true; out.add(c.b.item); }
+    }
+    // Beyond a curled stretch the bubbles may fit again one row off: only the longest fitting stretch counts.
+    let best = [0, 0];
+    for (let i = 0, from = 0; i <= col.length; i += 1) {
+      if (i < col.length && !col[i].off) continue;
+      if (i - from > best[1] - best[0]) best = [from, i];
+      from = i + 1;
+    }
+    if (best[1] - best[0] < col.length) col.forEach((c, i) => { if (i < best[0] || i >= best[1]) out.add(c.b.item); });
+  }
+  return { off: out, missing };
 }
 
 /** Where a side marker really is (mm on the sheet), looked for around its place, or null. */
@@ -392,7 +450,9 @@ export function readSheet(image, layout, { accept = () => true, decode = default
   // Printed black (the markers) and the paper white beside each item's bubbles.
   const black = frameCorners.reduce((s, [x, y]) => s + diskMean(gray, w, h, chosen.map, x, y, layout.marker * 0.25), 0) / 4;
   const map = straighten(gray, w, h, chosen.map, layout, black);
-  if (bent(gray, w, h, map, layout)) return { ok: false, error: 'bent' };
+  const seen = layout.bubbles.map((b) => encircled(gray, w, h, map, b));
+  if (bent(seen, layout)) return { ok: false, error: 'bent' };
+  const { off, missing } = misplaced(seen, layout);
   const byItem = new Map();
   for (const b of layout.bubbles) {
     if (!byItem.has(b.item)) byItem.set(b.item, []);
@@ -421,6 +481,11 @@ export function readSheet(image, layout, { accept = () => true, decode = default
     else if (top[0] >= MARK) { answers[item] = '?'; notes[item] = 'two marks'; }
     else if (top[0] >= FAINT) { answers[item] = '?'; notes[item] = 'light mark'; }
     else answers[item] = '';
+    // Bubbles that are not where they were printed: a blank or a letter read there means nothing.
+    if (answers[item] !== '?' && (off.has(item) || (answers[item] === '' && missing.has(item)))) {
+      answers[item] = '?';
+      notes[item] = 'the paper is curled here';
+    }
   }
   return { ok: true, code, answers, notes, fills, alignment: Math.round(chosen.fit * 100) / 100 };
 }

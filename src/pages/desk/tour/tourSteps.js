@@ -71,7 +71,7 @@ export const WHATS_NEW = [
       {
         target: 'phone',
         title: 'New: KaTuro Check on your phone',
-        body: 'Update the KaTuro App to 2.0.0: make tests, print sheets, check papers anywhere (also without Wi-Fi), and see reports. Bent or curled paper is never scored wrong.',
+        body: 'Update the KaTuro App to 2.0.0: make tests, print sheets, check papers anywhere (also without Wi-Fi), and see reports. Bent or curled paper is now caught: KaTuro asks you to flatten it, or to look at the item.',
       },
     ],
   },

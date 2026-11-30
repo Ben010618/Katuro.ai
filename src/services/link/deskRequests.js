@@ -27,7 +27,7 @@ import { applyEdits } from '../desk/docmap/index.js';
 import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
 import { isInRecords, parseClassRecordFileName, classNameOfRecord } from '../desk/records/classRecords.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder } from '../desk/bubble/quiz.js';
-import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded } from '../desk/bubble/tests.js';
+import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded } from '../desk/bubble/tests.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
 import { attendancePathFor, isAttendanceFile, newAttendanceWorkbook, readAttendance, writeAttendance, MARKS } from '../desk/records/attendance.js';
@@ -326,10 +326,12 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   async function testKey({ path, key } = {}) {
-    const { quiz, check } = await loadOne(path);
-    const res = validateKey(quiz, key);
-    if (res.error) throw new RequestError(res.error, 'INVALID');
-    await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withKey(check, res.key), null, 2), 'application/json');
+    await withCheckFile(handle, checkPathOf(path), async () => {
+      const { quiz, check } = await loadOne(path);
+      const res = validateKey(quiz, key);
+      if (res.error) throw new RequestError(res.error, 'INVALID');
+      await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withKey(check, res.key), null, 2), 'application/json');
+    });
     onWrote(checkPathOf(path));
     return { ok: true };
   }
@@ -375,9 +377,11 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   async function testSheets({ path, sheets, decisions } = {}, device) {
-    const { quiz, check } = await loadOne(path);
     if (!device?.id) throw new RequestError('This phone is not known.', 'INVALID');
-    await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withPhoneSheets(quiz, check, device.id, sheets, decisions), null, 2), 'application/json');
+    await withCheckFile(handle, checkPathOf(path), async () => {
+      const { quiz, check } = await loadOne(path);
+      await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withPhoneSheets(quiz, check, device.id, sheets, decisions), null, 2), 'application/json');
+    });
     onWrote(checkPathOf(path));
     return { ok: true };
   }

@@ -5,7 +5,7 @@ import TestRecord from './TestRecord';
 import { BubbleRows, KeyTyping } from './ScoreParts';
 import { reviewSheets } from '../../services/desk/bubble/quiz';
 import { sendFiles } from '../../services/link/phoneFiles';
-import { checkOf, copyOf, hasCopies, keepCopy, saveCheck, sendChecks } from '../../services/link/phoneChecks';
+import { checkOf, copyOf, hasCopies, keepCopy, keyInUse, newSheetId, saveCheck, sendChecks, settleKey } from '../../services/link/phoneChecks';
 import {
   CHECK_BATCH, PAPERS_FOLDER, UPDATE_DESK, bubbleScored, cacheTests, cachedTests, inBatches, isOffline, isOldDesk, keyChoices,
   matchTestByCode, mergeRows, newestFirst, photoScored, photosFolder, photosToRecheck, reviewPhotoRows, testChip, testFromQuiz, testLine,
@@ -52,7 +52,9 @@ async function openTest(client, test) {
     }
     if (!isOldDesk(err)) throw err;
     const r = await client.request('quiz', { path: test.path });
-    return { test: { ...test, setId: r.quiz.setId, choices: r.quiz.choices }, quiz: r.quiz, answerKey: r.answerKey || null };
+    const o = { test: { ...test, setId: r.quiz.setId, choices: r.quiz.choices }, quiz: r.quiz, answerKey: r.answerKey || null };
+    keepCopy(o);
+    return o;
   }
 }
 
@@ -146,9 +148,24 @@ function KeyStep({ client, test, quiz, chip, options = ['scan', 'type'], paused,
   );
 }
 
+/** The key given on this phone and the one on KaTuroDesk differ: the teacher says which counts. */
+function KeyConflict({ mine, theirs, busy, onPick }) {
+  const differ = theirs.map((k, i) => (k === mine?.[i] ? null : i + 1)).filter(Boolean);
+  return (
+    <div role="alert" className="nm-in space-y-3 rounded-3xl p-4 text-sm text-amber-900">
+      <p className="font-semibold">KaTuroDesk has a different answer key (item{differ.length === 1 ? '' : 's'} {differ.slice(0, 8).join(', ')}{differ.length > 8 ? '…' : ''}). Which one counts?</p>
+      <Choice title="KaTuroDesk’s key" hint={theirs.join('')} disabled={busy === '…'} onClick={() => onPick(true)} />
+      <Choice title="The key on this phone" hint={(mine || []).join('')} disabled={busy === '…'} onClick={() => onPick(false)} />
+      {busy && busy !== '…' && <p>{busy}</p>}
+    </div>
+  );
+}
+
 // ── (a) KaTuro bubble sheets ──
 
-function BubbleTests({ client, paused, onFinish, setTitle, backRef, start = null }) {
+const FULL = 'This phone’s storage is full, so the last sheets are not kept if you leave. Stop here and record these scores now.';
+
+function BubbleTests({ client, paused, onFinish, setTitle, backRef, dirtyRef, start = null }) {
   const [loaded, setLoaded] = useState(null); // loadTests result
   const testsRef = useRef([]);
   const resolved = useRef(false); // a sheet named the test: no second lookup
@@ -161,22 +178,31 @@ function BubbleTests({ client, paused, onFinish, setTitle, backRef, start = null
   const [recorded, setRecorded] = useState(false);
   const [openError, setOpenError] = useState('');
   const [full, setFull] = useState(false); // the phone's storage is full
+  // Every sheet and decision, also ones a full phone could not keep.
+  const sheetsRef = useRef({});
+  const decisionsRef = useRef({});
+  const [conflict, setConflict] = useState(null); // KaTuroDesk's other answer key
+  const [settling, setSettling] = useState('');
+  useEffect(() => { dirtyRef.current = full && !recorded; }, [full, recorded, dirtyRef]);
   const path = opened?.test?.path || '';
 
   /** A test was opened: what was scanned before on this phone goes on. */
   const take = useCallback((o) => {
     const c = checkOf(o.test.path);
-    const answerKey = c?.keyWaiting ? c.answerKey : o.answerKey || c?.answerKey || null;
-    setSheets(c?.sheets || {});
-    setDecisions(c?.decisions || {});
+    const answerKey = keyInUse(c, o.answerKey);
+    sheetsRef.current = c?.sheets || {};
+    setSheets(sheetsRef.current);
+    setConflict(c?.keyConflict || null);
+    decisionsRef.current = c?.decisions || {};
+    setDecisions(decisionsRef.current);
     setOpened({ ...o, answerKey });
     resolved.current = true;
     return { answerKey, sheets: c?.sheets || {} };
   }, []);
   /** Every change is saved on the phone at once, then sent to KaTuroDesk when it can be reached. */
   const keep = useCallback((p, patch) => {
-    setFull(!saveCheck(p, { ...patch, unsent: true }));
-    sendChecks(client).catch(() => {});
+    setFull(!saveCheck(p, { ...patch, sheets: sheetsRef.current, decisions: decisionsRef.current, unsent: true }));
+    sendChecks(client).then(() => { if (!client.closed) setConflict(checkOf(p)?.keyConflict || null); }, () => {});
   }, [client]);
 
   useEffect(() => {
@@ -231,9 +257,21 @@ function BubbleTests({ client, paused, onFinish, setTitle, backRef, start = null
   const key = opened?.answerKey;
   const review = useMemo(() => (quiz ? reviewSheets(quiz, key, sheets, decisions) : null), [quiz, key, sheets, decisions]);
   const decide = (photo, change) => {
-    const next = { ...decisions, [photo]: { ...(decisions[photo] || {}), ...change, answers: { ...(decisions[photo]?.answers || {}), ...(change.answers || {}) } } };
-    setDecisions(next);
-    keep(path, { decisions: next });
+    const before = decisionsRef.current[photo] || {};
+    decisionsRef.current = { ...decisionsRef.current, [photo]: { ...before, ...change, at: Date.now(), answers: { ...(before.answers || {}), ...(change.answers || {}) } } };
+    setDecisions(decisionsRef.current);
+    keep(path, { recordedAt: null });
+  };
+  const pickKey = async (theirs) => {
+    setSettling('…');
+    try {
+      await settleKey(client, path, theirs);
+      setOpened((o) => ({ ...o, answerKey: keyInUse(checkOf(path), null) }));
+      setConflict(null);
+      setSettling('');
+    } catch (err) {
+      setSettling(isOffline(err) ? 'KaTuroDesk can’t be reached. Try again on the same Wi-Fi.' : err.message);
+    }
   };
   const chip = opened ? testChip(opened.test, Boolean(key)) : '';
 
@@ -258,15 +296,13 @@ function BubbleTests({ client, paused, onFinish, setTitle, backRef, start = null
       quiz={quiz || null}
       answerKey={key}
       chip={chip}
+      warning={full ? FULL : ''}
       onIdentify={identify}
       taken={Object.entries(sheets).filter(([photo, x]) => x.ok && x.number && !decisions[photo]?.skip).map(([, x]) => x.number)}
       onSheet={(sheet) => {
-        // Numbered after the last one, also one scanned another day.
-        const before = checkOf(path)?.sheets || {};
-        const last = Math.max(0, ...Object.keys(before).map((x) => Number(x.replace('Scan ', '')) || 0));
-        const next = { ...before, [`Scan ${String(last + 1).padStart(3, '0')}`]: sheet };
-        setSheets(next);
-        keep(path, { sheets: next, recordedAt: null });
+        sheetsRef.current = { ...sheetsRef.current, [newSheetId(sheetsRef.current)]: sheet };
+        setSheets(sheetsRef.current);
+        keep(path, { recordedAt: null });
       }}
       onClose={closeScanner}
     />
@@ -282,7 +318,7 @@ function BubbleTests({ client, paused, onFinish, setTitle, backRef, start = null
   }
 
   if (step === 'record' && opened) {
-    return <TestRecord client={client} test={opened.test} items={quiz.items} scored={bubbleScored(quiz, review) || []} backRef={innerRef} onBack={() => setStep('review')} onRecorded={() => { setRecorded(true); keep(path, { recordedAt: new Date().toISOString() }); }} onFinish={onFinish} />;
+    return <TestRecord client={client} test={opened.test} items={quiz.items} scored={bubbleScored(quiz, review) || []} backRef={innerRef} onBack={() => setStep('review')} onRecorded={(queued) => { setRecorded(true); keep(path, { recordedAt: new Date().toISOString(), queued }); }} onUndone={() => keep(path, { recordedAt: null, queued: false })} onFinish={onFinish} />;
   }
 
   if (step === 'review' && review) {
@@ -290,13 +326,14 @@ function BubbleTests({ client, paused, onFinish, setTitle, backRef, start = null
     return (
       <div className="space-y-3 pb-32">
         <Chip text={chip} />
-        {full && <p role="alert" className="nm-in rounded-2xl p-4 text-sm text-red-700">This phone’s storage is full, so the last change could not be kept. Record these scores now.</p>}
+        {full && <p role="alert" className="nm-in rounded-2xl p-4 text-sm text-red-700">{FULL}</p>}
+        {conflict && <KeyConflict mine={checkOf(path)?.answerKey} theirs={conflict} busy={settling} onPick={pickKey} />}
         {!key && <Choice icon={Keyboard} title="Add the answer key" primary onClick={() => setStep('key')} />}
         <BubbleRows quiz={quiz} review={review} onDecide={decide} />
         <button type="button" onClick={() => setLive(true)} className="nm-sm nm-press flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-medium"><ScanLine size={18} /> Scan more sheets</button>
         <div className="kt-covers-nav fixed inset-x-0 bottom-0 z-30 space-y-1 bg-[#eef2ef] p-4" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
           {review.open > 0 && <p className="text-xs text-amber-800">{review.open} thing{review.open > 1 ? 's' : ''} to settle above.</p>}
-          <button type="button" disabled={!scored?.length || !key} onClick={() => setStep('record')} className="nm-accent nm-press w-full rounded-2xl py-4 font-semibold disabled:opacity-50">
+          <button type="button" disabled={!scored?.length || !key || Boolean(conflict)} onClick={() => setStep('record')} className="nm-accent nm-press w-full rounded-2xl py-4 font-semibold disabled:opacity-50">
             Next: record {scored?.length || 0} score{scored?.length === 1 ? '' : 's'}
           </button>
         </div>
@@ -613,8 +650,8 @@ function PaperReview({ test, quiz, rows, decisions, setDecisions, chip, onNext }
  *   start: { test, step? } opens that test (step 'review': its results) and does not look for it
  * Bubble sheets are saved on the phone as they are scanned (phoneChecks.js), so leaving loses nothing.
  * Both end by recording the scores into the test's E-Class Record column.
- * Back (the arrow, or Android's back) goes one step back; leaving with results not yet
- * recorded asks first. paused: the PIN screen is up (the camera is closed meanwhile).
+ * Back (the arrow, or Android's back) goes one step back; leaving written papers not yet
+ * recorded (or sheets a full phone could not keep) asks first. paused: the PIN screen is up (the camera is closed meanwhile).
  */
 export default function TestCheck({ client, kind, start = null, paused = false, onClose, onSent }) {
   const [title, setTitle] = useState('');
@@ -660,7 +697,7 @@ export default function TestCheck({ client, kind, start = null, paused = false, 
       </div>
       <div className="px-5 py-3">
         {kind === 'bubble'
-          ? <BubbleTests client={client} paused={paused} onFinish={onClose} setTitle={setTitle} backRef={backRef} start={start} />
+          ? <BubbleTests client={client} paused={paused} onFinish={onClose} setTitle={setTitle} backRef={backRef} dirtyRef={dirtyRef} start={start} />
           : <PaperTests client={client} paused={paused} onFinish={onClose} setTitle={setTitle} onSent={onSent} backRef={backRef} dirtyRef={dirtyRef} />}
       </div>
     </div>

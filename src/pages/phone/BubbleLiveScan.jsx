@@ -40,7 +40,7 @@ function beep() {
  *     parent then gives the quiz (scanning goes on, the camera stays open) or closes the scanner.
  *   chip: what is known about the test, shown at the top ("Quiz 3 · Grade 7 - Rizal · key saved ✓")
  */
-export default function BubbleLiveScan({ quiz, answerKey, mode = 'sheets', taken = [], chip = '', onIdentify, onSheet, onKey, onClose }) {
+export default function BubbleLiveScan({ quiz, answerKey, mode = 'sheets', taken = [], chip = '', warning = '', onIdentify, onSheet, onKey, onClose }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const trackRef = useRef(null);
@@ -211,6 +211,7 @@ export default function BubbleLiveScan({ quiz, answerKey, mode = 'sheets', taken
       <canvas ref={canvasRef} className="hidden" />
       <div className="space-y-2 bg-black p-4 text-white" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
         <p className="sr-only" aria-live="polite">{said}</p>
+        {warning && <p role="alert" className="rounded-xl bg-red-700 p-3 text-sm font-semibold">{warning}</p>}
         {cameraError ? <p className="text-sm text-amber-300">{cameraError}</p> : <p className={`text-sm ${status === 'unknownTest' ? 'text-amber-300' : ''}`}>{message}</p>}
         {last && mode !== 'key' && quiz && (
           <p className="flex items-center gap-2 text-sm font-semibold text-emerald-300">

@@ -228,7 +228,7 @@ export function sheetFromRead(quiz, res) {
 export const ERROR_TEXT = {
   corners: 'The four black corner squares were not all found. Retake the photo with the whole sheet in view, on a plain light surface.',
   alignment: 'The sheet could not be lined up (it may be from another quiz, folded, or blurry). Retake the photo.',
-  bent: 'The paper is bent, folded or curled, so the bubbles are not where they should be. Flatten it and retake the photo.',
+  bent: 'The paper is bent, folded or curled (or a whole row is scribbled over), so the bubbles could not be found where they should be. Flatten it and retake the photo.',
   unreadable: 'This photo could not be opened.',
 };
 
@@ -282,6 +282,17 @@ export function finalScores(quiz, review) {
   });
 }
 
+// ── sheets scanned on a phone, kept in the check file beside the photos: "phone:<device>:Scan 001-k3f9" ──
+export const PHONE_SHEET = 'phone:';
+export const isPhoneSheet = (id) => String(id).startsWith(PHONE_SHEET);
+/** "Photos/IMG_1.jpg" → "IMG_1.jpg"; a sheet scanned on the phone → "Phone: Scan 001"; on the phone itself "Scan 001". */
+export const sheetName = (id) => {
+  const s = String(id);
+  if (isPhoneSheet(s)) return `Phone: ${sheetName(s.split(':').pop())}`;
+  const scan = /^(Scan \d+)(-[a-z0-9]+)?$/.exec(s);
+  return scan ? scan[1] : s.split('/').pop();
+};
+
 /** The results workbook (Scores, Responses for item analysis, Answer key). */
 export function resultsSpec(quiz, key, review) {
   const scored = quiz.learners.map((l) => ({ l, r: review.byLearner.get(l.n) })).filter((x) => x.r && Number.isFinite(x.r.score));
@@ -295,7 +306,7 @@ export function resultsSpec(quiz, key, review) {
         rows: quiz.learners.map((l) => {
           const r = review.byLearner.get(l.n);
           if (!r || !Number.isFinite(r.score)) return [l.n, l.name, l.lrn, null, quiz.items, null, 'no sheet', ''];
-          return [l.n, l.name, l.lrn, r.score, quiz.items, Math.round((r.score / quiz.items) * 100), r.wrong.join(', '), r.photo.startsWith('phone:') ? `Phone: ${r.photo.split(':').pop()}` : r.photo.split('/').pop()];
+          return [l.n, l.name, l.lrn, r.score, quiz.items, Math.round((r.score / quiz.items) * 100), r.wrong.join(', '), sheetName(r.photo)];
         }),
       },
       { name: 'Responses', columns: ['Name', ...key.map((_, i) => String(i + 1)), 'Total'], rows: scored.map(({ l, r }) => [l.name, ...r.responses, r.score]) },

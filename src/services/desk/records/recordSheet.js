@@ -41,6 +41,9 @@ function findLrnColumn(rows, table) {
   return null;
 }
 
+/** "Written Work 3", "Quarterly Assessment": a record column in words. */
+export const columnLabelOf = (c) => (c.component === 'qa' ? c.componentLabel : `${c.componentLabel} ${c.n}`);
+
 /**
  * parsed = readDocument(...) of an .xlsx
  * → { sheet, learners: [{ row, name, lrn, sex }], columns: [{ key, component, componentLabel, n, label, cell (column letter), hps, hpsCell, filled }],
@@ -48,9 +51,6 @@ function findLrnColumn(rows, table) {
  *   or { error } when no E-Class Record table is found.
  * Rows are Excel row numbers (1-based).
  */
-/** "Written Work 3", "Quarterly Assessment": a record column in words. */
-export const columnLabelOf = (c) => (c.component === 'qa' ? c.componentLabel : `${c.componentLabel} ${c.n}`);
-
 export function readClassRecord(parsed) {
   for (const sheet of parsed?.sheets || []) {
     const rows = sheet.rows || [];

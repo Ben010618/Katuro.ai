@@ -11,7 +11,8 @@ KaTuro Check: everything for your tests in one place.
 - Print bubble sheets from the phone, with names or blank.
 - Every sheet you scan is kept on the phone at once: closing the app never loses it. Tests opened before can be checked without Wi-Fi; the scores are saved to KaTuroDesk later.
 - Reports: class average, highest and lowest, the least learned items, every learner.
-- Safer: bent, folded or curled paper is never scored; KaTuro asks you to flatten it.
+- Safer: bent, folded or curled paper is caught; KaTuro asks you to flatten it, or shows you the item to decide.
+- When the key on the phone and on KaTuroDesk differ, KaTuro asks which one counts.
 - New tests, parts and reports from KaTuroDesk need KaTuroDesk 1.28.0.
 
 ## v1.9.0

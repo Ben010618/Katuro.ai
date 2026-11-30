@@ -5,7 +5,7 @@
  * Pure code: the caller gives the file paths and a way to read a text file.
  */
 
-import { QUIZ_FILE, CHECK_FILE, PHOTOS_DIR, PHOTO_FILE, parseQuiz, keyProblem, reviewSheets } from './quiz.js';
+import { QUIZ_FILE, CHECK_FILE, PHOTOS_DIR, PHOTO_FILE, parseQuiz, keyProblem, reviewSheets, isPhoneSheet, PHONE_SHEET } from './quiz.js';
 import { itemLetters } from './layout.js';
 import { hardestItems } from '../generators/answerSheets.js';
 import { classNameOfRecord, isClassRecordPath } from '../records/classRecords.js';
@@ -152,7 +152,7 @@ export function mergeCheck(own, disk, seenKey = null) {
     ...disk,
     ...own,
     sheets: { ...(disk.sheets || {}), ...(own.sheets || {}) },
-    decisions: { ...(disk.decisions || {}), ...(own.decisions || {}) },
+    decisions: Object.fromEntries([...new Set([...Object.keys(disk.decisions || {}), ...Object.keys(own.decisions || {})])].map((id) => [id, joinDecisions(own.decisions?.[id], disk.decisions?.[id])])),
     ...(keyFromElsewhere ? { answerKey: disk.answerKey ?? null, keyText: disk.keyText || '' } : {}),
   };
 }
@@ -181,13 +181,27 @@ export function testReport(quiz, key, sheets = {}, decisions = {}) {
   };
 }
 
-// ── sheets scanned on a phone, kept in the check file beside the photos ──
-export const PHONE_SHEET = 'phone:';
-export const isPhoneSheet = (id) => String(id).startsWith(PHONE_SHEET);
-/** "Photos/IMG_1.jpg" → "IMG_1.jpg"; a sheet scanned on the phone → "Phone: Scan 001". */
-export const sheetName = (id) => (isPhoneSheet(id) ? `Phone: ${String(id).split(':').pop()}` : String(id).split('/').pop());
 /** The sheets that count: scanned on a phone, or with their photo still there. */
 export const liveSheets = (check, hasPhoto) => Object.fromEntries(Object.entries(check?.sheets || {}).filter(([id]) => isPhoneSheet(id) || hasPhoto(id)));
+
+/** Two decisions about the same sheet (KaTuroDesk's, a phone's) as one: where they differ, the later counts. */
+function joinDecisions(a, b) {
+  if (!a || !b) return a || b;
+  const [old, late] = (b.at || 0) > (a.at || 0) ? [a, b] : [b, a];
+  return { ...old, ...late, ...(old.answers || late.answers ? { answers: { ...(old.answers || {}), ...(late.answers || {}) } } : {}) };
+}
+
+// One reader-then-writer of a check file at a time (the Check panel and a phone's request), so
+// neither writes over what the other just saved.
+const queues = new Map();
+export function withCheckFile(handle, path, fn) {
+  const key = `${handle?.rootPath || ''}/${path}`.replace(/[\\/]+/g, '/').toLowerCase();
+  const run = (queues.get(key) || Promise.resolve()).then(fn);
+  const settled = run.catch(() => {});
+  queues.set(key, settled);
+  settled.then(() => { if (queues.get(key) === settled) queues.delete(key); });
+  return run;
+}
 
 const own = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o) : []);
 /** One scanned sheet or decision from the phone, checked: only this quiz's items and letters. */
@@ -201,15 +215,14 @@ function cleanAnswers(quiz, raw, extra) {
 }
 
 /**
- * The check file with a phone's scanned sheets in it (that phone's earlier ones replaced; photos,
- * the key, other phones and what was decided on KaTuroDesk stay).
+ * The check file with a phone's scanned sheets added. Nothing is ever taken away: every scan has its
+ * own id, decisions made here and on the phone are joined (the later counts), and photos, the key and other phones stay.
  */
 export function withPhoneSheets(quiz, check, deviceId, sheets, decisions) {
   const mine = `${PHONE_SHEET}${String(deviceId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}:`;
-  const keep = (o) => Object.fromEntries(own(o).filter(([id]) => !id.startsWith(mine)));
-  const next = { answerKey: null, keyText: '', ...(check || {}), sheets: keep(check?.sheets), decisions: keep(check?.decisions) };
+  const next = { answerKey: null, keyText: '', ...(check || {}), sheets: { ...(check?.sheets || {}) }, decisions: { ...(check?.decisions || {}) } };
   for (const [id, s] of own(sheets).slice(0, 400)) {
-    const name = String(id).replace(/[^A-Za-z0-9 ]/g, '').slice(0, 20);
+    const name = String(id).replace(/[^A-Za-z0-9 -]/g, '').slice(0, 30);
     if (!name || s?.ok !== true) continue;
     const answers = cleanAnswers(quiz, s.answers, ['?']);
     for (let i = 1; i <= quiz.items; i += 1) if (!(i in answers)) answers[i] = '?'; // missing or odd: for the teacher to look at
@@ -217,11 +230,13 @@ export function withPhoneSheets(quiz, check, deviceId, sheets, decisions) {
     next.sheets[mine + name] = { ok: true, number: Number.isInteger(s.number) && s.number >= 0 && s.number <= 999 ? s.number : null, answers, notes };
     const d = own(decisions).find(([x]) => x === id)?.[1];
     if (d && typeof d === 'object') {
-      next.decisions[mine + name] = {
-        ...(d.skip === true ? { skip: true } : {}),
+      const decision = {
+        ...(Number.isFinite(d.at) ? { at: d.at } : {}),
+        ...(typeof d.skip === 'boolean' ? { skip: d.skip } : {}),
         ...(Number.isInteger(d.learner) ? { learner: d.learner } : {}),
         ...(own(d.answers).length ? { answers: cleanAnswers(quiz, d.answers, []) } : {}),
       };
+      next.decisions[mine + name] = joinDecisions(next.decisions[mine + name], decision);
     }
   }
   return next;

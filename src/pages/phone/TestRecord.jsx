@@ -9,11 +9,12 @@ import { Card, ClassList, ColumnGrid, RecordDone, RecordReview } from './ScorePa
  * then KaTuroDesk notes the test as recorded (`testRecorded`; also when the recording waited on
  * the phone and is sent later).
  *   scored: [{ name, lrn, score }]   items: the test's number of items (the highest possible score)
- *   onBack: back to the review   onRecorded: the scores were recorded (or wait on the phone)
+ *   onBack: back to the review   onRecorded(queued): the scores were recorded (or wait on the phone)
+ *   onUndone: the recording was taken back
  *   backRef: set to this step's own Back (→ true when it went back inside)
  * The test's own record and column are used when it has them; otherwise the teacher picks.
  */
-export default function TestRecord({ client, test, items, scored, onBack, onRecorded, onFinish, backRef }) {
+export default function TestRecord({ client, test, items, scored, onBack, onRecorded, onUndone, onFinish, backRef }) {
   const preset = recordTarget(test);
   const [target, setTarget] = useState(null); // { cls, column, fromPhone }
   const [picking, setPicking] = useState(preset ? null : 'class'); // null | 'class' | 'column'
@@ -81,7 +82,7 @@ export default function TestRecord({ client, test, items, scored, onBack, onReco
 
   if (outcome) {
     return (
-      <RecordDone outcome={outcome} column={target.column} client={client}>
+      <RecordDone outcome={outcome} column={target.column} client={client} onUndone={onUndone}>
         {noLrnNote}
         <button type="button" onClick={onFinish} className="nm-accent nm-press w-full rounded-2xl py-4 font-semibold">Done</button>
       </RecordDone>
@@ -131,7 +132,7 @@ export default function TestRecord({ client, test, items, scored, onBack, onReco
       backLabel="Back"
       blocked={hpsDiffers ? `${column.label} is out of ${column.hps} in the record, but the test has ${items} items. Choose another task, or fix it on KaTuroDesk.` : ''}
       onBack={onBack}
-      onDone={(o) => { setOutcome(o); onRecorded?.(); }}
+      onDone={(o) => { setOutcome(o); onRecorded?.(Boolean(o.queued)); }}
     >
       <button type="button" onClick={() => setPicking('class')} className="nm-green px-1 text-xs font-semibold underline">Record somewhere else</button>
       {target.fromPhone && <p className="px-1 text-xs text-amber-800">KaTuroDesk can’t be reached: the scores wait on this phone and are sent when it is back.</p>}

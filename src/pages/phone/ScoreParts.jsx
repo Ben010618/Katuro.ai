@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, CloudOff, Loader2, RefreshCw, RotateCcw, Send, Trash2 } from 'lucide-react';
 import { itemLetters, partRanges } from '../../services/desk/bubble/layout';
-import { readKey } from '../../services/desk/bubble/quiz';
+import { readKey, sheetName } from '../../services/desk/bubble/quiz';
 import { cacheClassList, cachedClasses, checkEntries, newId, queueRecording } from '../../services/link/scoreEntry';
 
 const COMPONENT_TITLE = { ww: 'Written Work', pt: 'Performance Tasks', qa: 'Quarterly Assessment' };
@@ -209,13 +209,13 @@ export function BubbleRows({ quiz, review, onDecide }) {
   return review.rows.map((r) => (
     <Card key={r.photo} className={r.issues.length ? 'border border-amber-200' : ''}>
       <div className="flex items-center gap-2">
-        {r.skipped ? <span className="text-sm text-gray-400 flex-1">{r.photo}: left out</span> : (
+        {r.skipped ? <span className="text-sm text-gray-400 flex-1">{sheetName(r.photo)}: left out</span> : (
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-gray-900 truncate">{r.learner ? learnerName(r.learner) : r.photo}</span>
+            <span className="block text-sm font-semibold text-gray-900 truncate">{r.learner ? learnerName(r.learner) : sheetName(r.photo)}</span>
             {Number.isFinite(r.score) && <span className="block text-xs text-emerald-800">{r.score} / {quiz.items}</span>}
           </span>
         )}
-        {!r.skipped && <button type="button" onClick={() => onDecide(r.photo, { skip: true })} aria-label={`Leave out ${r.photo}`} className="p-2 text-gray-400"><Trash2 size={18} /></button>}
+        {!r.skipped && <button type="button" onClick={() => onDecide(r.photo, { skip: true })} aria-label={`Leave out ${r.learner ? learnerName(r.learner) : sheetName(r.photo)}`} className="p-2 text-gray-400"><Trash2 size={18} /></button>}
       </div>
       {r.issues.map((iss) => (
         <div key={`${iss.kind}-${iss.item || ''}`} className="mt-2 text-sm text-amber-900">

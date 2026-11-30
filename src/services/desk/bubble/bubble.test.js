@@ -13,7 +13,7 @@ import { scoreSheet } from '../generators/answerSheets';
  * through a perspective (tilted phone), with uneven light, noise and a background.
  * marks: { item: letter | [letters] | { letter, gray } }
  */
-function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, rotate180 = false, bendY = 0, bendX = 0 }) {
+function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, rotate180 = false, bendY = 0, bendX = 0, warp = null }) {
   const F = layout.frame;
   const m = layout.marker;
   const toFrame = homography(corners, [[0, 0], [F.w, 0], [F.w, F.h], [0, F.h]]);
@@ -56,8 +56,9 @@ function photo(layout, { code, marks = {}, corners, width = 900, height = 1250, 
       // Bent paper: the middle is shifted (mm), the corners are where they should be.
       const [x0, y0] = toFrame(px + 0.5, py + 0.5);
       const bow = (v, size) => Math.sin(Math.PI * Math.min(1, Math.max(0, v / size)));
-      const x = x0 + bendX * bow(x0, F.w);
-      const y = y0 + bendY * bow(y0, F.h);
+      const [wx, wy] = warp ? warp(x0, y0) : [0, 0];
+      const x = x0 + bendX * bow(x0, F.w) + wx;
+      const y = y0 + bendY * bow(y0, F.h) + wy;
       const light = 0.75 + 0.25 * (px / width);
       gray[py * width + px] = Math.max(0, Math.min(255, ink(x, y) * light + noise()));
     }
@@ -195,6 +196,25 @@ describe('bent paper is never scored wrong', () => {
     }
     expect(outcomes.filter((o) => o !== 'read').every((o) => ['bent', 'alignment'].includes(o))).toBe(true);
     expect(outcomes).toContain('bent');
+  }, 120000);
+});
+
+describe('paper curled only at an edge', () => {
+  it.each([[{ paper: 'a4', perPage: 1, items: 100 }, 'KT1:ABC234:001'], [{ paper: 'a4', perPage: 1, parts: [{ type: 'match', items: 20, choices: 6 }, { type: 'tf', items: 20 }, { type: 'mc', items: 20, choices: 4 }] }, 'KT2:ABC234:001']])('the curled items are for the teacher to look at, never read wrong; flat paper is not flagged', (setup, code) => {
+    const layout = sheetLayout(setup);
+    const want = answersFor(layout);
+    const F = layout.frame;
+    const curl = (right, fy, sx, sy, ax, ay) => (x, y) => {
+      const dx = (right ? F.w - x : x) / sx;
+      const dy = (y - fy * F.h) / sy;
+      const g = Math.exp(-((dx > 0 ? dx * dx : 0) + dy * dy) / 2);
+      return [ax * g, ay * g];
+    };
+    for (const warp of [curl(1, 0.7, 20, 30, 4, 5), curl(1, 0.55, 35, 20, 0, 6.6), curl(0, 0.7, 20, 45, 0, -6.6), curl(1, 0.7, 20, 20, -6.6, 0), curl(0, 0.55, 35, 30, 0, 8)]) {
+      const r = readSheet(photo(layout, { code, marks: marksOf(want), corners: tilted, warp }), layout);
+      if (r.ok) expect(Object.keys(want).filter((i) => r.answers[i] !== want[i] && r.answers[i] !== '?')).toEqual([]);
+    }
+    expect(readSheet(photo(layout, { code, marks: marksOf(want), corners: tilted }), layout).answers).toEqual(want);
   }, 120000);
 });
 

@@ -4,8 +4,8 @@ import { useDeskStore } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes, writeFileToDirectory, openInDefaultApp, fileExists, BACKUPS_ROOT } from '../../../services/localFileSystem';
 import { itemLetters, partRanges } from '../../../services/desk/bubble/layout';
-import { CHECK_FILE, QUIZ_FILE, PHOTOS_DIR, PHOTO_FILE, isTestFolderPath, fileTitle, layoutOf, readKey, sheetFromRead, reviewSheets, finalScores, resultsSpec } from '../../../services/desk/bubble/quiz';
-import { parseCheck, mergeCheck, liveSheets, isPhoneSheet, sheetName } from '../../../services/desk/bubble/tests';
+import { CHECK_FILE, QUIZ_FILE, PHOTOS_DIR, PHOTO_FILE, isTestFolderPath, fileTitle, layoutOf, readKey, sheetFromRead, reviewSheets, finalScores, resultsSpec, isPhoneSheet, sheetName } from '../../../services/desk/bubble/quiz';
+import { parseCheck, mergeCheck, liveSheets, withCheckFile } from '../../../services/desk/bubble/tests';
 import { runChatTurn } from '../runChatTurn';
 
 const label = 'text-[10.5px] font-semibold uppercase tracking-wide text-gray-500';
@@ -66,7 +66,8 @@ export default function BubbleCheck({ quiz, folder }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace?.handle, checkPath, checkStamp]);
 
-  const persist = async (fn) => {
+  // One at a time with what a phone sends for the same test (read, merge, write).
+  const persist = (fn) => withCheckFile(workspace?.handle, checkPath, async () => {
     const merged = mergeCheck(checkRef.current || emptyCheck(), await readSaved(), seenKeyRef.current);
     if (merged.keyText !== checkRef.current?.keyText) setKeyDraft(merged.keyText || '');
     const next = fn(merged);
@@ -74,7 +75,7 @@ export default function BubbleCheck({ quiz, folder }) {
     seenKeyRef.current = next.answerKey;
     setCheck(next);
     await writeFileToDirectory(workspace.handle, checkPath, JSON.stringify(next, null, 2), 'application/json');
-  };
+  });
 
   const present = useMemo(() => new Set(photos.map((p) => p.path)), [photos]);
   const sheets = useMemo(() => liveSheets(check, (p) => present.has(p)), [check, present]);
@@ -129,11 +130,10 @@ export default function BubbleCheck({ quiz, folder }) {
 
   const decide = (photo, patch) => persist((c) => ({
     ...c,
-    decisions: { ...c.decisions, [photo]: { ...(c.decisions[photo] || {}), ...patch, ...(patch.answers ? { answers: { ...(c.decisions[photo]?.answers || {}), ...patch.answers } } : {}) } },
+    decisions: { ...c.decisions, [photo]: { ...(c.decisions[photo] || {}), ...patch, at: Date.now(), ...(patch.answers ? { answers: { ...(c.decisions[photo]?.answers || {}), ...patch.answers } } : {}) } },
   })).catch((err) => setError(err?.message || 'Your choice could not be saved.'));
   const undoSkip = (photo) => persist((c) => {
-    const d = { ...(c.decisions[photo] || {}) };
-    delete d.skip;
+    const d = { ...(c.decisions[photo] || {}), skip: false, at: Date.now() };
     return { ...c, decisions: { ...c.decisions, [photo]: d } };
   }).catch((err) => setError(err?.message || 'That could not be saved.'));
 
@@ -262,7 +262,7 @@ export default function BubbleCheck({ quiz, folder }) {
                     <td className="px-2 py-1 tabular-nums text-gray-400">{l.n}</td>
                     <td className="px-2 py-1 text-gray-900">{l.name}</td>
                     <td className="px-2 py-1 tabular-nums">{r ? (Number.isFinite(r.score) ? `${r.score} / ${quiz.items}` : <span className="text-amber-700">to check</span>) : <span className="text-gray-400">no sheet</span>}</td>
-                    <td className="px-2 py-1 text-gray-500">{r ? r.photo.split('/').pop() : ''}</td>
+                    <td className="px-2 py-1 text-gray-500">{r ? sheetName(r.photo) : ''}</td>
                   </tr>
                 );
               })}
@@ -273,7 +273,7 @@ export default function BubbleCheck({ quiz, folder }) {
       {skipped.length > 0 && (
         <p className="text-[11px] text-gray-500">
           Skipped: {skipped.map((r) => (
-            <button key={r.photo} type="button" onClick={() => undoSkip(r.photo)} className="mr-1 underline hover:text-gray-800" title="Use this photo again">{r.photo.split('/').pop()}</button>
+            <button key={r.photo} type="button" onClick={() => undoSkip(r.photo)} className="mr-1 underline hover:text-gray-800" title="Use this photo again">{sheetName(r.photo)}</button>
           ))}
         </p>
       )}

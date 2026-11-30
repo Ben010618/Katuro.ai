@@ -10,17 +10,15 @@ const bridge = () => {
   const cap = typeof window !== 'undefined' ? window.Capacitor : undefined;
   return cap?.isNativePlatform?.() && typeof cap.nativePromise === 'function' ? cap : null;
 };
-export const canPrint = () => Boolean(bridge());
 
 /**
  * The sheets to print.
- *   kind 'named': one for each learner chosen (numbers; all when not given)   'blank': `count` sheets with no name
+ *   kind 'named': one for each learner   'blank': `count` sheets with no name
  * → a quiz for buildBubbleSheetsPdf
  */
-export function sheetsToPrint(quiz, { kind = 'named', learners = null, count = 10 } = {}) {
+export function sheetsToPrint(quiz, { kind = 'named', count = 10 } = {}) {
   if (kind === 'blank') return { ...quiz, learners: [], blanks: Math.max(1, Math.min(200, Math.floor(Number(count) || 0))) };
-  const only = learners ? new Set(learners) : null;
-  return { ...quiz, learners: quiz.learners.filter((l) => !only || only.has(l.n)), blanks: 0 };
+  return { ...quiz, blanks: 0 };
 }
 
 /** Opens the print screen with these sheets. */

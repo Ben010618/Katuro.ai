@@ -24,9 +24,11 @@ export const PART_TYPES = {
   match: { label: 'Matching type', counts: [3, 4, 5, 6, 7, 8, 9, 10], start: 6 },
 };
 export const MAX_PARTS = 6;
+/** What "several parts" starts with, to change. */
+export const START_PARTS = [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }];
 const ABC = 'ABCDEFGHIJ';
 /** The letters of a part: T and F, or A, B, C… */
-export const partLetters = (p) => (p?.type === 'tf' ? ['T', 'F'] : [...ABC.slice(0, Number(p?.choices) || 4)]);
+const partLetters = (p) => (p?.type === 'tf' ? ['T', 'F'] : [...ABC.slice(0, Number(p?.choices) || 4)]);
 
 /** Parts as given (a setup form, a saved quiz, the phone), checked. → { parts } or { error } */
 export function cleanParts(raw) {
@@ -93,7 +95,7 @@ const PT_MM = 0.3528;
 
 /** The page split into sheet cells: [{ x, y, w, h }] in page millimetres, top-left first, row by row. */
 export function pageCells(paper, perPage) {
-  const p = BUBBLE_PAPERS[paper];
+  const p = Object.hasOwn(BUBBLE_PAPERS, paper) ? BUBBLE_PAPERS[paper] : null;
   const [cols, rows] = GRID[perPage] || [];
   if (!p || !cols) return [];
   const w = (p.width - 2 * PAGE_MARGIN) / cols;

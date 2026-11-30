@@ -15,7 +15,7 @@ import { itemLetters, parseSheetCode } from './layout.js';
 export const SCAN_STATUS = {
   searching: 'Point the camera at a sheet: all four black corners in view.',
   adjust: 'Almost: hold the phone straight above the sheet, a little closer.',
-  bent: 'The paper is bent or curled. Press it flat on the table.',
+  bent: 'The paper is bent or curled. Press it flat on the table (or take a photo of it on KaTuroDesk).',
   steady: 'Hold still…',
   accepted: 'Got it. Next sheet.',
   held: 'Got it. Next sheet.',
