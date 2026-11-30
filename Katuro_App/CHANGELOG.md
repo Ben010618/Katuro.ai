@@ -4,6 +4,16 @@ Numbering: **vMAJOR.MINOR.PATCH**. Fixes raise the last number (v1.0.1), new fea
 middle one (v1.1.0), big changes the first (v2.0.0). The notes under each version are what
 teachers see in the app when the update is offered.
 
+## v2.0.0
+KaTuro Check: everything for your tests in one place.
+- The Check tab (where Scores was): papers checked, ready to save and need you at a glance; Tests, Classes, Print sheets, Reports, Phone and Help guide; the camera in the middle. Typing scores and attendance are in Classes.
+- Make a test on the phone: multiple choice, or several parts on one sheet (true or false, matching type, multiple choice).
+- Print bubble sheets from the phone, with names or blank.
+- Every sheet you scan is kept on the phone at once: closing the app never loses it. Tests opened before can be checked without Wi-Fi; the scores are saved to KaTuroDesk later.
+- Reports: class average, highest and lowest, the least learned items, every learner.
+- Safer: bent, folded or curled paper is never scored; KaTuro asks you to flatten it.
+- New tests, parts and reports from KaTuroDesk need KaTuroDesk 1.28.0.
+
 ## v1.9.0
 Approve your routines from the phone.
 - When a KaTuroDesk Routine stops at "Ask me first" (for example before scores go into your class record), it shows on the Today tab: what it did so far and what it will do next.

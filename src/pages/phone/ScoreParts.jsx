@@ -1,11 +1,11 @@
 /**
- * Pieces shared by the Scores tab (ScoresFlow, BubbleScan) and "Check test papers" (TestCheck,
+ * Pieces shared by Check › Classes (ScoresFlow, BubbleScan) and "Check test papers" (TestCheck,
  * TestRecord): the class list, the task (column) grid, checking and recording one task's scores
  * (with keeping them on the phone and Undo), the bubble-sheet review rows and the typed answer key.
  */
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronRight, ClipboardList, CloudOff, Loader2, RefreshCw, RotateCcw, Send, Trash2 } from 'lucide-react';
-import { CHOICE_SETS } from '../../services/desk/bubble/layout';
+import { itemLetters, partRanges } from '../../services/desk/bubble/layout';
 import { readKey } from '../../services/desk/bubble/quiz';
 import { cacheClassList, cachedClasses, checkEntries, newId, queueRecording } from '../../services/link/scoreEntry';
 
@@ -185,7 +185,7 @@ export function RecordDone({ outcome, column, client, onUndone, children }) {
         <p role="status" className="text-lg font-bold text-gray-900">{outcome.queued ? 'Saved on this phone' : 'Recorded'}</p>
         <p className="text-sm text-gray-600">
           {outcome.queued
-            ? "KaTuroDesk can't be reached right now. The scores are kept on this phone and sent when it is reachable (open the Scores tab, or tap Send now)."
+            ? "KaTuroDesk can't be reached right now. The scores are kept on this phone and sent when it is reachable (open Check › Classes, or tap Send now)."
             : `${r.written} score${r.written === 1 ? '' : 's'} recorded in ${r.class}, ${r.column}${r.unchanged ? ` (${r.unchanged} already there)` : ''}.`}
         </p>
         {r?.skipped?.length > 0 && <p className="text-sm text-amber-800">{r.skipped.length} cell(s) hold formulas and were left as they are: {r.skipped.join(', ')}.</p>}
@@ -223,7 +223,7 @@ export function BubbleRows({ quiz, review, onDecide }) {
             <div>
               <p>Item {iss.item}: {iss.note}. Choose the answer:</p>
               <div className="mt-1 flex flex-wrap gap-1">
-                {[...CHOICE_SETS[quiz.choices], ''].map((letter) => (
+                {[...itemLetters(quiz, iss.item), ''].map((letter) => (
                   <button key={letter || 'blank'} type="button" onClick={() => onDecide(r.photo, { answers: { [iss.item]: letter } })} className="min-w-[44px] rounded-lg border border-amber-300 bg-white px-3 py-2 font-semibold">{letter || 'No answer'}</button>
                 ))}
               </div>
@@ -243,12 +243,13 @@ export function BubbleRows({ quiz, review, onDecide }) {
   ));
 }
 
-/** The answer key typed in order (e.g. ABCDA…), checked against the quiz ({ items, choices }). */
+/** The answer key typed in order (e.g. ABCDA…), checked against the quiz ({ items, choices | parts }). */
 export function KeyTyping({ quiz, value, onChange, onKey, busy = false, id = 'kt-key-text' }) {
   const [error, setError] = useState('');
   return (
     <div className="space-y-2">
-      <label htmlFor={id} className="block text-xs text-gray-600">Type the {quiz.items} correct answers in order ({(CHOICE_SETS[quiz.choices] || CHOICE_SETS[4]).join(', ')}), e.g. ABCDA… Spaces and numbers are fine.</label>
+      <label htmlFor={id} className="block text-xs text-gray-600">Type the {quiz.items} correct answers in order{quiz.parts ? '' : ` (${itemLetters(quiz, 1).join(', ')}), e.g. ABCDA…`}. Spaces and numbers are fine.</label>
+      {quiz.parts && <ul className="text-xs text-gray-600">{partRanges(quiz).map((p) => <li key={p.from}>{p.title}: {p.from} to {p.to} ({p.letters.join(', ')})</li>)}</ul>}
       <textarea id={id} value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} rows={3} className="w-full rounded-lg border border-gray-300 p-2 font-mono text-base" />
       <button
         type="button"

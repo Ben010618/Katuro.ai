@@ -6,7 +6,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { Buffer } from 'node:buffer';
 import jpeg from 'jpeg-js';
 import { createVirtualWorkspace, readFileBytes, readDirectoryRecursively } from '../localFileSystem.js';
-import { newQuiz, QUIZ_FILE, CHECK_FILE } from '../desk/bubble/quiz.js';
+import { newQuiz, parseQuiz, QUIZ_FILE, CHECK_FILE } from '../desk/bubble/quiz.js';
+import { buildClassRecordWorkbook } from '../desk/generators/xlsxWriters.js';
+import { WEIGHT_PRESETS } from '../desk/depedGrading.js';
 import { createDeskRequestHandler } from './deskRequests.js';
 import { createAssistantHandler, ASSISTANT_OPS } from './deskAssistant.js';
 
@@ -58,6 +60,47 @@ describe('phone Tests requests (KaTuroDesk side)', () => {
     ({ tests } = await ask('tests'));
     expect(tests[0].status).toBe('recorded');
     await expect(ask('test', { path: `${FOLDER}/nothing/${QUIZ_FILE}` })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('testCreate makes a test for a ready class (bubble sheets, manifest); what does not fit is refused', async () => {
+    const { ws } = home();
+    const record = 'Records/Grade 7 - Rizal - Science.xlsx';
+    ws.handle.saveVirtualFile(record, await buildClassRecordWorkbook({ meta: { subject: 'Science', school: 'Rizal NHS' }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: learners.map((l, i) => ({ ...l, gender: i ? 'F' : 'M' })), withLrn: true }));
+    const ask = createDeskRequestHandler({ handle: ws.handle, now: () => Date.parse('2026-11-30T10:00:00Z') });
+    const parts = [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10 }, { type: 'mc', items: 10, choices: 4 }];
+    const made = await ask('testCreate', { recordPath: record, title: 'Summative Test 2', column: 'ww3', parts, paper: 'a4', perPage: 1, blanks: 2 });
+    expect(made.test).toMatchObject({ title: 'Summative Test 2', className: 'Grade 7 - Rizal - Science', items: 25, learners: 2, hasKey: false, recordPath: record, column: 'ww3', parts: [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }] });
+    const folder = 'Lessons/Tests/Grade 7 - Rizal - Science/Summative Test 2';
+    expect(made.test.path).toBe(`${folder}/${QUIZ_FILE}`);
+    expect(parseQuiz(JSON.stringify(await text(ws, made.test.path)))).toMatchObject({ layout: 2, blanks: 2 });
+    expect((await readFileBytes(ws.handle, `${folder}/Summative Test 2 - Bubble Sheets.pdf`)).length).toBeGreaterThan(1000);
+    // The same title again: its own folder, the first is untouched.
+    expect((await ask('testCreate', { recordPath: record, title: 'Summative Test 2', items: 10, choices: 4, paper: 'a4', perPage: 4 })).test.path).toContain('Summative Test 2 (2)/');
+    await expect(ask('testCreate', { recordPath: record, title: '', items: 10, choices: 4 })).rejects.toMatchObject({ code: 'INVALID' });
+    await expect(ask('testCreate', { recordPath: record, title: 'X', parts: [{ type: 'essay', items: 3 }] })).rejects.toMatchObject({ code: 'INVALID' });
+    await expect(ask('testCreate', { recordPath: record, title: 'X', items: 10, choices: 4, column: 'ww99' })).rejects.toMatchObject({ code: 'INVALID' });
+    await expect(ask('testCreate', { recordPath: 'Records/none.xlsx', title: 'X', items: 10, choices: 4 })).rejects.toThrow();
+  });
+
+  it('testSheets keeps what the phone scanned (checked; other phones, photos and the key stay); testResults is the report', async () => {
+    const { ws } = home();
+    ws.handle.saveVirtualFile(`${FOLDER}/Photos/IMG_1.jpg`, photo(200));
+    ws.handle.saveVirtualFile(`${FOLDER}/${CHECK_FILE}`, JSON.stringify({ answerKey: ['A', 'B', 'C', 'D'], keyText: 'ABCD', sheets: { [`${FOLDER}/Photos/IMG_1.jpg`]: { ok: true, number: 2, answers: { 1: 'A', 2: 'B', 3: 'D', 4: 'D' }, notes: {} }, 'phone:other:Scan 001': { ok: true, number: null, answers: { 1: 'A', 2: 'A', 3: 'A', 4: 'A' }, notes: {} } }, decisions: { 'phone:other:Scan 001': { skip: true } } }));
+    const ask = createDeskRequestHandler({ handle: ws.handle });
+    const device = { id: 'dev-1', name: 'Phone' };
+    const sheets = { 'Scan 001': { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'C', 4: '?' }, notes: { 4: 'two marks' } }, 'Scan 002': { ok: false, error: 'bent' }, '../x': { ok: true, number: 5000, answers: { 1: 'Z', 9: 'A', __proto__: 'A' } } };
+    await ask('testSheets', { path: PATH, sheets, decisions: { 'Scan 001': { answers: { 4: 'D', 1: 'Q' }, learner: 1 }, 'Scan 009': { skip: true } } }, device);
+    const saved = await text(ws, `${FOLDER}/${CHECK_FILE}`);
+    expect(saved.answerKey).toEqual(['A', 'B', 'C', 'D']);
+    expect(Object.keys(saved.sheets).sort()).toEqual([`${FOLDER}/Photos/IMG_1.jpg`, 'phone:dev-1:Scan 001', 'phone:dev-1:x', 'phone:other:Scan 001']);
+    expect(saved.sheets['phone:dev-1:x']).toEqual({ ok: true, number: null, answers: { 1: '?', 2: '?', 3: '?', 4: '?' }, notes: {} }); // odd marks are never an answer
+    expect(saved.decisions).toEqual({ 'phone:other:Scan 001': { skip: true }, 'phone:dev-1:Scan 001': { learner: 1, answers: { 4: 'D' } } });
+    await ask('testSheets', { path: PATH, sheets: { 'Scan 001': sheets['Scan 001'] }, decisions: { 'Scan 001': { answers: { 4: 'D' } } } }, device); // sent again: replaced, not doubled
+    const { report, hasKey } = await ask('testResults', { path: PATH });
+    expect(hasKey).toBe(true);
+    expect(report).toMatchObject({ items: 4, checked: 2, open: 0, average: 3.5, percent: 88, highest: 4, lowest: 3, learners: [{ n: 1, score: 4 }, { n: 2, score: 3 }] });
+    expect(report.hard[0]).toEqual({ item: 3, correct: 1, percent: 50, answer: 'C' });
+    await expect(ask('testSheets', { path: PATH, sheets })).rejects.toMatchObject({ code: 'INVALID' }); // no phone
   });
 
   it('checkPhotos reads the photos with the AI against the key and the learners; nothing is saved', async () => {

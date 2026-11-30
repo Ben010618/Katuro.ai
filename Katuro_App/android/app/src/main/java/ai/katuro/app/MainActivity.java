@@ -13,6 +13,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KaturoSharePlugin.class);
         // Online updates of the app (KaturoUpdatePlugin).
         registerPlugin(KaturoUpdatePlugin.class);
+        // Printing bubble sheets (KaturoPrintPlugin).
+        registerPlugin(KaturoPrintPlugin.class);
         super.onCreate(savedInstanceState);
         // Class lists and grades are on screen: Android's recent-apps preview and screenshots stay blank.
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);

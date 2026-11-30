@@ -295,7 +295,7 @@ export function resultsSpec(quiz, key, review) {
         rows: quiz.learners.map((l) => {
           const r = review.byLearner.get(l.n);
           if (!r || !Number.isFinite(r.score)) return [l.n, l.name, l.lrn, null, quiz.items, null, 'no sheet', ''];
-          return [l.n, l.name, l.lrn, r.score, quiz.items, Math.round((r.score / quiz.items) * 100), r.wrong.join(', '), r.photo.split('/').pop()];
+          return [l.n, l.name, l.lrn, r.score, quiz.items, Math.round((r.score / quiz.items) * 100), r.wrong.join(', '), r.photo.startsWith('phone:') ? `Phone: ${r.photo.split(':').pop()}` : r.photo.split('/').pop()];
         }),
       },
       { name: 'Responses', columns: ['Name', ...key.map((_, i) => String(i + 1)), 'Total'], rows: scored.map(({ l, r }) => [l.name, ...r.responses, r.score]) },

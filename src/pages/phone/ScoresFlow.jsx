@@ -32,7 +32,7 @@ function QueueBanner({ client, onChange }) {
     after(await sendQueued(client));
     setBusy(false);
   };
-  // Whenever the Scores tab opens with recordings waiting, try to send them.
+  // Whenever Check › Classes opens with recordings waiting, try to send them.
   useEffect(() => {
     if (!client || !queuedRecordings().length) return undefined;
     let alive = true;

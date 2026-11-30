@@ -13,7 +13,7 @@
  */
 
 import { normalizeDocumentSpec } from '../docSpec.js';
-import { readClassRecord } from '../records/recordSheet.js';
+import { readClassRecord, columnLabelOf } from '../records/recordSheet.js';
 import { isClassRecordPath, classNameOfRecord, parseClassRecordFileName, checkClassList, readinessText } from '../records/classRecords.js';
 import { needsInfo, gatherSourceText, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
@@ -61,8 +61,6 @@ export function columnKeyFrom(text) {
   if (t === 'qa') return 'qa1';
   return /^(ww|pt|qa)\d{1,2}$/.test(t) ? t : '';
 }
-
-const columnLabelOf = (c) => (c.component === 'qa' ? c.componentLabel : `${c.componentLabel} ${c.n}`);
 
 /** One of the per-page settings that fits this many items (bigger sheets when needed). */
 async function sheetSettings(items, choices) {

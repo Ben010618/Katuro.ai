@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { signOut } from 'firebase/auth';
-import { Camera, CalendarDays, ChevronRight, ClipboardList, FileText, Folder, MessagesSquare, FolderOpen, Laptop, Loader2, Menu, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Camera, CalendarDays, ChevronRight, ClipboardCheck, FileText, Folder, MessagesSquare, FolderOpen, Laptop, Loader2, Menu, RefreshCw, ShieldCheck } from 'lucide-react';
 import { auth } from '../../firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { teacherInfo } from '../../services/teacherInfo';
@@ -15,7 +15,7 @@ import PhoneCamera from './PhoneCamera';
 import TestCheck from './TestCheck';
 import QrScanner from './QrScanner';
 import PhoneFileView from './PhoneFileView';
-import ScoresFlow from './ScoresFlow';
+import CheckHub from './CheckHub';
 import { KeptList, OutboxBanner, AddToFolder, SharedFilesSheet } from './PhoneLessons';
 import { takeSharedFiles, onFilesShared } from '../../services/link/shareTarget';
 import PhoneToday from './PhoneToday';
@@ -36,7 +36,7 @@ const MessagesPanel = lazy(() => import('../../features/messages/MessagesPanel')
 
 const MAIN = ['Records', 'Lessons', 'Templates'];
 // The bottom bar; the Assistant is the KaTuro logo in the middle.
-const TABS = [['today', 'Today', CalendarDays], ['scores', 'Scores', ClipboardList], ['assistant', 'KaTuro Assistant', null], ['messages', 'Messages', MessagesSquare], ['files', 'Files', FolderOpen]];
+const TABS = [['today', 'Today', CalendarDays], ['check', 'Check: tests and scores', ClipboardCheck], ['assistant', 'KaTuro Assistant', null], ['messages', 'Messages', MessagesSquare], ['files', 'Files', FolderOpen]];
 
 /** Messages fills the screen down to just above the bottom bar and the logo over it. */
 function MessagesArea({ user }) {
@@ -214,7 +214,7 @@ export default function PhoneApp() {
   const searched = useRef('');
   // The chat is the first screen; Today is opened (hidden) too, so the phone's reminders and
   // class alerts are set every time the app starts.
-  const [tab, setTab] = useState('assistant'); // today | scores | assistant | messages | files
+  const [tab, setTab] = useState('assistant'); // today | check | assistant | messages | files
   const [version, setVersion] = useState(0); // bumped after files are sent or kept
   const [shared, setShared] = useState(null); // files shared from another app
   const [sharedNote, setSharedNote] = useState('');
@@ -356,8 +356,8 @@ export default function PhoneApp() {
 
   /** Unlink or sign out: everything of the teacher's on this phone is cleared (after a warning about unsent work). */
   const clearPhone = async (what) => {
-    const { recordings, files } = await unsentOnPhone();
-    const unsent = recordings || files ? ` ${[recordings && `${recordings} recording(s)`, files && `${files} file(s)`].filter(Boolean).join(' and ')} not sent to KaTuroDesk yet will be deleted.` : '';
+    const { recordings, files, checks } = await unsentOnPhone();
+    const unsent = recordings || files || checks ? ` ${[recordings && `${recordings} recording(s)`, files && `${files} file(s)`, checks && `${checks} checked test(s)`].filter(Boolean).join(' and ')} not sent or recorded yet will be deleted.` : '';
     if (!window.confirm(`${what} Your class lists, kept files and schedule are removed from this phone.${unsent}`)) return false;
     await wipe();
     return true;
@@ -366,7 +366,11 @@ export default function PhoneApp() {
   const signOutHere = async () => { if (await clearPhone('Sign out of KaTuro on this phone?')) signOut(auth); };
   // Too many wrong PINs: no question (whoever is guessing must not be able to say No).
   const lockedOut = async () => { await wipe(); signOut(auth); };
-  const openTab = (id) => { setTab(id); setVisited((v) => (v.has(id) ? v : new Set([...v, id]))); };
+  // The tab to go back to when Check closes.
+  const beforeCheck = useRef('assistant');
+  const openTab = (id) => { if (id === 'check') beforeCheck.current = tab === 'check' ? beforeCheck.current : tab; setTab(id); setVisited((v) => (v.has(id) ? v : new Set([...v, id]))); };
+
+  const closeCheck = useCallback(() => setTab(beforeCheck.current), []);
 
   const showUnlock = Boolean(link) && hasPin() && locked;
   const showSetPin = Boolean(link) && !showUnlock && (!hasPin() || settingPin);
@@ -478,7 +482,6 @@ export default function PhoneApp() {
                 </p>
               )}
               {client && visited.has('today') && <div hidden={tab !== 'today'}><PhoneToday client={client} online={online} /></div>}
-              {client && visited.has('scores') && <div hidden={tab !== 'scores'}><ScoresFlow client={client} online={online} /></div>}
               {client && visited.has('assistant') && <div hidden={tab !== 'assistant'}><PhoneAssistant client={client} user={user} profile={profile} onOpenFile={(i) => go({ file: i })} onCamera={() => setCamera(true)} /></div>}
               {visited.has('messages') && (
                 <div hidden={tab !== 'messages'}><MessagesArea user={user} /></div>
@@ -523,6 +526,20 @@ export default function PhoneApp() {
             </>
           )}
       </div>
+      {client && visited.has('check') && (
+        <CheckHub
+          client={client}
+          online={online}
+          deskName={link?.deskName}
+          initials={(teacher.name || firstName || '').split(' ').filter(Boolean).map((w) => w[0]).filter((c, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase()}
+          shown={tab === 'check' && !settingsOpen}
+          paused={pinScreen}
+          onClose={closeCheck}
+          onSettings={() => setSettingsOpen(true)}
+          onFiles={() => openTab('files')}
+          onSent={bump}
+        />
+      )}
       {camera && client && !pinScreen && <PhoneCamera client={client} onClose={() => setCamera(false)} onCheckTests={setTestCheck} onSent={bump} />}
       {/* Checking a test stays open (hidden) under the PIN screen, so nothing reviewed is lost. */}
       {testCheck && client && (

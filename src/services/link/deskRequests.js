@@ -12,6 +12,9 @@
  *   test    { path }        → one Test: { quiz, answerKey, test }
  *   testKey { path, key }   → saves the answer key in the test's KaTuro check.json
  *   testRecorded { path }   → marks the test as recorded (manifest recordedAt)
+ *   testCreate { recordPath, title, column, items & choices | parts, paper, perPage, blanks } → a new test (bubble sheets) for a class
+ *   testSheets { path, sheets, decisions } → keeps the sheets scanned on this phone with the test
+ *   testResults { path }    → the test's report: scores, average, the items most learners missed
  *
  * Writing: a backup in KaTuro Backups first, every time, then the scores go straight into the
  * class record (one file per class; localFileSystem.saveWorkingCopy edits Records in place).
@@ -21,10 +24,10 @@
  */
 import { readDocument } from '../desk/readers/index.js';
 import { applyEdits } from '../desk/docmap/index.js';
-import { readClassRecord, planRecord } from '../desk/records/recordSheet.js';
+import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
 import { isInRecords, parseClassRecordFileName, classNameOfRecord } from '../desk/records/classRecords.js';
-import { QUIZ_FILE, CHECK_FILE, parseQuiz } from '../desk/bubble/quiz.js';
-import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, loadTest, markTestRecorded } from '../desk/bubble/tests.js';
+import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder } from '../desk/bubble/quiz.js';
+import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded } from '../desk/bubble/tests.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
 import { attendancePathFor, isAttendanceFile, newAttendanceWorkbook, readAttendance, writeAttendance, MARKS } from '../desk/records/attendance.js';
@@ -341,6 +344,50 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     return { ok: true };
   }
 
+  /** A new test for one ready class: its sheets (PDF), manifest and Photos folder, as KaTuroDesk makes them. */
+  async function testCreate(args = {}) {
+    const { file, record } = await load(args.recordPath);
+    if (record.error) throw new RequestError(record.error, 'NOT_A_RECORD');
+    if (!record.ready) throw new RequestError(`${file.name} is not ready: ${record.problems[0]?.detail || 'check its class list on KaTuroDesk.'}`, 'NOT_READY');
+    const col = args.column ? record.columns.find((c) => c.key === args.column) : null;
+    if (args.column && !col) throw new RequestError('That column is not in the class record any more. Choose it again.', 'INVALID');
+    const res = newQuiz({
+      title: String(args.title || '').slice(0, 80),
+      className: classNameOfRecord(file.path),
+      section: classNameOfRecord(file.path),
+      items: args.items,
+      choices: args.choices,
+      parts: Array.isArray(args.parts) ? args.parts : null,
+      paper: String(args.paper || 'a4'),
+      perPage: Number(args.perPage) || 1,
+      blanks: args.blanks,
+      learners: record.learners.map((l) => ({ name: l.name, lrn: l.lrn })),
+      recordPath: file.path,
+      column: col?.key,
+      columnLabel: col ? columnLabelOf(col) : null,
+    }, { now: new Date(now()) });
+    if (!res.ok) throw new RequestError(res.problems.join(' '), 'INVALID');
+    const folder = await claimQuizFolder(res.quiz, { home: true, exists: (p) => fileExists(handle, p) });
+    const { quiz } = await writeQuizFolder({ quiz: res.quiz, folder, write: (p, content, mime, opts) => writeFileToDirectory(handle, p, content, mime, opts) });
+    const path = `${folder}/${QUIZ_FILE}`;
+    onWrote(path);
+    return { quiz, answerKey: null, test: testSummary({ path, quiz }) };
+  }
+
+  async function testSheets({ path, sheets, decisions } = {}, device) {
+    const { quiz, check } = await loadOne(path);
+    if (!device?.id) throw new RequestError('This phone is not known.', 'INVALID');
+    await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withPhoneSheets(quiz, check, device.id, sheets, decisions), null, 2), 'application/json');
+    onWrote(checkPathOf(path));
+    return { ok: true };
+  }
+
+  async function testResults({ path } = {}) {
+    const { quiz, check, answerKey } = await loadOne(path);
+    const paths = new Set((await allFiles()).map((f) => f.path));
+    return { report: testReport(quiz, answerKey, liveSheets(check, (p) => paths.has(p)), check?.decisions || {}), hasKey: Boolean(answerKey), recordedAt: quiz.recordedAt || null };
+  }
+
   // Writes go one at a time (two phones, or a recording and an undo, never mix).
   const serial = (fn) => {
     const run = queue.then(fn);
@@ -363,6 +410,9 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       case 'test': return oneTest(args);
       case 'testKey': return serial(() => testKey(args));
       case 'testRecorded': return serial(() => testRecorded(args));
+      case 'testCreate': return serial(() => testCreate(args));
+      case 'testSheets': return serial(() => testSheets(args, device));
+      case 'testResults': return testResults(args);
       default: throw new RequestError('KaTuroDesk does not know that request. Update KaTuroDesk.', 'UNKNOWN_OP');
     }
   };

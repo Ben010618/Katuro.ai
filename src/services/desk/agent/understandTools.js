@@ -436,7 +436,8 @@ export const UNDERSTAND_TOOLS = {
         check = null;
       }
       if (!check?.answerKey) throw new Error('Check the photos and enter the answer key in the Bubble quiz panel first.');
-      const sheets = Object.fromEntries(Object.entries(check.sheets || {}).filter(([p]) => (ctx.hasFile ? ctx.hasFile(p) : true)));
+      const { liveSheets } = await import('../bubble/tests.js');
+      const sheets = liveSheets(check, (p) => (ctx.hasFile ? ctx.hasFile(p) : true));
       const review = B.reviewSheets(quiz, check.answerKey, sheets, check.decisions || {});
       const scores = B.finalScores(quiz, review);
       if (!scores) throw new Error(`${review.open} thing(s) on the photos still need your decision in the Bubble quiz panel.`);

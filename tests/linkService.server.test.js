@@ -197,9 +197,13 @@ describe('phone link', () => {
     await expect(client.request('quiz', { path: 'Records/Old/KaTuro bubble quiz.json' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await client.request('testKey', { path: T, key: ['A'] })).toEqual({ ok: true });
     await expect(client.request('checkPhotos', { path: T, photos: ['../secret.txt'] })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(client.request('testCreate', { recordPath: 'Records/A.xlsx', title: 'X' })).rejects.toMatchObject({ code: 'NOT_FOUND' }); // a hidden class record
     service.setAccess(id, 'home:lessons', 'view');
     expect(await client.request('test', { path: T })).toEqual({ ok: true });
     await expect(client.request('testRecorded', { path: T })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+    await expect(client.request('testSheets', { path: T, sheets: {} })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+    await expect(client.request('testCreate', { recordPath: 'Records/A.xlsx', title: 'X' })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+    await expect(client.request('testResults', { path: 'Records/Old/KaTuro bubble quiz.json' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     service.setAccess(id, 'home:lessons', 'hidden');
     expect(await client.request('tests')).toEqual({ tests: [] });
     await expect(client.request('test', { path: T })).rejects.toMatchObject({ code: 'NOT_FOUND' });

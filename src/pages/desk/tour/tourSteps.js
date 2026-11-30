@@ -61,6 +61,21 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.28.0',
+    steps: [
+      {
+        target: 'tests',
+        title: 'New: tests with several parts',
+        body: 'Bubble sheets can now have True or False, Matching type and Multiple choice on one page. Sheets scanned on your phone show in the test too.',
+      },
+      {
+        target: 'phone',
+        title: 'New: KaTuro Check on your phone',
+        body: 'Update the KaTuro App to 2.0.0: make tests, print sheets, check papers anywhere (also without Wi-Fi), and see reports. Bent or curled paper is never scored wrong.',
+      },
+    ],
+  },
+  {
     version: '1.27.0',
     steps: [
       {

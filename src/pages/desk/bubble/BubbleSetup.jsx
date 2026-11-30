@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { writeFileToDirectory, fileExists, trashInWorkspace } from '../../../services/localFileSystem';
-import { BUBBLE_PAPERS, PER_PAGE, capacities, paperCount } from '../../../services/desk/bubble/layout';
+import { BUBBLE_PAPERS, PER_PAGE, capacities, paperCount, sheetLayout } from '../../../services/desk/bubble/layout';
+import PartsEditor from '../../../components/bubble/PartsEditor';
+import SheetPreview from '../../../components/bubble/SheetPreview';
 import { newQuiz, claimQuizFolder, writeQuizFolder } from '../../../services/desk/bubble/quiz';
 import { testClassRecord } from '../../../services/desk/bubble/tests';
 import { classNameOfRecord } from '../../../services/desk/records/classRecords';
@@ -20,6 +22,7 @@ export default function BubbleSetup({ art, save }) {
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState([]);
   const caps = capacities(s.paper, Number(s.choices));
+  const fits = (k) => (s.parts ? sheetLayout({ paper: s.paper, perPage: k, parts: s.parts }).ok : !(Number(s.items) > caps[k]));
   const chosen = learners.filter((l) => l.include !== false).length;
   const sheets = chosen + (Number(s.blanks) || 0);
   const set = (patch) => save((data) => ({ setup: { ...(data.setup || {}), ...patch } }));
@@ -64,16 +67,24 @@ export default function BubbleSetup({ art, save }) {
           <span className={label}>Section (optional)</span>
           <input value={s.section || ''} onChange={(e) => set({ section: e.target.value })} placeholder="e.g. Grade 7 - Rizal" className="w-full border border-gray-300" style={box} />
         </label>
-        <label className="space-y-1">
+        <div className="space-y-1.5 sm:col-span-2">
+          <span className={label}>Kinds of items</span>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => set({ parts: null })} className={seg(!s.parts)}>Multiple choice only</button>
+            <button type="button" onClick={() => set({ parts: s.parts || [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }], ...(s.parts ? {} : { perPage: 1 }) })} className={seg(Boolean(s.parts))}>Several parts (matching, true or false…)</button>
+          </div>
+          {s.parts && <PartsEditor value={s.parts} onChange={(parts) => set({ parts })} />}
+        </div>
+        {!s.parts && <label className="space-y-1">
           <span className={label}>Number of items</span>
           <input type="number" min="1" max="100" value={s.items ?? ''} onChange={(e) => set({ items: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="1 to 100" className="w-full border border-gray-300" style={box} />
-        </label>
-        <div className="space-y-1">
+        </label>}
+        {!s.parts && <div className="space-y-1">
           <span className={label}>Choices</span>
           <div className="flex gap-1.5">
             {[[4, 'A to D'], [5, 'A to E']].map(([k, t]) => <button key={k} type="button" onClick={() => set({ choices: k })} className={seg(Number(s.choices) === k)}>{t}</button>)}
           </div>
-        </div>
+        </div>}
         <label className="space-y-1">
           <span className={label}>Paper</span>
           <select value={s.paper || 'a4'} onChange={(e) => set({ paper: e.target.value })} className="w-full border border-gray-300 bg-white" style={box}>
@@ -88,8 +99,8 @@ export default function BubbleSetup({ art, save }) {
           <span className={label}>Sheets on one page</span>
           <div className="flex flex-wrap gap-1.5">
             {PER_PAGE.map((k) => (
-              <button key={k} type="button" onClick={() => set({ perPage: k })} disabled={Number(s.items) > caps[k]} title={Number(s.items) > caps[k] ? `Holds up to ${caps[k]} items` : undefined} className={seg(Number(s.perPage) === k)}>
-                {k} per page <span className="font-normal text-gray-500">(up to {caps[k]} items)</span>
+              <button key={k} type="button" onClick={() => set({ perPage: k })} disabled={!fits(k)} title={fits(k) ? undefined : s.parts ? 'These parts do not fit' : `Holds up to ${caps[k]} items`} className={seg(Number(s.perPage) === k)}>
+                {k} per page{!s.parts && <span className="font-normal text-gray-500"> (up to {caps[k]} items)</span>}
               </button>
             ))}
           </div>
@@ -99,6 +110,13 @@ export default function BubbleSetup({ art, save }) {
           </p>
         </div>
       </div>
+
+      {(s.parts || Number(s.items) > 0) && (
+        <details className="rounded-lg border border-gray-200 bg-white p-3" open={Boolean(s.parts)}>
+          <summary className="cursor-pointer text-[11px] font-semibold text-gray-700">How the sheet looks</summary>
+          <div className="mx-auto mt-2 max-w-sm"><SheetPreview quiz={{ ...s, title: s.title, perPage: Number(s.perPage) || 1 }} learner={learners[0] ? { name: learners[0].name, n: 1 } : null} /></div>
+        </details>
+      )}
 
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
         <div className="flex items-center gap-2 border-b border-gray-100 px-2 py-1.5 text-[11px]">

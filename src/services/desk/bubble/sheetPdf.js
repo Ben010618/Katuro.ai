@@ -89,8 +89,8 @@ export async function buildBubbleSheetsPdf(quiz) {
       }
       for (const hd of layout.headings || []) {
         const [px, py] = P(hd.x, hd.y);
-        const hs = layout.tier.font * 0.85;
-        // A heading wider than its part (two True or False columns are narrow) is made smaller, never cut.
+        const hs = layout.tier.font;
+        // A heading wider than its part (True or False is narrow) is made smaller, never cut.
         const wide = bold.widthOfTextAtSize(pdfSafe(hd.text), hs) / PT;
         text(pdfSafe(hd.text), px, py, hs * Math.min(1, hd.w / wide), bold, black);
       }

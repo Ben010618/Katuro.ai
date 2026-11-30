@@ -167,7 +167,8 @@ export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4, par
 function partsLayout({ parts: raw, paper, perPage, t, m, cell, frame, header, qr, gx0, gx1, gy0, gy1 }) {
   const { parts, error } = cleanParts(raw);
   if (error) return { ok: false, error, capacity: 0 };
-  const head = t.row * 1.15; // the part's heading
+  const line = t.font * PT_MM * 1.25;
+  const head = 2 * line + 1; // the part's heading: two lines ("Part II", "True or False")
   const maxRows = Math.floor((gy1 - gy0 - head) / t.row);
   const gap = t.colGap + 1;
   const widthOf = (choices) => t.num + choices * t.pitch;
@@ -188,7 +189,9 @@ function partsLayout({ parts: raw, paper, perPage, t, m, cell, frame, header, qr
     const colW = widthOf(part.letters.length) + gap;
     const n = part.to - part.from + 1;
     const cols = Math.ceil(n / rows);
-    headings.push({ text: part.title, x, y: gy0 + head * 0.62, w: cols * colW - gap });
+    const [top, label] = part.title.split(': ');
+    const w = cols * colW - gap;
+    headings.push({ text: top, x, y: gy0 + line * 0.8, w }, { text: label, x, y: gy0 + line * 1.8, w });
     for (let i = 0; i < n; i += 1) {
       item += 1;
       const at = item;

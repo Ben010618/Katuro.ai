@@ -5,7 +5,9 @@
  * Pure code: the caller gives the file paths and a way to read a text file.
  */
 
-import { QUIZ_FILE, CHECK_FILE, PHOTOS_DIR, PHOTO_FILE, parseQuiz, keyProblem } from './quiz.js';
+import { QUIZ_FILE, CHECK_FILE, PHOTOS_DIR, PHOTO_FILE, parseQuiz, keyProblem, reviewSheets } from './quiz.js';
+import { itemLetters } from './layout.js';
+import { hardestItems } from '../generators/answerSheets.js';
 import { classNameOfRecord, isClassRecordPath } from '../records/classRecords.js';
 
 export const folderOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
@@ -153,6 +155,76 @@ export function mergeCheck(own, disk, seenKey = null) {
     decisions: { ...(disk.decisions || {}), ...(own.decisions || {}) },
     ...(keyFromElsewhere ? { answerKey: disk.answerKey ?? null, keyText: disk.keyText || '' } : {}),
   };
+}
+
+/**
+ * A test's report: every learner's score, the class average, and the items most learners missed.
+ *   sheets, decisions: as in the check file (quiz.js reviewSheets)
+ * → { items, checked, open, average, percent, highest, lowest, learners: [{ n, name, score | null }], hard: [{ item, correct, percent, answer }] }
+ */
+export function testReport(quiz, key, sheets = {}, decisions = {}) {
+  const review = reviewSheets(quiz, key, sheets, decisions);
+  const scored = review.rows.filter((r) => Number.isFinite(r.score) && review.byLearner.get(r.learner) === r);
+  const byLearner = new Map(scored.map((r) => [r.learner, r.score]));
+  const scores = [...byLearner.values()];
+  const average = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null;
+  return {
+    items: quiz.items,
+    checked: scores.length,
+    open: review.open,
+    average,
+    percent: average === null ? null : Math.round((average / quiz.items) * 100),
+    highest: scores.length ? Math.max(...scores) : null,
+    lowest: scores.length ? Math.min(...scores) : null,
+    learners: quiz.learners.map((l) => ({ n: l.n, name: l.name, score: byLearner.has(l.n) ? byLearner.get(l.n) : null })),
+    hard: key && scored.length ? hardestItems(scored, key.length).map((h) => ({ ...h, answer: key[h.item - 1] })) : [],
+  };
+}
+
+// ── sheets scanned on a phone, kept in the check file beside the photos ──
+export const PHONE_SHEET = 'phone:';
+export const isPhoneSheet = (id) => String(id).startsWith(PHONE_SHEET);
+/** "Photos/IMG_1.jpg" → "IMG_1.jpg"; a sheet scanned on the phone → "Phone: Scan 001". */
+export const sheetName = (id) => (isPhoneSheet(id) ? `Phone: ${String(id).split(':').pop()}` : String(id).split('/').pop());
+/** The sheets that count: scanned on a phone, or with their photo still there. */
+export const liveSheets = (check, hasPhoto) => Object.fromEntries(Object.entries(check?.sheets || {}).filter(([id]) => isPhoneSheet(id) || hasPhoto(id)));
+
+const own = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o) : []);
+/** One scanned sheet or decision from the phone, checked: only this quiz's items and letters. */
+function cleanAnswers(quiz, raw, extra) {
+  const out = {};
+  for (const [item, a] of own(raw)) {
+    const n = Number(item);
+    if (Number.isInteger(n) && n >= 1 && n <= quiz.items && (a === '' || extra.includes(a) || itemLetters(quiz, n).includes(a))) out[n] = a;
+  }
+  return out;
+}
+
+/**
+ * The check file with a phone's scanned sheets in it (that phone's earlier ones replaced; photos,
+ * the key, other phones and what was decided on KaTuroDesk stay).
+ */
+export function withPhoneSheets(quiz, check, deviceId, sheets, decisions) {
+  const mine = `${PHONE_SHEET}${String(deviceId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}:`;
+  const keep = (o) => Object.fromEntries(own(o).filter(([id]) => !id.startsWith(mine)));
+  const next = { answerKey: null, keyText: '', ...(check || {}), sheets: keep(check?.sheets), decisions: keep(check?.decisions) };
+  for (const [id, s] of own(sheets).slice(0, 400)) {
+    const name = String(id).replace(/[^A-Za-z0-9 ]/g, '').slice(0, 20);
+    if (!name || s?.ok !== true) continue;
+    const answers = cleanAnswers(quiz, s.answers, ['?']);
+    for (let i = 1; i <= quiz.items; i += 1) if (!(i in answers)) answers[i] = '?'; // missing or odd: for the teacher to look at
+    const notes = Object.fromEntries(own(s.notes).filter(([i, t]) => answers[i] === '?' && typeof t === 'string').map(([i, t]) => [i, t.slice(0, 40)]));
+    next.sheets[mine + name] = { ok: true, number: Number.isInteger(s.number) && s.number >= 0 && s.number <= 999 ? s.number : null, answers, notes };
+    const d = own(decisions).find(([x]) => x === id)?.[1];
+    if (d && typeof d === 'object') {
+      next.decisions[mine + name] = {
+        ...(d.skip === true ? { skip: true } : {}),
+        ...(Number.isInteger(d.learner) ? { learner: d.learner } : {}),
+        ...(own(d.answers).length ? { answers: cleanAnswers(quiz, d.answers, []) } : {}),
+      };
+    }
+  }
+  return next;
 }
 
 /** The check file with this key saved in it (reads and decisions kept). */

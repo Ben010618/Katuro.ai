@@ -3,9 +3,9 @@ import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes, writeFileToDirectory, openInDefaultApp, fileExists, BACKUPS_ROOT } from '../../../services/localFileSystem';
-import { CHOICE_SETS } from '../../../services/desk/bubble/layout';
+import { itemLetters, partRanges } from '../../../services/desk/bubble/layout';
 import { CHECK_FILE, QUIZ_FILE, PHOTOS_DIR, PHOTO_FILE, isTestFolderPath, fileTitle, layoutOf, readKey, sheetFromRead, reviewSheets, finalScores, resultsSpec } from '../../../services/desk/bubble/quiz';
-import { parseCheck, mergeCheck } from '../../../services/desk/bubble/tests';
+import { parseCheck, mergeCheck, liveSheets, isPhoneSheet, sheetName } from '../../../services/desk/bubble/tests';
 import { runChatTurn } from '../runChatTurn';
 
 const label = 'text-[10.5px] font-semibold uppercase tracking-wide text-gray-500';
@@ -31,7 +31,7 @@ export default function BubbleCheck({ quiz, folder }) {
   const checkPath = `${folder}/${CHECK_FILE}`;
   const photosDir = `${folder}/${PHOTOS_DIR}/`;
   const layout = useMemo(() => layoutOf(quiz), [quiz]);
-  const letters = CHOICE_SETS[quiz.choices];
+  const letters = itemLetters(quiz, 1);
 
   const tree = workspace?.files;
   const files = useMemo(() => flattenFileTree(tree || []), [tree]);
@@ -77,7 +77,8 @@ export default function BubbleCheck({ quiz, folder }) {
   };
 
   const present = useMemo(() => new Set(photos.map((p) => p.path)), [photos]);
-  const sheets = useMemo(() => Object.fromEntries(Object.entries(check?.sheets || {}).filter(([p]) => present.has(p))), [check, present]);
+  const sheets = useMemo(() => liveSheets(check, (p) => present.has(p)), [check, present]);
+  const scanned = Object.keys(sheets).filter(isPhoneSheet).length;
   const unread = photos.filter((p) => !check?.sheets?.[p.path]);
   const review = useMemo(() => reviewSheets(quiz, check?.answerKey || null, sheets, check?.decisions || {}), [quiz, check, sheets]);
   const scores = check?.answerKey ? finalScores(quiz, review) : null;
@@ -177,7 +178,7 @@ export default function BubbleCheck({ quiz, folder }) {
     <div className="space-y-3">
       {/* Answer key */}
       <div className="space-y-1.5 rounded-lg border border-gray-200 bg-white p-3">
-        <span className={label}>Answer key ({quiz.items} items, {letters[0]} to {letters[letters.length - 1]})</span>
+        <span className={label}>Answer key ({quiz.items} items, {quiz.parts ? partRanges(quiz).map((p) => `${p.from}–${p.to}: ${p.type === 'tf' ? 'T or F' : `A to ${p.letters.at(-1)}`}`).join('; ') : `${letters[0]} to ${letters.at(-1)}`})</span>
         <textarea value={keyDraft} onChange={(e) => setKeyDraft(e.target.value)} rows={2} placeholder={'e.g. 1. A 2. C 3. B …   or   ACBDA…'} className="w-full border border-gray-300 font-mono" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 6 }} />
         <div className="flex items-center gap-2">
           <button type="button" onClick={useKey} disabled={!keyDraft.trim() || keyDraft === check.keyText} className={`${btn} bg-[#2d6a4f] text-white hover:bg-[#235841]`}>Use this key</button>
@@ -189,7 +190,7 @@ export default function BubbleCheck({ quiz, folder }) {
       {/* Photos */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-3">
         <p className="flex-1 text-[12px] text-gray-800">
-          {photos.length} photo{photos.length === 1 ? '' : 's'}: {photos.length - unread.length} read{unread.length ? `, ${unread.length} new` : ''}.
+          {photos.length} photo{photos.length === 1 ? '' : 's'}: {photos.length - unread.length} read{unread.length ? `, ${unread.length} new` : ''}.{scanned ? ` ${scanned} scanned on the phone.` : ''}
           {review.missing.length > 0 && Object.keys(sheets).length > 0 && <span className="text-gray-500"> No sheet yet for {review.missing.length} learner{review.missing.length === 1 ? '' : 's'}.</span>}
         </p>
         {progress ? (
@@ -209,18 +210,18 @@ export default function BubbleCheck({ quiz, folder }) {
           {issueRows.map((r) => (
             <div key={r.photo} className="space-y-1 rounded-md border border-amber-200 bg-white px-2 py-1.5 text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold text-gray-900">{r.photo.split('/').pop()}</span>
+                <span className="font-semibold text-gray-900">{sheetName(r.photo)}</span>
                 {r.learner && <span className="text-gray-600">{learnerName(r.learner)}</span>}
                 <span className="flex-1" />
-                <button type="button" onClick={() => openInDefaultApp(workspace?.handle, r.photo).catch(() => {})} className={`${small} border-gray-300 text-gray-700 hover:bg-gray-50`}>Open photo</button>
-                <button type="button" onClick={() => decide(r.photo, { skip: true })} className={`${small} border-gray-300 text-gray-700 hover:bg-gray-50`}>Skip this photo</button>
+                {!isPhoneSheet(r.photo) && <button type="button" onClick={() => openInDefaultApp(workspace?.handle, r.photo).catch(() => {})} className={`${small} border-gray-300 text-gray-700 hover:bg-gray-50`}>Open photo</button>}
+                <button type="button" onClick={() => decide(r.photo, { skip: true })} className={`${small} border-gray-300 text-gray-700 hover:bg-gray-50`}>Skip this {isPhoneSheet(r.photo) ? 'sheet' : 'photo'}</button>
               </div>
               {r.issues.map((issue) => (
                 <div key={`${issue.kind}-${issue.item || ''}`} className="flex flex-wrap items-center gap-1.5 text-amber-950">
                   {issue.kind === 'item' ? (
                     <>
                       <span>Item {issue.item} ({issue.note}): which answer counts?</span>
-                      {letters.map((L) => <button key={L} type="button" onClick={() => decide(r.photo, { answers: { [issue.item]: L } })} className={`${small} border-gray-300 bg-white font-semibold hover:bg-emerald-50`}>{L}</button>)}
+                      {itemLetters(quiz, issue.item).map((L) => <button key={L} type="button" onClick={() => decide(r.photo, { answers: { [issue.item]: L } })} className={`${small} border-gray-300 bg-white font-semibold hover:bg-emerald-50`}>{L}</button>)}
                       <button type="button" onClick={() => decide(r.photo, { answers: { [issue.item]: '' } })} className={`${small} border-gray-300 bg-white hover:bg-gray-50`}>No answer</button>
                     </>
                   ) : issue.kind === 'learner' || issue.kind === 'duplicate' ? (

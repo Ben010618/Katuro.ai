@@ -338,7 +338,7 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
 
   const LOCAL_OPS = new Set(['hello', 'list', 'read', 'upload', 'rename', 'move', 'replace']);
   // Tests and bubble quizzes live in folders (Lessons/Tests/…, Bubble Quizzes/…): the phone's level there applies.
-  const TEST_OPS = { quiz: 'view', test: 'view', testKey: 'add', testRecorded: 'add', checkPhotos: 'view' };
+  const TEST_OPS = { quiz: 'view', test: 'view', testKey: 'add', testRecorded: 'add', checkPhotos: 'view', testSheets: 'add', testResults: 'view' };
   const LIST_OPS = { tests: 'tests', quizzes: 'quizzes' };
   async function handle(op, args, device) {
     if (op === 'hello') {
@@ -353,6 +353,11 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
     if (askDesk && TEST_OPS[op]) {
       place(args?.path, device, TEST_OPS[op]);
       if (op === 'checkPhotos') for (const photo of Array.isArray(args?.photos) ? args.photos : []) place(photo, device, 'view');
+    }
+    // A new test: made in Lessons (Lessons/Tests/<class>), from a class record this phone may see.
+    if (askDesk && op === 'testCreate') {
+      place('Lessons', device, 'add');
+      place(args?.recordPath, device, 'view');
     }
     if (askDesk && LIST_OPS[op]) {
       const res = await askDesk(op, args || {}, { id: device.id, name: device.name });
