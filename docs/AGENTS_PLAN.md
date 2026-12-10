@@ -94,11 +94,11 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
    each learner's right and wrong items into the learner log (`updateProgress`); deleted photos do
    not count, and a log that cannot be written never undoes the recording. Phone sheets that reach
    KaTuroDesk after the recording update the same entry. A phone Undo that empties the column takes
-   that column's tests out of the log.
+   that column's tests out of the log and marks those tests not recorded, so sheets a phone sends later never bring them back.
 4. **Inday** (`plan_intervention`): the learners below 75% on a skill, grouped by skill, in
    `Interventions/<class>/Intervention Plan - <class>.docx` with an activity per skill (only the
    skills go to the AI, never names), each learner's progress and a re-test line; beside it
-   `KaTuro intervention plan.json` (skills and their learners).
+   `KaTuro intervention plan - <class>.json` (skills and their learners).
 5. **Tess** makes the re-test: `make_test` with `fromPlan: true` (the plan's skills, or the ones
    named, and just their learners), or with `skills` and `learners` (names must match the class
    record, never guessed). When it is recorded, the learner's mastery is the re-test's; a learner at
