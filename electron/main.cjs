@@ -562,16 +562,31 @@ ipcMain.handle('fs:move', async (e, filePath, destDir) => {
   await fs.promises.mkdir(dir, { recursive: true });
   const ext = path.extname(target);
   const base = path.basename(target, ext);
-  let dest = path.join(dir, `${base}${ext}`);
-  for (let n = 2; fs.existsSync(dest); n++) dest = path.join(dir, `${base} (${n})${ext}`);
-  dest = resolveInsideRoot(dest);
-  try {
-    await fs.promises.rename(target, dest);
-  } catch (err) {
-    if (['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw new Error('It is open in another program (Word, Excel...). Close it and try again.');
-    throw err;
+  // A hard link claims the new name only if it is free (EEXIST otherwise: the next name is tried),
+  // then the old name goes. A drive without hard links: a check, then a rename.
+  for (let n = 1; n < 1000; n++) {
+    const dest = resolveInsideRoot(path.join(dir, n === 1 ? `${base}${ext}` : `${base} (${n})${ext}`));
+    try {
+      try {
+        await fs.promises.link(target, dest);
+      } catch (err) {
+        if (err.code === 'EEXIST') continue;
+        if (!['EXDEV', 'ENOTSUP', 'EPERM', 'ENOSYS'].includes(err.code)) throw err;
+        if (fs.existsSync(dest)) continue;
+        await fs.promises.rename(target, dest);
+        return { success: true, path: dest };
+      }
+      await fs.promises.unlink(target).catch(async (err) => {
+        await fs.promises.unlink(dest).catch(() => {});
+        throw err;
+      });
+      return { success: true, path: dest };
+    } catch (err) {
+      if (['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw new Error('It is open in another program (Word, Excel...). Close it and try again.');
+      throw err;
+    }
   }
-  return { success: true, path: dest };
+  throw new Error('Too many files with this name in that folder.');
 });
 ipcMain.handle('fs:trash', async (e, filePath) => {
   if (!fromMainWindow(e)) throw new Error('Not allowed');

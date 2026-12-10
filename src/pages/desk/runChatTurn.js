@@ -81,7 +81,7 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
       s.setActiveArtifact(result.artifacts[0]);
       onOpenCanvas?.();
     }
-    if (result.createdFiles.length) await s.refreshFiles();
+    if (result.createdFiles.length || result.changedFiles) await s.refreshFiles();
 
     const failed = result.steps?.some((st) => st.status === 'error');
     const status = result.pendingPlan || result.asked || /\*\*Needs your input\*\*/.test(result.content) ? 'needs_info' : failed && !result.createdFiles.length ? 'error' : 'done';

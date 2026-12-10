@@ -109,6 +109,12 @@ describe('the Doc Processing Head reads a memo\'s deadlines', () => {
     expect(dateInText('2026-12-08', TEXT)).toBe(false);
     expect(dateInText('2027-01-18', TEXT)).toBe(false);
     expect(dateInText('2026-12-15', 'Deadline: 12/15/2026')).toBe(true);
+    expect(dateInText('2027-09-15', 'Submit on or before Sept. 15, 2027')).toBe(true);
+    expect(dateInText('2027-09-15', 'Submit on Sept 15, 2027')).toBe(true);
+    expect(dateInText('2027-01-05', 'the 5th of January')).toBe(true);
+    expect(dateInText('2027-09-15', 'sa ika-15 ng Setyembre 2027')).toBe(true);
+    expect(dateInText('2027-02-03', 'Peb. 3, 2027')).toBe(true);
+    expect(dateInText('2027-09-05', 'Sept. 15, 2027')).toBe(false);
   });
 
   it('the AI\'s dates are checked: past, made-up, impossible and repeated dates are dropped', () => {
@@ -144,6 +150,18 @@ describe('the Doc Processing Head reads a memo\'s deadlines', () => {
 
     await INBOX_TOOLS.add_memo_dates.run({ path: MEMO }, ctx, () => {});
     expect(useDeskStore.getState().calendarEvents.map((e) => e.title).sort()).toEqual(['LAC session', 'Submit SF2']);
+  });
+
+  it('a list the teacher did not see is never added: it reads the memo again and asks again', async () => {
+    const llm = vi.fn(async () => ({ events: [{ title: 'Submit SF2', date: '2026-12-18' }] }));
+    const ctx = fakeCtx(['Inbox/Division Memo 90.docx'], { texts: { 'Inbox/Division Memo 90.docx': TEXT }, llm });
+    const r = await INBOX_TOOLS.add_memo_dates.run({ path: 'Inbox/Division Memo 90.docx', numbers: [1] }, ctx, () => {});
+    expect(r.reply).toMatch(/^I read the memo again/);
+    expect(r.reply).toContain('Shall I add it');
+    expect(useDeskStore.getState().calendarEvents).toEqual([]);
+    // Now the teacher has seen it (any spelling of the same path).
+    await INBOX_TOOLS.add_memo_dates.run({ path: 'inbox/division memo 90.docx ', numbers: [1] }, { ...ctx, allFiles: () => [{ path: 'inbox/division memo 90.docx' }] }, () => {});
+    expect(useDeskStore.getState().calendarEvents).toMatchObject([{ title: 'Submit SF2' }]);
   });
 
   it('with several memos and none named, it asks which', async () => {

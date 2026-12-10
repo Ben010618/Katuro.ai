@@ -29,6 +29,7 @@ import { visionPartsFor } from './visionPrep.js';
 import { GROUNDING_RULES, verifySpec } from './grounding.js';
 import { buildConsolidatedSpec } from './consolidate.js';
 import { base64ToBytes } from '../../../utils/bytes.js';
+import * as Org from './organizeFolder.js';
 
 const DOC_SPEC_GUIDE = `Return ONLY a JSON object (a "DocumentSpec"):
 {
@@ -262,7 +263,6 @@ export const TOOLS = {
     description: "Make an ORGANIZED COPY of the classroom folder (or one subfolder): files are sorted into Grade / Section / Term folders with consistent names (e.g. \"Science - Class Record - Grade 5 Rizal - Term 1.xlsx\"), read from each file's path, name and first lines; exact duplicate files are found and copied only once; files whose grade is unclear go to \"Unsorted\". The original files are never moved, renamed or deleted. Done by code; nothing is sent to the AI.",
     args: '{ "folder"?: string }',
     async run({ folder }, ctx, report) {
-      const O = await import('./organizeFolder.js');
       const dir = folder ? String(folder).replace(/^\/+|\/+$/g, '').toLowerCase() : '';
       const files = ctx.allFiles().filter((f) => !/(^|\/)KaTuro Outputs\//.test(f.path) && (!dir || f.path.toLowerCase().startsWith(`${dir}/`)));
       if (!files.length) throw needsInfo(folder ? `I found no files in "${folder}".` : 'There are no files in this folder to organize yet.');
@@ -279,7 +279,7 @@ export const TOOLS = {
       for (const [i, f] of work.entries()) {
         if (i % 10 === 0) report(`Sorting ${i + 1} of ${work.length} files…`);
         const bytes = await ctx.readBytes(f.path);
-        const fp = await O.fingerprint(bytes);
+        const fp = await Org.fingerprint(bytes);
         const name = f.path.split('/').pop();
         if (seen.has(fp)) {
           dupes.push([f.path, seen.get(fp)]);
@@ -288,16 +288,16 @@ export const TOOLS = {
         }
         seen.set(fp, f.path);
         let text = '';
-        const info0 = O.classify(f.path);
+        const info0 = Org.classify(f.path);
         if (readable.test(name) && (!info0.grade || !info0.term || (!info0.subject && !info0.kind))) {
           try {
             const parsed = await ctx.readParsed(f.path);
             text = parsed?.text || (parsed?.sheets || []).flatMap((s) => (s.rows || []).slice(0, 8)).map((r) => (r || []).join(' ')).join('\n');
           } catch { text = ''; }
         }
-        const info = O.classify(f.path, text);
-        const sub = O.folderFor(info);
-        let newName = O.consistentName(info, name);
+        const info = Org.classify(f.path, text);
+        const sub = Org.folderFor(info);
+        let newName = Org.consistentName(info, name);
         // Two different files with the same new name: number the later ones.
         const key = `${sub}/${newName}`.toLowerCase();
         if (usedNames.has(key)) {

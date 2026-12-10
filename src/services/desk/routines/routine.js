@@ -359,7 +359,7 @@ export function checkRoutine(routine, lang = 'en') {
   const graph = { cards, wires };
   for (const c of cards) {
     if (!cardDef(c.type)?.changesRecords) continue;
-    if (byId.get(parentOf(graph, c.id))?.type !== 'ask.approve') add(`${name(c)} changes your class record, so put a yellow "Ask me first" card right before it.`, c.id);
+    if (byId.get(parentOf(graph, c.id))?.type !== 'ask.approve') add(`${name(c)} ${cardDef(c.type).askWhy?.en || 'changes your class record'}, so put a yellow "Ask me first" card right before it.`, c.id);
   }
 
   // "Save in a folder" comes RIGHT after the green card whose files it saves: the green card

@@ -288,7 +288,8 @@ export const CARDS = [
   },
   {
     // Moves files into Records (and Lessons): like typing scores, it needs "Ask me first" before it.
-    type: 'do.fileInbox', kind: 'do', icon: 'Inbox', accepts: ['start', 'folder'], gives: null, changesRecords: true,
+    type: 'do.fileInbox', kind: 'do', icon: 'Inbox', accepts: ['start'], gives: null, changesRecords: true,
+    askWhy: { en: 'moves files into your Records and Lessons', fil: 'naglilipat ng file sa iyong Records at Lessons' },
     label: { en: 'File my Inbox', fil: 'Ayusin ang aking Inbox' },
     help: { en: 'Moves each Inbox file it can tell (memo, class list, class record, lesson plan…) to Records or Lessons. Files it cannot tell stay.', fil: 'Inililipat ang bawat file sa Inbox na nakikilala nito (memo, class list, class record, banghay-aralin…) sa Records o Lessons. Naiiwan ang hindi nito makilala.' },
     fields: [],

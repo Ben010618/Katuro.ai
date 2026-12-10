@@ -267,6 +267,7 @@ export async function runDeskAgentTurn({
   const outputPlace = (toolName) => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today) });
   let outputFolder = outputPlace('');
   const createdFiles = [];
+  let changedFiles = false; // files moved this turn: the folder list is read again
   const parsedCache = new Map();
 
   let steps = [];
@@ -371,7 +372,9 @@ export async function runDeskAgentTurn({
     /** Moves a teacher's file into another folder (never overwrites). → its new path. */
     async moveFile(path, folder) {
       if (!handle) throw new Error('Open a classroom folder first.');
-      return moveInWorkspace(handle, path, folder);
+      const to = await moveInWorkspace(handle, path, folder);
+      changedFiles = true;
+      return to;
     },
     /** True when the file is on the disk now (not only in the folder list this turn started with). */
     exists: (path) => fileExists(handle, path),
@@ -580,7 +583,7 @@ export async function runDeskAgentTurn({
     answerMemory.set(memoKey, { content, at: Date.now() });
   }
 
-  return { content, steps, artifacts, createdFiles, aiOffline, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
+  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
 }
 
 /** True when the assistant's last message asked the teacher something. */

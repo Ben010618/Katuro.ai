@@ -80,6 +80,10 @@ const teammate = (id) => agentName(agentById(id));
 
 // ── Memo dates ───────────────────────────────────────────
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** Each month as memos write it: full, short ("Sept."), and in Filipino ("Setyembre"). */
+const MONTH_WORDS = [
+  ['enero'], ['pebrero', 'peb'], ['marso'], ['abril'], ['mayo'], ['hunyo'], ['hulyo'], ['agosto', 'ago'], ['sept', 'setyembre', 'set'], ['oktubre', 'okt'], ['nobyembre', 'nob'], ['disyembre', 'dis'],
+].map((fil, i) => [...new Set([MONTHS[i], MONTHS[i].slice(0, 3), ...fil])].sort((a, b) => b.length - a.length));
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -87,10 +91,9 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function dateInText(iso, text) {
   const [y, m, d] = iso.split('-').map(Number);
   const t = String(text).toLowerCase();
-  const month = MONTHS[m - 1];
-  const name = `(?:${month}|${month.slice(0, 3)}\\.?)`;
-  const day = `0?${d}`;
-  const near = new RegExp(`\\b${name}\\s*(?:\\d{1,2}\\s*(?:-|–|to|and|,)\\s*)*${day}(?!\\d)|\\b${day}\\s*(?:-|–|to|and|,)?\\s*(?:\\d{1,2}\\s*)?${name}\\b`, 'i');
+  const name = `(?:${MONTH_WORDS[m - 1].join('|')})\\.?`;
+  const day = `0?${d}(?:st|nd|rd|th)?`;
+  const near = new RegExp(`\\b${name}\\s*(?:\\d{1,2}\\s*(?:-|–|to|and|,)\\s*)*${day}(?!\\d)|\\b${day}\\s*(?:-|–|to|and|,|of|ng)?\\s*(?:\\d{1,2}\\s*)?${name}\\b`, 'i');
   const numeric = new RegExp(`\\b0?${m}[/.-]${day}[/.-](?:${y}|${String(y).slice(2)})\\b|\\b${y}-0?${m}-${day}\\b`);
   return near.test(t) || numeric.test(t);
 }
@@ -143,6 +146,7 @@ function chooseMemo(path, ctx) {
 
 // What read_memo found, for add_memo_dates when the teacher says yes (this session only).
 const proposals = new Map();
+const memoKey = (path) => clean(path).toLowerCase();
 const PROPOSAL_TTL_MS = 2 * 60 * 60 * 1000;
 
 async function memoEvents(path, ctx, report) {
@@ -163,11 +167,22 @@ async function memoEvents(path, ctx, report) {
     maxTokens: 1500,
   });
   const events = cleanMemoEvents(JSON.parse(ctx.masker.unmask(JSON.stringify(raw ?? {}))), { text, today });
-  proposals.set(path, { at: Date.now(), events });
+  proposals.set(memoKey(path), { at: Date.now(), events });
   return events;
 }
 
 const whenOf = (e, today) => `${dayLabel(e.date, today)}${e.time ? ` at ${e.time}` : ''}`;
+
+/** read_memo's answer: the numbered list, and nothing added until the teacher says yes. */
+function memoList(memo, events, lead = '') {
+  const today = isoDay();
+  if (!events.length) return { summary: `No coming dates found in ${fileName(memo)}.`, reply: `${lead}I found no coming dates or deadlines in ${fileName(memo)}.` };
+  return {
+    summary: `${events.length} date(s) in ${fileName(memo)}.`,
+    reply: `${lead}The dates in ${fileName(memo)}:\n${events.map((e, i) => `${i + 1}. ${e.title}: ${whenOf(e, today)}`).join('\n')}\n\nShall I add ${events.length === 1 ? 'it' : 'them'} to your calendar? Say "add them" (or "add 1 and 3").`,
+    data: { path: memo, events },
+  };
+}
 
 export const INBOX_TOOLS = {
   sort_inbox: {
@@ -225,14 +240,7 @@ export const INBOX_TOOLS = {
     async run({ path = '' } = {}, ctx, report) {
       const memo = chooseMemo(path, ctx);
       report(`Reading ${fileName(memo)}…`);
-      const events = await memoEvents(memo, ctx, report);
-      const today = isoDay();
-      if (!events.length) return { summary: `No coming dates found in ${fileName(memo)}.`, reply: `I found no coming dates or deadlines in ${fileName(memo)}.` };
-      return {
-        summary: `${events.length} date(s) in ${fileName(memo)}.`,
-        reply: `The dates in ${fileName(memo)}:\n${events.map((e, i) => `${i + 1}. ${e.title}: ${whenOf(e, today)}`).join('\n')}\n\nShall I add ${events.length === 1 ? 'it' : 'them'} to your calendar? Say "add them" (or "add 1 and 3").`,
-        data: { path: memo, events },
-      };
+      return memoList(memo, await memoEvents(memo, ctx, report));
     },
   },
 
@@ -242,8 +250,10 @@ export const INBOX_TOOLS = {
     args: '{ "path"?: string, "numbers"?: number[] }',
     async run({ path = '', numbers = [] } = {}, ctx, report) {
       const memo = chooseMemo(path, ctx);
-      const kept = proposals.get(memo);
-      const events = kept && Date.now() - kept.at < PROPOSAL_TTL_MS ? kept.events : await memoEvents(memo, ctx, report);
+      const kept = proposals.get(memoKey(memo));
+      // Only the list the teacher saw is added. Gone (an old list, KaTuroDesk restarted)? Read it again and ask again.
+      if (!kept || Date.now() - kept.at >= PROPOSAL_TTL_MS) return memoList(memo, await memoEvents(memo, ctx, report), 'I read the memo again, so check the list before I add anything. ');
+      const { events } = kept;
       const want = (Array.isArray(numbers) ? numbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= events.length);
       const chosen = want.length ? [...new Set(want)].map((n) => events[n - 1]) : events;
       if (!chosen.length) throw needsInfo(`I found no coming dates in ${fileName(memo)} to add.`);
