@@ -48,7 +48,7 @@ function StepList({ steps }) {
   return (
     <ul className="mb-2 space-y-1 border border-gray-100 bg-gray-50/70 rounded-lg p-2">
       {steps.map((s) => {
-        // The agent of the KaTuro team doing this step (Tess makes tests, Enzo records scores…).
+        // The agent of the KaTuro team doing this step (the Test Maker makes tests, the Test Encoder records scores…).
         const agent = agentOfTool(s.tool);
         return (
         <li key={s.id} className="flex items-start gap-1.5 text-[11px] text-gray-700">
@@ -57,7 +57,7 @@ function StepList({ steps }) {
           </span>
           {agent && <AgentAvatar agent={agent} size={18} className={s.status === 'running' ? 'animate-pulse' : ''} />}
           <span className="min-w-0">
-            {agent && <span className="font-semibold mr-1" style={{ color: agent.color }}>{agent.name}</span>}
+            {agent && <span className="font-semibold mr-1" style={{ color: agent.color }}>{agent.name.en}</span>}
             <span className={s.status === 'running' ? 'font-semibold' : ''}>{s.label}</span>
             {s.detail && <span className={`block text-[10px] ${s.status === 'error' ? 'text-red-600' : 'text-gray-500'}`}>{s.detail}</span>}
           </span>

@@ -259,7 +259,7 @@ export function ReportPage({ client, test }) {
               <span className="w-12 text-right font-semibold">{k.percent}%</span>
             </div>
           ))}
-          {r.skills.some((k) => k.percent < 75) && <p className="nm-muted text-xs">Below 75%: Inday can plan help for those learners on KaTuroDesk.</p>}
+          {r.skills.some((k) => k.percent < 75) && <p className="nm-muted text-xs">Below 75%: the Intervention Teacher can plan help for those learners on KaTuroDesk.</p>}
         </section>
       )}
       {weak.length > 0 && (

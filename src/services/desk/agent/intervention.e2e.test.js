@@ -1,6 +1,6 @@
 /**
- * Phase 2 of the KaTuro team: Chico checks → Enzo records → the learner log → Inday plans the
- * intervention → Tess makes a re-test on the weak skill for those learners only.
+ * Phase 2 of the KaTuro team: the Test Checker checks → the Test Encoder records → the learner log →
+ * the Intervention Teacher plans the intervention → the Test Maker makes a re-test on the weak skill for those learners only.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { callGeminiProxy } from '../../geminiConfig';
@@ -62,7 +62,7 @@ beforeEach(() => {
   callGeminiProxy.mockReset();
 });
 
-describe('Inday: plan_intervention', () => {
+describe('Intervention Teacher: plan_intervention', () => {
   it('lists the learners below 75% on a skill and writes the plan in Interventions/<class>; names never go to the AI', async () => {
     const ws = await home();
     const prompts = [];
@@ -120,7 +120,7 @@ describe('Inday: plan_intervention', () => {
   });
 });
 
-describe('Tess: a re-test on the weak skill, for the learners in the plan', () => {
+describe('Test Maker: a re-test on the weak skill, for the learners in the plan', () => {
   it('makes sheets only for those learners, every item tagged with the re-test skill', async () => {
     const ws = await home();
     const prompts = [];

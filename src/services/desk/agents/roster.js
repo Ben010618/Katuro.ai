@@ -1,15 +1,14 @@
 /**
- * roster.js — the teacher's admin team: seven named agents, each owning a few KaTuroDesk tools
- * and Routines cards. The teacher talks to their assistant (Matt, Luna, Grey or Lola Carmen);
+ * roster.js — the teacher's admin team: seven agents named after what they do (Test Checker,
+ * Test Encoder…), each owning a few KaTuroDesk tools and Routines cards. The teacher talks to their assistant (Matt, Luna, Grey or Lola Carmen);
  * the agents are the assistant's team, shown on each step of a job. See docs/AGENTS_PLAN.md.
  * Pure data.
  */
 
 export const AGENTS = [
   {
-    id: 'doray',
-    name: 'Doray',
-    role: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
+    id: 'doc-processing',
+    name: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
     job: 'Reads, converts, fills and packs your school papers: scans, PDFs, forms and signatures.',
     icon: 'FileStack',
     color: '#7c3aed',
@@ -23,9 +22,8 @@ export const AGENTS = [
     cards: ['do.toPdf', 'do.submissionPack'],
   },
   {
-    id: 'dina',
-    name: 'Dina',
-    role: { en: 'Lesson Plan (DLL)', fil: 'Banghay-Aralin (DLL)' },
+    id: 'lesson-plan',
+    name: { en: 'Lesson Plan Maker', fil: 'Gumagawa ng Banghay-Aralin' },
     job: 'Writes your DLL and lesson plans, aligned with MATATAG.',
     icon: 'NotebookPen',
     color: '#2563eb',
@@ -33,9 +31,8 @@ export const AGENTS = [
     cards: ['do.dll'],
   },
   {
-    id: 'pao',
-    name: 'Pao',
-    role: { en: 'PowerPoint', fil: 'PowerPoint' },
+    id: 'powerpoint',
+    name: { en: 'PowerPoint Maker', fil: 'Gumagawa ng PowerPoint' },
     job: 'Turns your lessons into PowerPoint slides with teacher notes and handouts.',
     icon: 'Presentation',
     color: '#16a34a',
@@ -43,9 +40,8 @@ export const AGENTS = [
     cards: [],
   },
   {
-    id: 'tess',
-    name: 'Tess',
-    role: { en: 'Quiz / Test Maker', fil: 'Gumagawa ng Pagsusulit' },
+    id: 'test-maker',
+    name: { en: 'Test Maker', fil: 'Gumagawa ng Pagsusulit' },
     job: 'Makes tests, answer keys and bubble sheets, with a skill on every item.',
     icon: 'ClipboardList',
     color: '#c026d3',
@@ -53,9 +49,8 @@ export const AGENTS = [
     cards: [],
   },
   {
-    id: 'chico',
-    name: 'Chico',
-    role: { en: 'Quiz / Test Checker', fil: 'Tagawasto ng Pagsusulit' },
+    id: 'test-checker',
+    name: { en: 'Test Checker', fil: 'Tagawasto ng Pagsusulit' },
     job: 'Checks answer sheets from photos and does the item analysis.',
     icon: 'ScanLine',
     color: '#ea580c',
@@ -63,9 +58,8 @@ export const AGENTS = [
     cards: ['do.itemAnalysis', 'do.reading', 'do.checkPapers'],
   },
   {
-    id: 'enzo',
-    name: 'Enzo',
-    role: { en: 'Quiz / Test Encoder', fil: 'Tagatala ng Iskor' },
+    id: 'test-encoder',
+    name: { en: 'Test Encoder', fil: 'Tagatala ng Iskor' },
     job: 'Puts scores into your E-Class Records, only after you say yes, and checks grades.',
     icon: 'PencilLine',
     color: '#0d9488',
@@ -77,9 +71,8 @@ export const AGENTS = [
     cards: ['do.classGrades', 'do.reportCards', 'do.typeScores', 'do.consolidate', 'do.checkGrades'],
   },
   {
-    id: 'inday',
-    name: 'Inday',
-    role: { en: 'Teacher for Intervention', fil: 'Guro sa Interbensyon' },
+    id: 'intervention',
+    name: { en: 'Intervention Teacher', fil: 'Guro sa Interbensyon' },
     job: 'Finds learners below 75% on a skill, plans their intervention, and tracks their progress.',
     icon: 'HeartHandshake',
     color: '#e11d48',
@@ -97,9 +90,9 @@ const byId = new Map(AGENTS.map((a) => [a.id, a]));
 
 /** How the team works together (the team screen draws these lanes). */
 export const LANES = [
-  { id: 'front', title: 'Front door', ids: ['doray'] },
-  { id: 'materials', title: 'Learning materials', ids: ['dina', 'pao', 'tess'] },
-  { id: 'assessment', title: 'Assessment and help', ids: ['chico', 'enzo', 'inday'] },
+  { id: 'front', title: 'Front door', ids: ['doc-processing'] },
+  { id: 'materials', title: 'Learning materials', ids: ['lesson-plan', 'powerpoint', 'test-maker'] },
+  { id: 'assessment', title: 'Assessment and help', ids: ['test-checker', 'test-encoder', 'intervention'] },
 ];
 
 /** The agent that owns a tool, or null (the assistant's own tools, unknown names). */
@@ -108,5 +101,5 @@ export const agentOfTool = (tool) => byTool.get(tool) || null;
 export const agentOfCard = (type) => byCard.get(type) || null;
 export const agentById = (id) => byId.get(id) || null;
 
-/** "Tess · Quiz / Test Maker" */
-export const agentLabel = (agent, lang = 'en') => (agent ? `${agent.name} · ${agent.role[lang] || agent.role.en}` : '');
+/** The agent's name in the teacher's language: "Test Checker", or "Tagawasto ng Pagsusulit" in Filipino. */
+export const agentName = (agent, lang = 'en') => (agent ? agent.name[lang] || agent.name.en : '');

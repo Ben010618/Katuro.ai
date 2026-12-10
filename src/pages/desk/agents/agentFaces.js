@@ -1,10 +1,18 @@
-import doray from '../../../assets/agents/doray.svg';
-import dina from '../../../assets/agents/dina.svg';
-import pao from '../../../assets/agents/pao.svg';
-import tess from '../../../assets/agents/tess.svg';
-import chico from '../../../assets/agents/chico.svg';
-import enzo from '../../../assets/agents/enzo.svg';
-import inday from '../../../assets/agents/inday.svg';
+import docProcessing from '../../../assets/agents/doc-processing.svg';
+import lessonPlan from '../../../assets/agents/lesson-plan.svg';
+import powerpoint from '../../../assets/agents/powerpoint.svg';
+import testMaker from '../../../assets/agents/test-maker.svg';
+import testChecker from '../../../assets/agents/test-checker.svg';
+import testEncoder from '../../../assets/agents/test-encoder.svg';
+import intervention from '../../../assets/agents/intervention.svg';
 
-/** The agents' robot faces ("Bottts" by Pablo Stanley, free for personal and commercial use; see src/assets/agents/CREDITS.txt). */
-export const AGENT_FACES = { doray, dina, pao, tess, chico, enzo, inday };
+/** The agents' robot faces, by agent id ("Bottts" by Pablo Stanley, free for personal and commercial use; see src/assets/agents/CREDITS.txt). */
+export const AGENT_FACES = {
+  'doc-processing': docProcessing,
+  'lesson-plan': lessonPlan,
+  powerpoint,
+  'test-maker': testMaker,
+  'test-checker': testChecker,
+  'test-encoder': testEncoder,
+  intervention,
+};

@@ -134,7 +134,7 @@ export async function loadTest({ path, readText }) {
 /**
  * Marks a test as recorded (manifest recordedAt), after its scores went into the class record,
  * from the phone or on KaTuroDesk. The rest of the manifest is kept. Then each learner's right and
- * wrong items go into the class's learner log (Records/Learner Progress), for Inday and the
+ * wrong items go into the class's learner log (Records/Learner Progress), for the Intervention Teacher and the
  * Dashboard; a log that cannot be written never undoes the recording.
  *   write(path, text) → Promise   hasPhoto(path) → is that photo still in the folder
  * → { logPath } (the learner log written), or { logPath: null }

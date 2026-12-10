@@ -1,7 +1,8 @@
 /**
  * learnerLog.js — how every learner of a class does on every skill, test after test.
  * One file per class in the teacher's folder (Records/Learner Progress/<class>.json); nothing
- * leaves the computer. Chico and Enzo write to it, Inday and the Dashboard read it.
+ * leaves the computer. The Test Checker and Test Encoder write to it, the Intervention Teacher
+ * and the Dashboard read it.
  * See docs/AGENTS_PLAN.md. Pure code.
  */
 

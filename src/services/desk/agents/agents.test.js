@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AGENTS, ASSISTANT_TOOLS, agentOfTool, agentOfCard, agentById, agentLabel } from './roster.js';
+import { AGENTS, ASSISTANT_TOOLS, agentOfTool, agentOfCard, agentById, agentName } from './roster.js';
 import { TOOL_NAMES } from '../agent/registry.js';
 import { CARDS } from '../routines/catalog.js';
 import {
@@ -11,7 +11,8 @@ describe('roster', () => {
   it('has seven agents with their own names and ids', () => {
     expect(AGENTS).toHaveLength(7);
     expect(new Set(AGENTS.map((a) => a.id)).size).toBe(7);
-    expect(new Set(AGENTS.map((a) => a.name)).size).toBe(7);
+    expect(new Set(AGENTS.map((a) => a.name.en)).size).toBe(7);
+    expect(AGENTS.every((a) => a.name.fil)).toBe(true);
   });
 
   it('gives every KaTuroDesk tool to exactly one agent or to the assistant', () => {
@@ -28,15 +29,15 @@ describe('roster', () => {
   });
 
   it('finds an agent by tool, card and id', () => {
-    expect(agentOfTool('make_test').name).toBe('Tess');
-    expect(agentOfTool('record_quiz_scores').name).toBe('Enzo');
+    expect(agentName(agentOfTool('make_test'))).toBe('Test Maker');
+    expect(agentName(agentOfTool('record_quiz_scores'))).toBe('Test Encoder');
+    expect(agentName(agentOfTool('plan_intervention'))).toBe('Intervention Teacher');
     expect(agentOfTool('read_files')).toBeNull();
     expect(agentOfTool('__proto__')).toBeNull();
-    expect(agentOfCard('do.attendance').name).toBe('Inday');
-    expect(agentById('chico').name).toBe('Chico');
-    expect(agentLabel(agentById('dina'))).toBe('Dina · Lesson Plan (DLL)');
-    expect(agentLabel(agentById('dina'), 'fil')).toBe('Dina · Banghay-Aralin (DLL)');
-    expect(agentLabel(null)).toBe('');
+    expect(agentName(agentOfCard('do.attendance'))).toBe('Intervention Teacher');
+    expect(agentName(agentById('test-checker'))).toBe('Test Checker');
+    expect(agentName(agentById('test-checker'), 'fil')).toBe('Tagawasto ng Pagsusulit');
+    expect(agentName(null)).toBe('');
   });
 });
 

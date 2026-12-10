@@ -24,10 +24,8 @@ function AgentCard({ agent, order }) {
         <AgentAvatar agent={agent} size={52} />
       </span>
       <span className="min-w-0">
-        <span className="flex items-baseline gap-2 flex-wrap">
-          <span className="text-[15px] font-bold kt-team-strong">{agent.name}</span>
-          <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: agent.color, filter: 'brightness(1.5)' }}>{agent.role.en}</span>
-        </span>
+        <span className="block text-[15px] font-bold leading-tight kt-team-strong">{agent.name.en}</span>
+        <span className="block mt-0.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: agent.color, filter: 'brightness(1.5)' }}>{agent.name.fil}</span>
         <span className="block text-[12px] leading-snug kt-team-body mt-0.5">{agent.job}</span>
       </span>
     </div>
@@ -70,7 +68,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
   };
 
   // The keyboard starts on "Start working" (once), stays inside the screen, and Escape closes it.
-  useEffect(() => { startRef.current?.focus(); }, []);
+  useEffect(() => { startRef.current?.focus({ preventScroll: true }); }, []);
   const closeRef = useRef(close);
   useEffect(() => { closeRef.current = close; });
   useEffect(() => {
@@ -120,7 +118,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
 
           <div className="kt-team-in mt-6 grid gap-2 sm:grid-cols-3" style={{ animationDelay: `${0.3 + AGENTS.length * 0.09}s` }}>
             {[
-              [TrendingUp, 'Learner progress', `Every test adds to each learner's mastery by skill. Below ${MASTERY_THRESHOLD}% on a skill, Inday steps in.`],
+              [TrendingUp, 'Learner progress', `Every test adds to each learner's mastery by skill. Below ${MASTERY_THRESHOLD}% on a skill, the Intervention Teacher steps in.`],
               [ShieldCheck, 'You stay in charge', 'No class record changes until you say yes, here or on your phone.'],
               [HardDrive, 'Your files stay here', 'Your team works in your KaTuro folder on this computer.'],
             ].map(([Icon, title, text]) => (

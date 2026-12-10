@@ -6,10 +6,10 @@
  *     Lessons\   PDFs, Word, PowerPoint and other learning materials
  *     Templates\ the teacher's own Word layouts (lesson plan, project proposal…): KaTuroDesk
  *                makes new documents from copies of them, keeping their exact formatting
- *     Inbox\     memos, scans and photos dropped in for Doray (the Doc Processing Head) to sort
- *     Interventions\  Inday's remedial slips, intervention plans and re-tests
+ *     Inbox\     memos, scans and photos dropped in for the Doc Processing Head to sort
+ *     Interventions\  the Intervention Teacher's plans, remedial slips and re-tests
  *     Records\Learner Progress\  each class's learner log (skill mastery)
- *     Lessons\Tests\  Tess's tests, one folder per class and test
+ *     Lessons\Tests\  the Test Maker's tests, one folder per class and test
  *
  * Records, Lessons and Templates are the main folders KaTuroDesk and the KaTuro App work on
  * together. Teachers can add more folders, and can move the whole home folder anywhere

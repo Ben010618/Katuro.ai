@@ -58,7 +58,7 @@ export function validateTestJson(raw, { items, choices }) {
 }
 
 /**
- * The learners a re-test is for, from the names the teacher (or Inday's plan) gave: each name must
+ * The learners a re-test is for, from the names the teacher (or the Intervention Teacher's plan) gave: each name must
  * match exactly one learner of the class record (the same name check as recording scores).
  * → { picked: [learners of the record, in its order] } or { unknown: [names] }
  */
@@ -124,7 +124,7 @@ export const TEST_TOOLS = {
         throw needsInfo(`${column ? `I could not find "${column}" in ${recordPath.split('/').pop()}. ` : ''}Which column should this test's scores go to? For example: ${choicesText.filter((_, i) => i % 3 === 0).slice(0, 5).join(', ')}.`);
       }
       const columnLabel = columnLabelOf(col);
-      // A re-test from Inday's plan: its skills (or the ones asked for) and the learners on them.
+      // A re-test from the Intervention Teacher's plan: its skills (or the ones asked for) and the learners on them.
       if (fromPlan) {
         const plan = await readPlan(classNameOfRecord(recordPath), ctx);
         if (!plan) throw needsInfo(`There is no intervention plan for ${classNameOfRecord(recordPath)} yet. Ask "Who needs intervention in ${classNameOfRecord(recordPath)}?" first.`);
@@ -133,7 +133,7 @@ export const TEST_TOOLS = {
         focus = cleanSkills(groups.map((g) => g.skill));
         only = [...new Set(groups.flatMap((g) => g.learners || []))];
       }
-      // A re-test for some learners only (Inday's plan): every name must be a learner of this class.
+      // A re-test for some learners only (the Intervention Teacher's plan): every name must be a learner of this class.
       let sheetLearners = record.learners;
       if (Array.isArray(only) && only.some((x) => clean(x))) {
         const res = pickLearners(only, record.learners);
@@ -245,7 +245,7 @@ export const TEST_TOOLS = {
         write: (p, content, mime, opts) => ctx.writeData(p, content, mime, opts),
         writePdf: (p, bytes) => ctx.saveOutput(p.split('/').pop(), bytes, 'pdf', folder),
         remove: (p) => ctx.removeOwnOutput?.(p),
-        // The skill of every item, for the learner log (Chico, Enzo and Inday read it).
+        // The skill of every item, for the learner log (the Test Checker, Test Encoder and Intervention Teacher read it).
         extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path, skills: test.items.map((it) => it.skill) },
         key: answerKey,
       });

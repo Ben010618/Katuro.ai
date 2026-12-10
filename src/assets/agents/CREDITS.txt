@@ -1,6 +1,6 @@
-Agent avatars (doray, dina, pao, tess, chico, enzo, inday .svg)
+Agent avatars (doc-processing, lesson-plan, powerpoint, test-maker, test-checker, test-encoder, intervention .svg)
 
 Design: "Bottts" by Pablo Stanley (https://bottts.com/)
 License: Free for personal and commercial use (https://bottts.com/)
 Made once with DiceBear 9.4.3 (https://www.dicebear.com/, MIT, Copyright (c) 2024 Florian Körner)
-style "bottts", seed "katuro-<id>", base color = the agent's color. Not loaded from the internet.
+style "bottts", seed "katuro-<first name of the agent in 1.29.0 drafts: doray, dina, pao, tess, chico, enzo, inday>", base color = the agent's color. Not loaded from the internet.

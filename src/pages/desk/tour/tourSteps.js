@@ -29,7 +29,7 @@ export const FIRST_RUN = [
   {
     target: 'team',
     title: '2 · Your KaTuro team',
-    body: 'Seven agents do your admin work: Doray (papers), Dina (DLL), Pao (slides), Tess (tests), Chico (checking), Enzo (records) and Inday (intervention). Ask your assistant; the right teammate does it.',
+    body: 'Seven agents do your admin work: the Doc Processing Head, Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask your assistant; the right teammate does it.',
   },
   {
     target: 'chat',
@@ -76,7 +76,7 @@ export const WHATS_NEW = [
       {
         target: 'folder',
         title: 'New folders for your team',
-        body: 'Your KaTuro folder now has Inbox (papers for Doray to sort), Interventions (Inday\'s remedial work), Records › Learner Progress and Lessons › Tests.',
+        body: 'Your KaTuro folder now has Inbox (papers for the Doc Processing Head to sort), Interventions (the Intervention Teacher\'s plans), Records › Learner Progress and Lessons › Tests.',
       },
       {
         target: 'tests',
@@ -85,8 +85,8 @@ export const WHATS_NEW = [
       },
       {
         target: 'chat',
-        title: 'Inday plans the help',
-        body: 'Recorded tests now keep each learner\'s progress by skill. Ask "Who needs intervention in my Grade 7 class?": Inday lists the learners below 75% on a skill and writes an intervention plan. Then Tess makes a re-test on that skill for just those learners.',
+        title: 'The Intervention Teacher plans the help',
+        body: 'Recorded tests now keep each learner\'s progress by skill. Ask "Who needs intervention in my Grade 7 class?": the Intervention Teacher lists the learners below 75% on a skill and writes an intervention plan. Then the Test Maker makes a re-test on that skill for just those learners.',
       },
     ],
   },

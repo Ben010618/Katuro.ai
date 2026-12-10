@@ -157,7 +157,7 @@ describe('Tests: folders, manifest, status and listing', () => {
   });
 });
 
-describe('Tests: the learner log (Chico → Enzo → Inday)', () => {
+describe('Tests: the learner log (Test Checker → Test Encoder → Intervention Teacher)', () => {
   const quiz = { ...newQuiz({ ...base, items: 4, className: 'G7', recordPath: 'Records/G7.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz, skills: ['Mixtures', 'Mixtures', 'Solutions', 'Solutions'] };
   const key = ['A', 'B', 'C', 'D'];
   const sheets = {
