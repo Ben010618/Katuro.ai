@@ -26,11 +26,13 @@ describe('KaTuro home folder', () => {
     return { desktopDir, documentsDir, settingsFile: path.join(tmp, 'userData', 'katuro-home.json') };
   };
 
-  it('a new install puts Records, Lessons and Templates on the Desktop, in Katuro Teaching Assistant', () => {
+  it('a new install puts the main folders on the Desktop, in Katuro Teaching Assistant', () => {
     const env = fresh();
     const home = folders.ensureHomeFolder(folders.chooseHome(env));
     expect(home).toBe(path.join(env.desktopDir, 'Katuro Teaching Assistant'));
-    expect(fs.readdirSync(home).sort()).toEqual(['Lessons', 'Records', 'Templates']);
+    expect(fs.readdirSync(home).sort()).toEqual(['Inbox', 'Interventions', 'Lessons', 'Records', 'Templates']);
+    expect(fs.readdirSync(path.join(home, 'Records'))).toEqual(['Learner Progress']);
+    expect(fs.readdirSync(path.join(home, 'Lessons'))).toEqual(['Tests']);
     // The choice is saved: the next start uses the same place.
     expect(JSON.parse(fs.readFileSync(env.settingsFile, 'utf-8')).path).toBe(home);
     expect(folders.chooseHome({ ...env, desktopDir: path.join(tmp, 'Elsewhere') })).toBe(home);
@@ -62,7 +64,7 @@ describe('KaTuro home folder', () => {
 
     folders.ensureHomeFolder(folders.chooseHome(env));
 
-    expect(fs.readdirSync(home).sort()).toEqual(['Lessons', 'Records', 'Seminars', 'Templates']);
+    expect(fs.readdirSync(home).sort()).toEqual(['Inbox', 'Interventions', 'Lessons', 'Records', 'Seminars', 'Templates']);
     expect(fs.readFileSync(path.join(home, 'Records', 'Grade 7 - Rizal.xlsx'), 'utf-8')).toBe('class record');
   });
 
@@ -106,6 +108,10 @@ describe('Explorer rename and delete guard', () => {
     expect(folders.isProtectedPath(home, opts)).toBe(true);
     expect(folders.isProtectedPath(path.join(home, 'Records'), opts)).toBe(true);
     expect(folders.isProtectedPath(path.join(home, 'Templates'), opts)).toBe(true);
+    expect(folders.isProtectedPath(path.join(home, 'Inbox'), opts)).toBe(true);
+    expect(folders.isProtectedPath(path.join(home, 'Records', 'Learner Progress'), opts)).toBe(true);
+    expect(folders.isProtectedPath(path.join(home, 'Lessons', 'Tests'), opts)).toBe(true);
+    expect(folders.isProtectedPath(path.join(home, 'Lessons', 'Tests', 'Grade 7'), opts)).toBe(false);
     expect(folders.isProtectedPath(path.join(home, 'lessons'), opts)).toBe(process.platform === 'win32');
     expect(folders.isProtectedPath(path.resolve('/kt/Desktop'), opts)).toBe(true);
     expect(folders.isProtectedPath(path.resolve('/kt/USB'), { home, roots: [path.resolve('/kt/USB')] })).toBe(true);
@@ -138,5 +144,13 @@ describe('Where the KaTuro folder may move', () => {
 
   it('anywhere else is fine', () => {
     expect(access.homePlaceProblem(path.resolve('/kt/D/Teaching/Katuro Teaching Assistant'), guard)).toBeNull();
+  });
+});
+
+describe('KaTuro folder lists', () => {
+  it('KaTuroDesk (Electron) and the window use the same main folders', async () => {
+    const shared = await import('../src/services/desk/systemFolders.js');
+    expect([...folders.MAIN_FOLDERS]).toEqual([...shared.MAIN_FOLDERS]);
+    expect([...folders.SUB_FOLDERS]).toEqual([...shared.SUB_FOLDERS]);
   });
 });

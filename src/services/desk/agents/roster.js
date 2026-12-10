@@ -1,0 +1,112 @@
+/**
+ * roster.js — the teacher's admin team: seven named agents, each owning a few KaTuroDesk tools
+ * and Routines cards. The teacher talks to their assistant (Matt, Luna, Grey or Lola Carmen);
+ * the agents are the assistant's team, shown on each step of a job. See docs/AGENTS_PLAN.md.
+ * Pure data.
+ */
+
+export const AGENTS = [
+  {
+    id: 'doray',
+    name: 'Doray',
+    role: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
+    job: 'Reads, converts, fills and packs your school papers: scans, PDFs, forms and signatures.',
+    icon: 'FileStack',
+    color: '#7c3aed',
+    tools: [
+      'understand_file', 'scan_to_editable', 'extract_table', 'transfer_data', 'compare_files', 'edit_file',
+      'track_changes', 'translate_document', 'deped_format_docx', 'place_signature', 'fill_pdf_form',
+      'fill_word_form', 'fill_template', 'copy_per_learner', 'submission_pack', 'convert_to_pdf',
+      'pdf_page_tools', 'hide_learner_details', 'compress_pdf', 'merge_pdfs', 'split_pdf',
+      'organize_folder', 'make_spreadsheet', 'create_folder',
+    ],
+    cards: ['do.toPdf', 'do.submissionPack'],
+  },
+  {
+    id: 'dina',
+    name: 'Dina',
+    role: { en: 'Lesson Plan (DLL)', fil: 'Banghay-Aralin (DLL)' },
+    job: 'Writes your DLL and lesson plans, aligned with MATATAG.',
+    icon: 'NotebookPen',
+    color: '#2563eb',
+    tools: ['write_document', 'revise_document', 'use_template'],
+    cards: ['do.dll'],
+  },
+  {
+    id: 'pao',
+    name: 'Pao',
+    role: { en: 'PowerPoint', fil: 'PowerPoint' },
+    job: 'Turns your lessons into PowerPoint slides with teacher notes and handouts.',
+    icon: 'Presentation',
+    color: '#16a34a',
+    tools: ['make_slides', 'edit_slides', 'slides_handout'],
+    cards: [],
+  },
+  {
+    id: 'tess',
+    name: 'Tess',
+    role: { en: 'Quiz / Test Maker', fil: 'Gumagawa ng Pagsusulit' },
+    job: 'Makes tests, answer keys and bubble sheets, with a skill on every item.',
+    icon: 'ClipboardList',
+    color: '#c026d3',
+    tools: ['make_test', 'bubble_quiz'],
+    cards: [],
+  },
+  {
+    id: 'chico',
+    name: 'Chico',
+    role: { en: 'Quiz / Test Checker', fil: 'Tagawasto ng Pagsusulit' },
+    job: 'Checks answer sheets from photos and does the item analysis.',
+    icon: 'ScanLine',
+    color: '#ea580c',
+    tools: ['check_answer_sheets', 'analyze_scores', 'reading_check'],
+    cards: ['do.itemAnalysis', 'do.reading', 'do.checkPapers'],
+  },
+  {
+    id: 'enzo',
+    name: 'Enzo',
+    role: { en: 'Quiz / Test Encoder', fil: 'Tagatala ng Iskor' },
+    job: 'Puts scores into your E-Class Records, only after you say yes, and checks grades.',
+    icon: 'PencilLine',
+    color: '#0d9488',
+    tools: [
+      'setup_class_record', 'check_class_record', 'make_class_record', 'encode_scores', 'record_quiz_scores',
+      'voice_encode_scores', 'check_grade_sheets', 'add_formula_columns', 'consolidate_files',
+      'fill_table_from_files', 'build_report_cards',
+    ],
+    cards: ['do.classGrades', 'do.reportCards', 'do.typeScores', 'do.consolidate', 'do.checkGrades'],
+  },
+  {
+    id: 'inday',
+    name: 'Inday',
+    role: { en: 'Teacher for Intervention', fil: 'Guro sa Interbensyon' },
+    job: 'Remedial slips, quick re-tests and attendance checks for learners who need help.',
+    icon: 'HeartHandshake',
+    color: '#e11d48',
+    tools: ['make_remedial_package', 'check_attendance'],
+    cards: ['do.attendance'],
+  },
+];
+
+/** The assistant's own everyday tools (no agent): finding, reading, answering, the schedule. */
+export const ASSISTANT_TOOLS = ['search_files', 'read_files', 'answer_from_files', 'my_schedule', 'add_calendar_event', 'change_calendar_event'];
+
+const byTool = new Map(AGENTS.flatMap((a) => a.tools.map((t) => [t, a])));
+const byCard = new Map(AGENTS.flatMap((a) => a.cards.map((c) => [c, a])));
+const byId = new Map(AGENTS.map((a) => [a.id, a]));
+
+/** How the team works together (the team screen draws these lanes). */
+export const LANES = [
+  { id: 'front', title: 'Front door', ids: ['doray'] },
+  { id: 'materials', title: 'Learning materials', ids: ['dina', 'pao', 'tess'] },
+  { id: 'assessment', title: 'Assessment and help', ids: ['chico', 'enzo', 'inday'] },
+];
+
+/** The agent that owns a tool, or null (the assistant's own tools, unknown names). */
+export const agentOfTool = (tool) => byTool.get(tool) || null;
+/** The agent that owns a Routines card type ("do.itemAnalysis"), or null. */
+export const agentOfCard = (type) => byCard.get(type) || null;
+export const agentById = (id) => byId.get(id) || null;
+
+/** "Tess · Quiz / Test Maker" */
+export const agentLabel = (agent, lang = 'en') => (agent ? `${agent.name} · ${agent.role[lang] || agent.role.en}` : '');

@@ -4,6 +4,7 @@ import { Camera, CalendarDays, ChevronRight, ClipboardCheck, FileText, Folder, M
 import { auth } from '../../firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { teacherInfo } from '../../services/teacherInfo';
+import { MAIN_FOLDERS } from '../../services/desk/systemFolders';
 import { parseLinkQr, pairWithDesk, createLinkClient } from '../../services/link/linkClient';
 import { loadLink, saveLink } from '../../services/link/linkStore';
 import { forgetPhoneData, unsentOnPhone } from '../../services/link/phoneData';
@@ -34,7 +35,7 @@ import './phone.css';
 
 const MessagesPanel = lazy(() => import('../../features/messages/MessagesPanel'));
 
-const MAIN = ['Records', 'Lessons', 'Templates'];
+const MAIN = MAIN_FOLDERS;
 // The bottom bar; the Assistant is the KaTuro logo in the middle.
 const TABS = [['today', 'Today', CalendarDays], ['check', 'Check: tests and scores', ClipboardCheck], ['assistant', 'KaTuro Assistant', null], ['messages', 'Messages', MessagesSquare], ['files', 'Files', FolderOpen]];
 

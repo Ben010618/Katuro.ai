@@ -24,42 +24,67 @@ export const FIRST_RUN = [
   {
     target: 'folder',
     title: '1 · Your folder',
-    body: 'Your KaTuro folder is on the left: Records for your class records, Lessons for learning materials. Right-click any folder or file for more. Everything stays on this computer.',
+    body: 'Your KaTuro folder is on the left: Records for your class records, Lessons for learning materials, Inbox for papers to sort. Right-click any folder or file for more. Everything stays on this computer.',
+  },
+  {
+    target: 'team',
+    title: '2 · Your KaTuro team',
+    body: 'Seven agents do your admin work: Doray (papers), Dina (DLL), Pao (slides), Tess (tests), Chico (checking), Enzo (records) and Inday (intervention). Ask your assistant; the right teammate does it.',
   },
   {
     target: 'chat',
-    title: '2 · Ask your assistant',
+    title: '3 · Ask your assistant',
     body: 'Type or say what you need, for example "Make a lesson plan on cells for Grade 7" or "Set up my Grade 7 Rizal Science class record". Your assistant works in your folder.',
   },
   {
     target: 'canvas',
-    title: '3 · See and edit the result',
+    title: '4 · See and edit the result',
     body: 'Documents open here. Read them, change them, then save, print or open them in Word or Excel.',
   },
   {
     target: 'phone',
-    title: '4 · Connect your phone',
+    title: '5 · Connect your phone',
     body: 'Link the KaTuro App on your phone: record scores, check attendance and your schedule, send photos of papers and ask your assistant, over the same Wi-Fi. Nothing goes to the cloud.',
   },
   {
     target: 'classes',
-    title: '5 · Your classes and the school calendar',
+    title: '6 · Your classes and the school calendar',
     body: 'Add your class schedule once. KaTuroDesk reminds you before each class and follows the DepEd school calendar.',
   },
   {
     target: 'messages',
-    title: '6 · Messages',
+    title: '7 · Messages',
     body: 'Chat with other teachers and send files from your folder.',
   },
   {
     target: 'settings',
-    title: '7 · Settings',
+    title: '8 · Settings',
     body: 'Choose your assistant (Matt, Luna, Grey or Lola Carmen), back up your folder to a USB drive, and choose what your phone may see. You can take this tour again from here.',
   },
 ];
 
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
+  {
+    version: '1.29.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'New: your KaTuro team',
+        body: 'Seven agents now share your admin work, from lesson plans to class records. Each step in the chat shows who is doing it. Open "My team" to meet them.',
+      },
+      {
+        target: 'folder',
+        title: 'New folders for your team',
+        body: 'Your KaTuro folder now has Inbox (papers for Doray to sort), Interventions (Inday\'s remedial work), Records › Learner Progress and Lessons › Tests.',
+      },
+      {
+        target: 'tests',
+        title: 'Every test item has a skill',
+        body: 'Tests your assistant makes now tag each item with the skill it checks, shown on the answer key. Your team uses it to see who needs help on which skill.',
+      },
+    ],
+  },
   {
     version: '1.28.0',
     steps: [

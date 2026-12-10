@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Workflow,
   X,
+  Bot,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import DeskFolderPanel from './DeskFolderPanel';
@@ -55,6 +56,8 @@ import { useChats, useChatNotifications } from '../../features/messages/chatStor
 import { flattenFileTree, findEntryByPath, readFileBytes, writeFileToDirectory, openInDefaultApp } from '../../services/localFileSystem';
 import ConnectPhoneButton from './ConnectPhoneButton';
 import DeskTourHost from './tour/DeskTour';
+import DeskTeamIntro from './agents/DeskTeamIntro';
+import { startIntroDue, startIntroDone, TEAM_INTRO_EVENT } from './agents/teamIntroState';
 
 const deskApi = typeof window !== 'undefined' ? window.katuroDeskApi : undefined;
 // In the desktop app the Windows title bar is hidden: the top bar is the drag area and
@@ -106,6 +109,19 @@ export default function KaTuroDeskPage() {
   const [showClasses, setShowClasses] = useState(false);
   const [showTests, setShowTests] = useState(false);
   const [showRoutines, setShowRoutines] = useState(false);
+  // The KaTuro team screen: the first thing KaTuroDesk shows (unless turned off); the tour waits for it.
+  const [showTeam, setShowTeam] = useState(startIntroDue);
+  const [teamSeen, setTeamSeen] = useState(() => !startIntroDue());
+  useEffect(() => {
+    const open = () => setShowTeam(true);
+    window.addEventListener(TEAM_INTRO_EVENT, open);
+    return () => window.removeEventListener(TEAM_INTRO_EVENT, open);
+  }, []);
+  const closeTeam = () => {
+    startIntroDone();
+    setShowTeam(false);
+    setTeamSeen(true);
+  };
   const schoolPos = calendarPosition(manilaDate());
   const calendarLabel = schoolPos
     ? (schoolPos.term ? `Term ${schoolPos.term} · ${{ opening: 'Opening Block', instructional: 'Instructional', endOfTerm: 'End-of-Term' }[schoolPos.block]}` : { betweenTerms: 'Between terms', eosyBreak: 'EOSY break' }[schoolPos.block])
@@ -304,7 +320,8 @@ export default function KaTuroDeskPage() {
       )}
       {showCalendar && <DeskCalendarPanel onClose={() => setShowCalendar(false)} />}
       <CalendarAlarms />
-      <DeskTourHost />
+      {showTeam && <DeskTeamIntro user={user} profile={profile} onClose={closeTeam} />}
+      {teamSeen && <DeskTourHost />}
       <TeachingAssistant user={user} profile={profile} onOpenClasses={() => setShowClasses(true)} />
       <MyClassesModal open={showClasses} onClose={() => setShowClasses(false)} />
       <TestsModal open={showTests} onClose={() => setShowTests(false)} onOpenCanvas={openCanvas} />
@@ -383,6 +400,16 @@ export default function KaTuroDeskPage() {
           >
             <CalendarDays size={14} />
             <span className={navLabel}>{calendarLabel}</span>
+          </button>
+
+          <button
+            data-tour="team"
+            onClick={() => setShowTeam(true)}
+            title="My team: the seven KaTuro agents who do your admin work, and how they work together"
+            className="flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-[#25352a] text-[#a4baa9] hover:text-white border border-transparent hover:border-[#2d3e33] transition"
+          >
+            <Bot size={14} />
+            <span className={navLabel}>My team</span>
           </button>
 
           <button

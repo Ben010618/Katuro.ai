@@ -530,7 +530,7 @@ export async function runDeskAgentTurn({
       {
         concurrency: TASK_CONCURRENCY,
         onChange: (list) => {
-          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, status: s.status, detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
+          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
           emit({ reply });
         },
       },

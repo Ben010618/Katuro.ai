@@ -1,0 +1,118 @@
+import { describe, it, expect } from 'vitest';
+import { AGENTS, ASSISTANT_TOOLS, agentOfTool, agentOfCard, agentById, agentLabel } from './roster.js';
+import { TOOL_NAMES } from '../agent/registry.js';
+import { CARDS } from '../routines/catalog.js';
+import {
+  logPathFor, learnerKey, emptyLog, parseLog, withTestResult, skillMastery, needsHelp, classMastery, MASTERY_THRESHOLD,
+} from './learnerLog.js';
+
+describe('roster', () => {
+  it('has seven agents with their own names and ids', () => {
+    expect(AGENTS).toHaveLength(7);
+    expect(new Set(AGENTS.map((a) => a.id)).size).toBe(7);
+    expect(new Set(AGENTS.map((a) => a.name)).size).toBe(7);
+  });
+
+  it('gives every KaTuroDesk tool to exactly one agent or to the assistant', () => {
+    const owned = [...AGENTS.flatMap((a) => a.tools), ...ASSISTANT_TOOLS];
+    expect(new Set(owned).size).toBe(owned.length);
+    expect([...owned].sort()).toEqual([...TOOL_NAMES].sort());
+  });
+
+  it('gives every "do" Routines card to an agent', () => {
+    const doCards = CARDS.filter((c) => c.kind === 'do').map((c) => c.type);
+    for (const type of doCards) expect(agentOfCard(type), type).not.toBeNull();
+    const named = AGENTS.flatMap((a) => a.cards);
+    expect(named.every((t) => doCards.includes(t))).toBe(true);
+  });
+
+  it('finds an agent by tool, card and id', () => {
+    expect(agentOfTool('make_test').name).toBe('Tess');
+    expect(agentOfTool('record_quiz_scores').name).toBe('Enzo');
+    expect(agentOfTool('read_files')).toBeNull();
+    expect(agentOfTool('__proto__')).toBeNull();
+    expect(agentOfCard('do.attendance').name).toBe('Inday');
+    expect(agentById('chico').name).toBe('Chico');
+    expect(agentLabel(agentById('dina'))).toBe('Dina · Lesson Plan (DLL)');
+    expect(agentLabel(agentById('dina'), 'fil')).toBe('Dina · Banghay-Aralin (DLL)');
+    expect(agentLabel(null)).toBe('');
+  });
+});
+
+const ANA = { name: 'Ana Cruz', lrn: '123456789012' };
+const BEN = { name: 'Ben Reyes' };
+const test1 = {
+  id: 'ABC123',
+  title: 'Mixtures quiz',
+  date: '2026-12-01',
+  column: 'ww3',
+  skills: ['Mixtures', 'Mixtures', 'Solutions', 'Solutions'],
+  learners: [
+    { ...ANA, correct: [true, true, false, false] },
+    { ...BEN, correct: [true, false, true, true] },
+  ],
+};
+
+describe('learner log', () => {
+  it('names the file after the class, inside Records/Learner Progress', () => {
+    expect(logPathFor('Grade 7 - Rizal - Science')).toBe('Records/Learner Progress/Grade 7 - Rizal - Science.json');
+    expect(logPathFor('a/b:c')).toBe('Records/Learner Progress/a-b-c.json');
+    expect(logPathFor('..')).toBeNull();
+    expect(logPathFor('')).toBeNull();
+  });
+
+  it('keys a learner by LRN, else by name', () => {
+    expect(learnerKey(ANA)).toBe('123456789012');
+    expect(learnerKey({ name: '  Ben   REYES ' })).toBe('name:ben reyes');
+    expect(learnerKey({ name: 'X', lrn: '123' })).toBe('name:x');
+    expect(learnerKey({})).toBeNull();
+  });
+
+  it('records a test and works out mastery by skill', () => {
+    const { log } = withTestResult(emptyLog('G7'), test1);
+    expect(skillMastery(log, '123456789012')).toEqual([
+      { skill: 'Solutions', correct: 0, total: 2, percent: 0 },
+      { skill: 'Mixtures', correct: 2, total: 2, percent: 100 },
+    ]);
+    expect(classMastery(log).map((s) => [s.skill, s.percent])).toEqual([['Solutions', 50], ['Mixtures', 75]]);
+  });
+
+  it('lists learners below 75% on a skill, and only with enough items', () => {
+    const { log } = withTestResult(emptyLog('G7'), test1);
+    expect(MASTERY_THRESHOLD).toBe(75);
+    const help = needsHelp(log);
+    expect(help.map((h) => h.name)).toEqual(['Ana Cruz', 'Ben Reyes']);
+    expect(help[0].skills.map((s) => s.skill)).toEqual(['Solutions']);
+    expect(help[1].skills).toEqual([{ skill: 'Mixtures', correct: 1, total: 2, percent: 50 }]);
+    expect(needsHelp(log, { minItems: 3 })).toEqual([]);
+  });
+
+  it('never counts the same test twice, and adds up different tests', () => {
+    let { log } = withTestResult(emptyLog('G7'), test1);
+    ({ log } = withTestResult(log, test1));
+    expect(log.tests).toHaveLength(1);
+    ({ log } = withTestResult(log, { ...test1, id: 'RETEST', skills: ['solutions', 'Solutions'], learners: [{ ...ANA, correct: [true, true] }] }));
+    expect(skillMastery(log, '123456789012')[0]).toEqual({ skill: 'Solutions', correct: 2, total: 4, percent: 50 });
+  });
+
+  it('leaves unanswered items out and names untagged items after the test', () => {
+    const { log } = withTestResult(emptyLog('G7'), { id: 'Q', title: 'Quiz 1', skills: ['', ''], learners: [{ ...BEN, correct: [true, null] }] });
+    expect(skillMastery(log, 'name:ben reyes')).toEqual([{ skill: 'Quiz 1', correct: 1, total: 1, percent: 100 }]);
+  });
+
+  it('refuses a test without an id or items, or with a learner twice', () => {
+    expect(withTestResult(emptyLog('G7'), { ...test1, id: '' }).error).toBeTruthy();
+    expect(withTestResult(emptyLog('G7'), { ...test1, skills: [] }).error).toBeTruthy();
+    expect(withTestResult(emptyLog('G7'), { ...test1, learners: [test1.learners[0], test1.learners[0]] }).error).toMatch(/twice/);
+  });
+
+  it('reads a saved log back, and anything else as an empty log', () => {
+    const { log } = withTestResult(emptyLog('G7'), test1);
+    expect(parseLog(JSON.stringify(log))).toEqual(log);
+    expect(parseLog('not json', 'G7')).toEqual(emptyLog('G7'));
+    expect(parseLog('{"kind":"other"}', 'G7')).toEqual(emptyLog('G7'));
+    const bad = parseLog(JSON.stringify({ kind: 'katuro-learner-log', learners: JSON.parse('{"__proto__":{"name":"x"}}'), tests: [{ id: 'T', skills: ['a'], results: { k: [1, 'x', 0] } }, { id: '' }] }));
+    expect(Object.keys(bad.learners)).toEqual([]);
+    expect(bad.tests).toEqual([{ id: 'T', title: '', date: '', column: '', skills: ['a'], results: { k: [1] } }]);
+  });
+});

@@ -78,7 +78,7 @@ describe('make_test', () => {
       calls += 1;
       // First answer: one item short and a bad answer; the retry is right.
       if (calls === 1) return { text: JSON.stringify({ title: 'Mixtures Quiz', directions: 'Choose the best answer.', items: [item(1, 'F'), item(2)] }) };
-      return { text: JSON.stringify({ title: 'Mixtures Quiz', directions: 'Choose the best answer.', items: [item(1, 'A'), item(2, 'B'), item(3, 'C')] }) };
+      return { text: JSON.stringify({ title: 'Mixtures Quiz', directions: 'Choose the best answer.', items: [{ ...item(1, 'A'), skill: '  Identify   mixtures ' }, { ...item(2, 'B'), skill: 'Identify mixtures' }, item(3, 'C')] }) };
     });
     const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 3, choices: 4, column: 'Written Work 3' });
     expect(res.content, res.content).toMatch(/Made "Mixtures Quiz" for Grade 7 - Rizal - Science: 3 items \(A to D\), counts as Written Work 3\./);
@@ -95,6 +95,7 @@ describe('make_test', () => {
     expect(manifest).toMatchObject({
       title: 'Mixtures Quiz', items: 3, choices: 4, paper: 'a4', perPage: 4, className: 'Grade 7 - Rizal - Science', recordPath: RECORD, column: 'ww3', columnLabel: 'Written Work 3',
       testPaper: `${folder}/Mixtures Quiz - Test.docx`, answerKeyDoc: `${folder}/Mixtures Quiz - Answer Key.docx`, pdfPath: `${folder}/Mixtures Quiz - Bubble Sheets.pdf`,
+      skills: ['Identify mixtures', 'Identify mixtures', ''], // one per item, for the learner log
     });
     expect(manifest.learners).toEqual([{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { n: 2, name: 'Santos, Maria L.', lrn: '136512340003' }]);
     const check = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${CHECK_FILE}`)));

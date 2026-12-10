@@ -1,0 +1,6 @@
+Agent avatars (doray, dina, pao, tess, chico, enzo, inday .svg)
+
+Design: "Bottts" by Pablo Stanley (https://bottts.com/)
+License: Free for personal and commercial use (https://bottts.com/)
+Made once with DiceBear 9.4.3 (https://www.dicebear.com/, MIT, Copyright (c) 2024 Florian Körner)
+style "bottts", seed "katuro-<id>", base color = the agent's color. Not loaded from the internet.

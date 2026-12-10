@@ -1,0 +1,151 @@
+/* The KaTuro team screen: the first thing KaTuroDesk shows. Only transform and opacity are
+   animated (smooth even while KaTuroDesk loads the folder); nothing moves for teachers who
+   asked Windows for less motion. */
+
+.kt-team {
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(16, 185, 129, 0.22), transparent 60%),
+    radial-gradient(900px 600px at 100% 110%, rgba(124, 58, 237, 0.22), transparent 60%),
+    radial-gradient(700px 500px at 85% 0%, rgba(37, 99, 235, 0.18), transparent 60%),
+    #070d1a;
+  color: #e6edf7;
+  animation: ktTeamFade 0.45s ease both;
+}
+.kt-team.kt-team-closing { animation: ktTeamOut 0.32s ease forwards; }
+
+/* Its own colors: the screen is dark in both Desk themes, so the theme's re-skinned
+   Tailwind colors (neumorphism.css) are not used here. */
+.kt-team-strong { color: #ffffff; }
+.kt-team-body { color: #cbd5e1; }
+.kt-team-muted { color: #94a3b8; }
+.kt-team-accent { color: #6ee7b7; }
+.kt-team-chip { color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.1); }
+.kt-team-tile { border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); }
+.kt-team-go {
+  color: #ffffff;
+  background: linear-gradient(90deg, #10b981, #14b8a6);
+  box-shadow: 0 10px 25px -8px rgba(16, 185, 129, 0.55);
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+.kt-team-go:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.kt-team .kt-team-go:focus,
+.kt-team .kt-team-go:focus-visible { outline: none; }
+.kt-team .kt-team-go:focus-visible { box-shadow: 0 0 0 2px #070d1a, 0 0 0 4px #6ee7b7; }
+
+/* The app's UI font for the headings too (a clean, modern look). */
+.kt-team :is(h1, h2) { font-family: var(--kt-font-ui); }
+
+/* A faint moving grid behind everything. */
+.kt-team-grid {
+  position: absolute;
+  inset: -64px;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at center, #000 35%, transparent 80%);
+  animation: ktGridPan 18s linear infinite;
+  pointer-events: none;
+}
+
+.kt-team-spark {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: #a7f3d0;
+  box-shadow: 0 0 10px 2px rgba(167, 243, 208, 0.7);
+  opacity: 0;
+  animation: ktSpark 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.kt-team-title {
+  background: linear-gradient(90deg, #ffffff 0%, #a7f3d0 45%, #93c5fd 75%, #c4b5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.kt-team-in { opacity: 0; animation: ktTeamUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+
+/* An agent's card: glass, lit with the agent's color (--agent) on hover. */
+.kt-agent {
+  position: relative;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(8px);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.kt-agent:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--agent) 60%, transparent);
+  box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--agent) 55%, transparent);
+}
+.kt-agent-face {
+  position: relative;
+  animation: ktFloat 4.5s ease-in-out infinite;
+}
+.kt-agent-face::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--agent) 45%, transparent), transparent 70%);
+  z-index: -1;
+  animation: ktGlow 3.2s ease-in-out infinite;
+}
+
+/* Connectors: a line with a light running along it, from one teammate to the next. */
+.kt-flow-v,
+.kt-flow-h {
+  position: relative;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.18);
+}
+.kt-flow-v { width: 2px; height: 18px; margin: 0 auto; }
+.kt-flow-h { height: 2px; width: 100%; }
+.kt-flow-v::after,
+.kt-flow-h::after {
+  content: '';
+  position: absolute;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #6ee7b7, transparent);
+}
+.kt-flow-v::after { left: 0; width: 2px; height: 10px; background: linear-gradient(180deg, transparent, #6ee7b7, transparent); animation: ktRunDown 1.6s linear infinite; }
+.kt-flow-h::after { top: 0; height: 2px; width: 40%; animation: ktRunRight 2.2s linear infinite; }
+
+@keyframes ktTeamFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ktTeamOut { to { opacity: 0; transform: scale(1.02); } }
+@keyframes ktTeamUp {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ktGridPan { to { transform: translate(64px, 64px); } }
+@keyframes ktFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes ktGlow {
+  0%, 100% { opacity: 0.55; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes ktSpark {
+  0% { opacity: 0; transform: translateY(0); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-120px); }
+}
+@keyframes ktRunDown { from { transform: translateY(-12px); } to { transform: translateY(20px); } }
+@keyframes ktRunRight { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .kt-team,
+  .kt-team-in,
+  .kt-team-grid,
+  .kt-team-spark,
+  .kt-agent-face,
+  .kt-agent-face::after,
+  .kt-flow-v::after,
+  .kt-flow-h::after { animation: none !important; opacity: 1; }
+  .kt-team-spark { display: none; }
+}

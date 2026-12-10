@@ -6,6 +6,10 @@
  *     Lessons\   PDFs, Word, PowerPoint and other learning materials
  *     Templates\ the teacher's own Word layouts (lesson plan, project proposal…): KaTuroDesk
  *                makes new documents from copies of them, keeping their exact formatting
+ *     Inbox\     memos, scans and photos dropped in for Doray (the Doc Processing Head) to sort
+ *     Interventions\  Inday's remedial slips, intervention plans and re-tests
+ *     Records\Learner Progress\  each class's learner log (skill mastery)
+ *     Lessons\Tests\  Tess's tests, one folder per class and test
  *
  * Records, Lessons and Templates are the main folders KaTuroDesk and the KaTuro App work on
  * together. Teachers can add more folders, and can move the whole home folder anywhere
@@ -24,7 +28,9 @@ const path = require('path');
 
 const HOME_NAME = 'Katuro Teaching Assistant';
 const LEGACY_NAME = 'KaTuro';
-const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates']);
+// The same lists as src/services/desk/systemFolders.js (a test keeps them equal).
+const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', 'Interventions']);
+const SUB_FOLDERS = Object.freeze(['Records/Learner Progress', 'Lessons/Tests']);
 
 const samePath = (a, b) => {
   const x = path.resolve(a);
@@ -34,8 +40,8 @@ const samePath = (a, b) => {
 
 /** Makes the home folder and its main folders if they are missing. → the home folder's path. */
 function ensureHomeFolder(home) {
-  for (const name of MAIN_FOLDERS) {
-    fs.mkdirSync(path.join(home, name), { recursive: true });
+  for (const name of [...MAIN_FOLDERS, ...SUB_FOLDERS]) {
+    fs.mkdirSync(path.join(home, ...name.split('/')), { recursive: true });
   }
   return home;
 }
@@ -85,7 +91,7 @@ function chooseHome({ settingsFile, desktopDir, documentsDir }) {
       home = legacy;
     } else {
       // Only empty folders are removed; rmdirSync refuses anything with a file in it.
-      for (const name of MAIN_FOLDERS) { try { fs.rmdirSync(path.join(legacy, name)); } catch { /* keep */ } }
+      for (const name of [...SUB_FOLDERS, ...MAIN_FOLDERS]) { try { fs.rmdirSync(path.join(legacy, ...name.split('/'))); } catch { /* keep */ } }
       try { fs.rmdirSync(legacy); } catch { /* keep */ }
     }
   }
@@ -110,11 +116,11 @@ function isHomeFolder(dir, home) {
 
 /**
  * Folders that are never renamed or deleted from KaTuroDesk: the home folder (and anything
- * holding it), its Records, Lessons and Templates, and the folder that is open (`roots`).
+ * holding it), its main folders and their KaTuro sub-folders, and the folder that is open (`roots`).
  */
 function isProtectedPath(target, { home, roots = [] }) {
   if (home && isInsideFolder(home, target)) return true;
-  if (home && MAIN_FOLDERS.some((name) => samePath(target, path.join(home, name)))) return true;
+  if (home && [...MAIN_FOLDERS, ...SUB_FOLDERS].some((name) => samePath(target, path.join(home, ...name.split('/'))))) return true;
   return roots.some((r) => samePath(target, r));
 }
 
@@ -192,6 +198,7 @@ async function moveHome(from, toParent) {
 module.exports = {
   HOME_NAME,
   MAIN_FOLDERS,
+  SUB_FOLDERS,
   chooseHome,
   saveHome,
   ensureHomeFolder,

@@ -10,7 +10,7 @@
  * A level belongs to a top folder of the KaTuro folder (Records, Lessons, …) or to an outside
  * folder the teacher added for phones, and covers everything inside it. Each phone has its own
  * levels; a folder nobody set uses its default:
- *   Records view (scores go in through the checked Scores flow only) · Lessons add ·
+ *   Records view (scores go in through the checked Scores flow only) · Lessons add · Inbox add ·
  *   other KaTuro folders view · an outside folder view once the teacher adds it.
  * KaTuro Backups never goes above view. Files lying loose in the KaTuro folder are view.
  *
@@ -39,7 +39,7 @@ const outKey = (id) => `out:${id}`;
 
 function defaultLevel(key) {
   if (key === 'home:records') return 'view';
-  if (key === 'home:lessons') return 'add';
+  if (key === 'home:lessons' || key === 'home:inbox') return 'add';
   return 'view';
 }
 const maxLevel = (key) => (key === homeKey(BACKUPS) ? 'view' : 'full');

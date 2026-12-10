@@ -10,7 +10,7 @@ export const TASK_CONCURRENCY = 5;
 /**
  * tasks: [{ id, tool, args, dependsOn?: string[], label? }]
  * execute(task, depResults) → Promise<result>
- * onChange(statusList) — called on every status change with [{ id, label, status, detail?, error? }]
+ * onChange(statusList) — called on every status change with [{ id, label, tool, status, detail?, error? }]
  * Returns Map(id → { status: 'done'|'error'|'skipped', result?, error? })
  */
 export async function runTaskGraph(tasks, execute, { concurrency = TASK_CONCURRENCY, onChange } = {}) {
@@ -19,7 +19,7 @@ export async function runTaskGraph(tasks, execute, { concurrency = TASK_CONCURRE
   const results = new Map();
 
   const emit = () => {
-    onChange?.(tasks.map((t) => ({ id: t.id, label: t.label || t.tool, ...state.get(t.id) })));
+    onChange?.(tasks.map((t) => ({ id: t.id, label: t.label || t.tool, tool: t.tool, ...state.get(t.id) })));
   };
 
   // Unknown dependencies are dropped rather than deadlocking the run.

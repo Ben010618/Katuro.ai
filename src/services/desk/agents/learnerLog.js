@@ -1,0 +1,160 @@
+/**
+ * learnerLog.js — how every learner of a class does on every skill, test after test.
+ * One file per class in the teacher's folder (Records/Learner Progress/<class>.json); nothing
+ * leaves the computer. Chico and Enzo write to it, Inday and the Dashboard read it.
+ * See docs/AGENTS_PLAN.md. Pure code.
+ */
+
+export const LOG_DIR = 'Records/Learner Progress';
+export const LOG_KIND = 'katuro-learner-log';
+/** A learner below this on a skill needs intervention (decided 2026-12-10). */
+export const MASTERY_THRESHOLD = 75;
+/** One item says too little: a skill counts once a learner has answered this many of its items. */
+export const MIN_SKILL_ITEMS = 2;
+const MAX_TESTS = 300;
+const MAX_ITEMS = 200;
+const MAX_SKILL = 120;
+
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
+
+/** The log file of a class ("Grade 7 - Rizal - Science" → Records/Learner Progress/Grade 7 - Rizal - Science.json). */
+export function logPathFor(className) {
+  const name = clean(className).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 80).trim();
+  return name ? `${LOG_DIR}/${name}.json` : null;
+}
+
+/** A learner's key: the 12-digit LRN, or the name (case and spacing ignored) when there is none. */
+export function learnerKey({ name, lrn } = {}) {
+  const l = clean(lrn).replace(/\s/g, '');
+  if (/^\d{12}$/.test(l)) return l;
+  const n = clean(name).toLowerCase();
+  return n ? `name:${n}` : null;
+}
+
+/** The skill as it is grouped ("Mixtures", "mixtures " → one skill); an empty skill falls back to the test title. */
+const skillKey = (s) => clean(s).toLowerCase();
+
+export const emptyLog = (className) => ({ kind: LOG_KIND, version: 1, className: clean(className), learners: {}, tests: [] });
+
+/** A saved log, checked and cleaned; or an empty log for the class when the text is missing or not a log. */
+export function parseLog(text, className = '') {
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return emptyLog(className);
+  }
+  if (!plain(raw) || raw.kind !== LOG_KIND) return emptyLog(className);
+  const log = emptyLog(raw.className || className);
+  for (const [k, l] of Object.entries(plain(raw.learners) ? raw.learners : {})) {
+    if (k === '__proto__' || !plain(l)) continue;
+    log.learners[k] = { name: clean(l.name).slice(0, 120), lrn: clean(l.lrn).slice(0, 12) };
+  }
+  for (const t of (Array.isArray(raw.tests) ? raw.tests : []).slice(-MAX_TESTS)) {
+    const test = cleanTest(t);
+    if (test) log.tests.push(test);
+  }
+  return log;
+}
+
+function cleanTest(t) {
+  if (!plain(t) || !clean(t.id)) return null;
+  const items = Math.min(MAX_ITEMS, Array.isArray(t.skills) ? t.skills.length : 0);
+  if (!items) return null;
+  const results = {};
+  for (const [k, row] of Object.entries(plain(t.results) ? t.results : {})) {
+    if (k === '__proto__' || !Array.isArray(row)) continue;
+    results[k] = row.slice(0, items).map((v) => (v === 1 || v === 0 ? v : null));
+  }
+  return {
+    id: clean(t.id).slice(0, 80),
+    title: clean(t.title).slice(0, 120),
+    date: clean(t.date).slice(0, 30),
+    column: clean(t.column).slice(0, 40),
+    skills: t.skills.slice(0, items).map((s) => clean(s).slice(0, MAX_SKILL)),
+    results,
+  };
+}
+
+/**
+ * The log with one checked test in it. Recording the same test (same id) again replaces it,
+ * so a test is never counted twice.
+ *   test: { id, title, date?, column?, skills: [per item, '' when untagged],
+ *           learners: [{ name, lrn?, correct: [true | false | null per item] }] }
+ * → { log } or { error }
+ */
+export function withTestResult(log, test) {
+  const id = clean(test?.id);
+  if (!id) return { error: 'The test has no id.' };
+  const title = clean(test.title);
+  const skills = (Array.isArray(test.skills) ? test.skills : []).slice(0, MAX_ITEMS).map((s) => clean(s).slice(0, MAX_SKILL) || title || 'Test');
+  if (!skills.length) return { error: 'The test has no items.' };
+  const learners = { ...log.learners };
+  const results = {};
+  for (const l of Array.isArray(test.learners) ? test.learners : []) {
+    const key = learnerKey(l);
+    if (!key || !Array.isArray(l.correct)) continue;
+    if (own(results, key)) return { error: `${clean(l.name) || key} is in the test twice.` };
+    learners[key] = { name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') };
+    results[key] = skills.map((_, i) => (l.correct[i] === true ? 1 : l.correct[i] === false ? 0 : null));
+  }
+  const entry = { id, title, date: clean(test.date), column: clean(test.column), skills, results };
+  const tests = [...log.tests.filter((t) => t.id !== id), entry].slice(-MAX_TESTS);
+  return { log: { ...log, learners, tests } };
+}
+
+/**
+ * One learner's mastery of every skill, over every test in the log, weakest first.
+ * → [{ skill, correct, total, percent }]
+ */
+export function skillMastery(log, key) {
+  const tally = new Map();
+  for (const t of log.tests) {
+    const row = t.results[key];
+    if (!row) continue;
+    t.skills.forEach((skill, i) => {
+      if (row[i] !== 0 && row[i] !== 1) return;
+      const k = skillKey(skill);
+      const s = tally.get(k) || { skill, correct: 0, total: 0 };
+      s.correct += row[i];
+      s.total += 1;
+      tally.set(k, s);
+    });
+  }
+  return [...tally.values()]
+    .map((s) => ({ ...s, percent: Math.round((s.correct / s.total) * 100) }))
+    .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
+}
+
+/**
+ * The learners who need intervention: below the threshold on a skill they have answered at
+ * least `minItems` items of. Most weak skills first, then the lowest.
+ * → [{ key, name, lrn, skills: [{ skill, correct, total, percent }] }]
+ */
+export function needsHelp(log, { threshold = MASTERY_THRESHOLD, minItems = MIN_SKILL_ITEMS } = {}) {
+  const out = [];
+  for (const [key, l] of Object.entries(log.learners)) {
+    const weak = skillMastery(log, key).filter((s) => s.total >= minItems && s.percent < threshold);
+    if (weak.length) out.push({ key, name: l.name, lrn: l.lrn, skills: weak });
+  }
+  return out.sort((a, b) => b.skills.length - a.skills.length || a.skills[0].percent - b.skills[0].percent || a.name.localeCompare(b.name));
+}
+
+/** The class's mastery of every skill (every learner's answers together), weakest first. */
+export function classMastery(log) {
+  const totals = new Map();
+  for (const key of Object.keys(log.learners)) {
+    for (const s of skillMastery(log, key)) {
+      const k = skillKey(s.skill);
+      const t = totals.get(k) || { skill: s.skill, correct: 0, total: 0 };
+      t.correct += s.correct;
+      t.total += s.total;
+      totals.set(k, t);
+    }
+  }
+  return [...totals.values()]
+    .map((s) => ({ ...s, percent: Math.round((s.correct / s.total) * 100) }))
+    .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
+}

@@ -24,8 +24,9 @@ const stripLetter = (s) => clean(s).replace(/^\(?[A-Ea-e][.)]\s+/, '');
 
 /**
  * The AI's test, checked: N items, each with a question, `choices` distinct non-empty choices
- * and an answer that is one of the letters.
- *   raw: { title, directions, items: [{ question, choices: [...], answer: 'A' }] }
+ * and an answer that is one of the letters. Each item keeps the skill (learning competency) it
+ * checks, for the learner log; an item without one is tagged '' (the test's title counts then).
+ *   raw: { title, directions, items: [{ question, choices: [...], answer: 'A', skill?: string }] }
  * → { ok: true, test: { title, directions, items } } or { ok: false, problems: [text] }
  */
 export function validateTestJson(raw, { items, choices }) {
@@ -48,7 +49,7 @@ export function validateTestJson(raw, { items, choices }) {
       if (j >= 0) answer = letters[j];
     }
     if (!answer || !letters.includes(answer)) problems.push(`Item ${n}: the answer must be one of ${letters.join(', ')}.`);
-    return { question, choices: opts, answer };
+    return { question, choices: opts, answer, skill: clean(it?.skill).slice(0, 120) };
   });
   if (problems.length) return { ok: false, problems };
   return { ok: true, test: { title: clean(raw?.title), directions: clean(raw?.directions), items: out } };
@@ -119,7 +120,8 @@ export const TEST_TOOLS = {
           title ? `Title: ${ctx.masker.mask(title)}` : '',
           curriculum,
           text ? `\nSource files (use their actual content):\n${text}` : '',
-          `\nReturn ONLY JSON: {"title": string, "directions": string, "items": [{"question": string, "choices": [${k} strings, without letters], "answer": one of ${letters}}]}.`,
+          `\nReturn ONLY JSON: {"title": string, "directions": string, "items": [{"question": string, "choices": [${k} strings, without letters], "answer": one of ${letters}, "skill": string}]}.`,
+          'Each item\'s "skill" is the learning competency it checks, in at most 10 words (use the curriculum\'s competency when one is given). Items that check the same competency use exactly the same "skill" text; aim for 2 to 5 skills in the test.',
           `Exactly ${n} items, each with exactly ${k} different choices and exactly one correct answer. Spread the correct letters across ${letters}. No "all of the above" or "none of the above". Age-appropriate language.`,
           fix ? `\nYour last answer had these problems; fix them: ${fix}` : '',
         ].filter(Boolean).join('\n'),
@@ -176,7 +178,7 @@ export const TEST_TOOLS = {
         header: headerFor(ctx),
         meta: [...meta, { label: 'Counts as', value: columnLabel }],
         blocks: [
-          { type: 'table', columns: ['Item', 'Answer', 'Correct choice'], rows: test.items.map((it, i) => [String(i + 1), it.answer, it.choices[LETTERS.indexOf(it.answer)]]) },
+          { type: 'table', columns: ['Item', 'Answer', 'Correct choice', 'Skill'], rows: test.items.map((it, i) => [String(i + 1), it.answer, it.choices[LETTERS.indexOf(it.answer)], it.skill]) },
           { type: 'paragraph', text: `Key: ${answerKey.join('')}` },
         ],
         signatures: teacherSignatures(ctx),
@@ -201,7 +203,8 @@ export const TEST_TOOLS = {
         write: (p, content, mime, opts) => ctx.writeData(p, content, mime, opts),
         writePdf: (p, bytes) => ctx.saveOutput(p.split('/').pop(), bytes, 'pdf', folder),
         remove: (p) => ctx.removeOwnOutput?.(p),
-        extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path },
+        // The skill of every item, for the learner log (Chico, Enzo and Inday read it).
+        extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path, skills: test.items.map((it) => it.skill) },
         key: answerKey,
       });
 

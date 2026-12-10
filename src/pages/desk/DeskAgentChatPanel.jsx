@@ -32,6 +32,8 @@ import { useVoiceInput } from './useVoiceInput';
 import { VoiceButton, VoiceStatus } from './VoiceControls';
 import { TalkButton, TalkStatus } from './TalkButton';
 import AnswerFeedback from './AnswerFeedback';
+import AgentAvatar from './agents/AgentAvatar';
+import { agentOfTool } from '../../services/desk/agents/roster';
 
 function StepIcon({ status }) {
   if (status === 'running') return <Loader2 size={12} className="animate-spin text-emerald-600 flex-shrink-0" />;
@@ -45,17 +47,23 @@ function StepList({ steps }) {
   if (!steps?.length) return null;
   return (
     <ul className="mb-2 space-y-1 border border-gray-100 bg-gray-50/70 rounded-lg p-2">
-      {steps.map((s) => (
+      {steps.map((s) => {
+        // The agent of the KaTuro team doing this step (Tess makes tests, Enzo records scores…).
+        const agent = agentOfTool(s.tool);
+        return (
         <li key={s.id} className="flex items-start gap-1.5 text-[11px] text-gray-700">
           <span className="mt-0.5">
             <StepIcon status={s.status} />
           </span>
+          {agent && <AgentAvatar agent={agent} size={18} className={s.status === 'running' ? 'animate-pulse' : ''} />}
           <span className="min-w-0">
+            {agent && <span className="font-semibold mr-1" style={{ color: agent.color }}>{agent.name}</span>}
             <span className={s.status === 'running' ? 'font-semibold' : ''}>{s.label}</span>
             {s.detail && <span className={`block text-[10px] ${s.status === 'error' ? 'text-red-600' : 'text-gray-500'}`}>{s.detail}</span>}
           </span>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

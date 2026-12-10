@@ -47,6 +47,7 @@ import { getFileIcon } from './deskFileIcons';
 import { backupDue } from '../../services/desk/backup';
 import { planStatusText, SUBSCRIBE_CONTACT_URL } from '../../services/plans';
 import { teacherInfo } from '../../services/teacherInfo';
+import { MAIN_FOLDERS, SUB_FOLDERS } from '../../services/desk/systemFolders';
 import AvatarImage from '../../components/AvatarImage';
 
 const isElectron = typeof window !== 'undefined' && Boolean(window.katuroDeskApi);
@@ -298,8 +299,8 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
   const treeFiles = workspace?.files;
   const byPath = useMemo(() => indexTree(treeFiles || []), [treeFiles]);
   const onDesk = workspace?.handle?.kind === 'electron';
-  // Records, Lessons and Templates in the KaTuro folder are used by KaTuroDesk and the KaTuro App; they keep their names.
-  const isMainFolder = (item) => Boolean(workspace?.handle?.katuroHome) && ['Records', 'Lessons', 'Templates'].includes(item.path);
+  // The KaTuro folder's main folders (and KaTuro's own folders in them) are used by KaTuroDesk, its agents and the KaTuro App; they keep their names.
+  const isMainFolder = (item) => Boolean(workspace?.handle?.katuroHome) && (MAIN_FOLDERS.includes(item.path) || SUB_FOLDERS.includes(item.path));
   const isFolderItem = (item) => item.kind === 'directory' || Boolean(item.children);
 
   const openMenu = (item, x, y, keyboard = false) => setMenu({ item, x, y, keyboard, back: document.activeElement });
