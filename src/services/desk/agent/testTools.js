@@ -17,6 +17,7 @@ import { readClassRecord, columnLabelOf } from '../records/recordSheet.js';
 import { isClassRecordPath, classNameOfRecord, parseClassRecordFileName, checkClassList, readinessText } from '../records/classRecords.js';
 import { needsInfo, gatherSourceText, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
+import { matchLearnerName } from '../generators/fillTemplates.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -55,6 +56,25 @@ export function validateTestJson(raw, { items, choices }) {
   return { ok: true, test: { title: clean(raw?.title), directions: clean(raw?.directions), items: out } };
 }
 
+/**
+ * The learners a re-test is for, from the names the teacher (or Inday's plan) gave: each name must
+ * match exactly one learner of the class record (the same name check as recording scores).
+ * → { picked: [learners of the record, in its order] } or { unknown: [names] }
+ */
+export function pickLearners(names, learners) {
+  const unknown = [];
+  const chosen = new Set();
+  for (const name of names.map(clean).filter(Boolean)) {
+    const hits = learners.filter((l) => matchLearnerName(name, l.name) >= 0.85);
+    if (hits.length === 1) chosen.add(hits[0]);
+    else unknown.push(name);
+  }
+  return unknown.length ? { unknown } : { picked: learners.filter((l) => chosen.has(l)) };
+}
+
+/** The skills a re-test is on: short, distinct, at most 8. */
+export const cleanSkills = (skills) => [...new Map((Array.isArray(skills) ? skills : []).map((x) => clean(x).slice(0, 120)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, 8);
+
 /** "ww3", "WW 3", "Written Work 3", "Written Works 3", "PT1", "Quarterly Assessment", "QA" → a column key. */
 export function columnKeyFrom(text) {
   let t = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -75,8 +95,9 @@ export const TEST_TOOLS = {
   make_test: {
     label: 'Make a test',
     description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the multiple-choice questions (4 or 5 choices) on the topic or lesson, then KaTuroDesk saves the test paper (Word), the answer key (Word) and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (Lessons/Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
-    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string }',
-    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel }, ctx, report) {
+    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets, e.g. those in an intervention plan) }',
+    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: only = [] }, ctx, report) {
+      const focus = cleanSkills(skills);
       // 1. What the teacher must say (never guessed).
       const records = ctx.allFiles().map((f) => f.path).filter(isClassRecordPath);
       if (!isClassRecordPath(recordPath)) {
@@ -84,7 +105,7 @@ export const TEST_TOOLS = {
           ? `Which class is this test for? Your class records: ${records.slice(0, 6).map(classNameOfRecord).join('; ')}.`
           : 'Which class is this test for? Set up the class record first (Records/Grade 7 - Rizal - Science.xlsx): tell me the grade, section and subject, and attach your class list.');
       }
-      if (!clean(topic) && !sourcePaths.length) throw needsInfo('What topic or lesson should the test cover?');
+      if (!clean(topic) && !sourcePaths.length && !focus.length) throw needsInfo('What topic or lesson should the test cover?');
       const n = Number(items);
       if (!Number.isInteger(n) || n < 1 || n > 100) throw needsInfo('How many items should the test have (1 to 100)?');
       const k = Number(choices) === 5 ? 5 : 4;
@@ -101,6 +122,13 @@ export const TEST_TOOLS = {
         throw needsInfo(`${column ? `I could not find "${column}" in ${recordPath.split('/').pop()}. ` : ''}Which column should this test's scores go to? For example: ${choicesText.filter((_, i) => i % 3 === 0).slice(0, 5).join(', ')}.`);
       }
       const columnLabel = columnLabelOf(col);
+      // A re-test for some learners only (Inday's plan): every name must be a learner of this class.
+      let sheetLearners = record.learners;
+      if (Array.isArray(only) && only.some((x) => clean(x))) {
+        const res = pickLearners(only, record.learners);
+        if (res.unknown) throw needsInfo(`I could not find ${res.unknown.slice(0, 5).map((x) => `"${x}"`).join(', ')} in ${recordPath.split('/').pop()}. Use the names as they are in the class record.`);
+        sheetLearners = res.picked;
+      }
       const className = classNameOfRecord(recordPath);
       const cls = parseClassRecordFileName(recordPath) || {};
       const area = subject || cls.subject;
@@ -116,6 +144,7 @@ export const TEST_TOOLS = {
         prompt: [
           `Write a ${n}-item multiple-choice test${area ? ` in ${area}` : ''}${grade ? ` for ${grade}` : ''}.`,
           clean(topic) ? `Topic / lesson: ${ctx.masker.mask(clean(topic))}` : '',
+          focus.length ? `This is a RE-TEST: write items ONLY on these skills, spread evenly, and use exactly these texts as each item's "skill": ${focus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
           instructions ? `Teacher's instructions: ${ctx.masker.mask(instructions)}` : '',
           title ? `Title: ${ctx.masker.mask(title)}` : '',
           curriculum,
@@ -136,7 +165,9 @@ export const TEST_TOOLS = {
       }
       if (!checked.ok) throw new Error(`The questions did not come out right (${checked.problems.slice(0, 3).join(' ')}). Please try again.`);
       const test = checked.test;
-      const testTitle = clean(title) || test.title || `${clean(topic) || 'Test'}`;
+      // On a re-test, an item's skill is written as the teacher's skill (the learner log groups them).
+      if (focus.length) for (const it of test.items) it.skill = focus.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
+      const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
       const answerKey = test.items.map((it) => it.answer);
 
       // 4. The folder: Lessons/Tests/<class>/<title> in the KaTuro folder, a free name.
@@ -152,7 +183,7 @@ export const TEST_TOOLS = {
         choices: k,
         ...(await sheetSettings(n, k)),
         blanks: 0,
-        learners: record.learners.map((l) => ({ name: l.name, lrn: l.lrn })),
+        learners: sheetLearners.map((l) => ({ name: l.name, lrn: l.lrn })),
         listPath: recordPath,
       });
       if (!made.ok) throw new Error(made.problems.join(' '));

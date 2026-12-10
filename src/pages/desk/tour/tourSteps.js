@@ -83,6 +83,11 @@ export const WHATS_NEW = [
         title: 'Every test item has a skill',
         body: 'Tests your assistant makes now tag each item with the skill it checks, shown on the answer key. Your team uses it to see who needs help on which skill.',
       },
+      {
+        target: 'chat',
+        title: 'Inday plans the help',
+        body: 'Recorded tests now keep each learner\'s progress by skill. Ask "Who needs intervention in my Grade 7 class?": Inday lists the learners below 75% on a skill and writes an intervention plan. Then Tess makes a re-test on that skill for just those learners.',
+      },
     ],
   },
   {

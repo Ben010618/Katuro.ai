@@ -70,10 +70,11 @@ describe('learner log', () => {
 
   it('records a test and works out mastery by skill', () => {
     const { log } = withTestResult(emptyLog('G7'), test1);
-    expect(skillMastery(log, '123456789012')).toEqual([
+    expect(skillMastery(log, '123456789012').map(({ skill, correct, total, percent }) => ({ skill, correct, total, percent }))).toEqual([
       { skill: 'Solutions', correct: 0, total: 2, percent: 0 },
       { skill: 'Mixtures', correct: 2, total: 2, percent: 100 },
     ]);
+    expect(skillMastery(log, '123456789012')[0].trend).toEqual([{ id: 'ABC123', title: 'Mixtures quiz', date: '2026-12-01', correct: 0, total: 2, percent: 0 }]);
     expect(classMastery(log).map((s) => [s.skill, s.percent])).toEqual([['Solutions', 50], ['Mixtures', 75]]);
   });
 
@@ -83,21 +84,30 @@ describe('learner log', () => {
     const help = needsHelp(log);
     expect(help.map((h) => h.name)).toEqual(['Ana Cruz', 'Ben Reyes']);
     expect(help[0].skills.map((s) => s.skill)).toEqual(['Solutions']);
-    expect(help[1].skills).toEqual([{ skill: 'Mixtures', correct: 1, total: 2, percent: 50 }]);
+    expect(help[1].skills.map(({ skill, correct, total, percent }) => ({ skill, correct, total, percent }))).toEqual([{ skill: 'Mixtures', correct: 1, total: 2, percent: 50 }]);
     expect(needsHelp(log, { minItems: 3 })).toEqual([]);
   });
 
-  it('never counts the same test twice, and adds up different tests', () => {
+  it('never counts the same test twice; a passed re-test shows the progress and ends the help', () => {
     let { log } = withTestResult(emptyLog('G7'), test1);
     ({ log } = withTestResult(log, test1));
     expect(log.tests).toHaveLength(1);
-    ({ log } = withTestResult(log, { ...test1, id: 'RETEST', skills: ['solutions', 'Solutions'], learners: [{ ...ANA, correct: [true, true] }] }));
-    expect(skillMastery(log, '123456789012')[0]).toEqual({ skill: 'Solutions', correct: 2, total: 4, percent: 50 });
+    ({ log } = withTestResult(log, { ...test1, id: 'RETEST', title: 'Re-test', skills: ['solutions', 'Solutions'], learners: [{ ...ANA, correct: [true, true] }] }));
+    const solutions = skillMastery(log, '123456789012').find((s) => s.skill === 'Solutions');
+    expect(solutions).toMatchObject({ correct: 2, total: 2, percent: 100 });
+    expect(solutions.trend.map((t) => t.percent)).toEqual([0, 100]);
+    expect(needsHelp(log).map((h) => h.name)).toEqual(['Ben Reyes']);
+  });
+
+  it('a latest test with one item on a skill counts together with the earlier ones', () => {
+    let { log } = withTestResult(emptyLog('G7'), test1);
+    ({ log } = withTestResult(log, { id: 'Q2', title: 'Q2', skills: ['Solutions'], learners: [{ ...ANA, correct: [true] }] }));
+    expect(skillMastery(log, '123456789012').find((s) => s.skill === 'Solutions')).toMatchObject({ correct: 1, total: 3, percent: 33 });
   });
 
   it('leaves unanswered items out and names untagged items after the test', () => {
     const { log } = withTestResult(emptyLog('G7'), { id: 'Q', title: 'Quiz 1', skills: ['', ''], learners: [{ ...BEN, correct: [true, null] }] });
-    expect(skillMastery(log, 'name:ben reyes')).toEqual([{ skill: 'Quiz 1', correct: 1, total: 1, percent: 100 }]);
+    expect(skillMastery(log, 'name:ben reyes')).toMatchObject([{ skill: 'Quiz 1', correct: 1, total: 1, percent: 100 }]);
   });
 
   it('refuses a test without an id or items, or with a learner twice', () => {

@@ -249,6 +249,19 @@ export function ReportPage({ client, test }) {
         {[[`${r.average}`, `average of ${r.items}`], [`${r.percent}%`, 'class average'], [`${r.lowest}–${r.highest}`, 'lowest–highest']].map(([n, t]) => <div key={t}><p className="text-xl font-semibold">{n}</p><p className="nm-muted text-xs">{t}</p></div>)}
       </div>
       {r.open > 0 && <Note warn>{r.open} thing(s) still need your decision, so some papers are not counted yet.</Note>}
+      {r.skills?.length > 0 && (
+        <section className="nm space-y-2 rounded-3xl p-5">
+          <p className="text-base font-semibold">Skills</p>
+          {r.skills.map((k) => (
+            <div key={k.skill} className="flex items-center gap-3 text-sm">
+              <span className="w-28 flex-shrink-0 truncate" title={k.skill}>{k.skill}</span>
+              <span className="nm-in h-2.5 flex-1 overflow-hidden rounded-full"><span className={`block h-full rounded-full ${k.percent < 75 ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${k.percent}%` }} /></span>
+              <span className="w-12 text-right font-semibold">{k.percent}%</span>
+            </div>
+          ))}
+          {r.skills.some((k) => k.percent < 75) && <p className="nm-muted text-xs">Below 75%: Inday can plan help for those learners on KaTuroDesk.</p>}
+        </section>
+      )}
       {weak.length > 0 && (
         <section className="nm space-y-2 rounded-3xl p-5">
           <p className="text-base font-semibold">Least learned items</p>

@@ -1,6 +1,6 @@
 # KaTuroDesk Agents — the teacher's admin team (Plan)
 
-Status: **plan, Phase 1 built.** Written 2026-12-10 from the teacher's workflow diagram
+Status: **plan, Phases 1 and 2 built.** Written 2026-12-10 from the teacher's workflow diagram
 ("Learning Materials Development and Assessment Workflow").
 
 ## 1. The idea
@@ -81,16 +81,32 @@ my_schedule, add_calendar_event, change_calendar_event.
   tests: [{ id, title, date, column, skills: [per item], results: { <key>: [1, 0, 1, …] } }] }
 ```
 
-Mastery of a skill = items right ÷ items on that skill, over every test in the log. Recording
-the same test again replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js`.
+Mastery of a skill = items right ÷ items on that skill on the learner's **latest** test of that
+skill (so a passed re-test shows progress); when that test has fewer than 2 items on the skill,
+every test together. Each skill keeps its trend (one entry per test). Recording the same test again
+replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js`.
+
+## 7a. The loop (Phase 2)
+
+1. **Tess** makes a test; every item carries its skill.
+2. **Chico** checks the sheets (Desk or phone). The report shows the class's result on each skill.
+3. **Enzo** records the scores (after Apply, or the phone's Record). `markTestRecorded` then writes
+   each learner's right and wrong items into the learner log; deleted photos do not count, and a log
+   that cannot be written never undoes the recording.
+4. **Inday** (`plan_intervention`): the learners below 75% on a skill, grouped by skill, in
+   `Interventions/<class>/Intervention Plan - <class>.docx` with an activity per skill (only the
+   skills go to the AI, never names), each learner's progress and a re-test line.
+5. **Tess** makes the re-test (`make_test` with `skills` and `learners`: names must match the class
+   record, never guessed). When it is recorded, the learner's mastery is the re-test's, and a learner
+   at 75% or more leaves the plan.
 
 ## 7. Phases
 
 | Phase | What | Status |
 |---|---|---|
 | 1 | Team roster (who owns which tool), agent badge in the chat steps, skill tags on tests, learner log (pure code) | **Built** |
-| 2 | The loop: Chico → Enzo → Inday. Recording a test writes the learner log; needs-help list; remedial slips and re-test on the weak skill | Next |
-| 3 | Doray's Inbox and DepEd memo → calendar | |
+| 2 | The loop: Chico → Enzo → Inday. Recording a test writes the learner log; skills in the test report; Inday's `plan_intervention`; Tess's re-test on chosen skills for chosen learners | **Built** |
+| 3 | Doray's Inbox and DepEd memo → calendar | Next |
 | 4 | Dashboard | |
 | 5 | Dina → Pao → Tess hand-offs; slide animations; essay rubric checking | |
 

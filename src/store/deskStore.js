@@ -398,6 +398,7 @@ export const useDeskStore = create(
               path: art.data.quizPath,
               readText: async (p) => new TextDecoder().decode(await readFileBytes(workspace.handle, p)),
               write: (p, text) => writeFileToDirectory(workspace.handle, p, text, 'application/json'),
+              hasPhoto: (p) => Boolean(findEntryByPath(workspace.files || [], p)),
             });
           } catch (err) {
             console.warn('The test could not be marked as recorded:', err);

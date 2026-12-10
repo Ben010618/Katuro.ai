@@ -337,12 +337,16 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   async function testRecorded({ path } = {}) {
+    let logPath;
     try {
-      await markTestRecorded({ path, readText, write: (p, text) => writeFileToDirectory(handle, p, text, 'application/json'), now: new Date(now()) });
+      // The photos still in the folder (as the report counts them), for the learner log.
+      const paths = new Set((await allFiles()).map((f) => f.path));
+      ({ logPath } = await markTestRecorded({ path, readText, write: (p, text) => writeFileToDirectory(handle, p, text, 'application/json'), now: new Date(now()), hasPhoto: (p) => paths.has(p) }));
     } catch (err) {
       throw err.code ? new RequestError(err.message, err.code) : err;
     }
     onWrote(path);
+    if (logPath) onWrote(logPath);
     return { ok: true };
   }
 

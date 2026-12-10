@@ -9,6 +9,7 @@ import { QUIZ_FILE, CHECK_FILE, PHOTOS_DIR, PHOTO_FILE, parseQuiz, keyProblem, r
 import { itemLetters } from './layout.js';
 import { hardestItems } from '../generators/answerSheets.js';
 import { classNameOfRecord, isClassRecordPath } from '../records/classRecords.js';
+import { logPathFor, parseLog, withTestResult } from '../agents/learnerLog.js';
 
 export const folderOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
 export const isTestFile = (path) => String(path || '').split('/').pop() === QUIZ_FILE;
@@ -132,12 +133,43 @@ export async function loadTest({ path, readText }) {
 
 /**
  * Marks a test as recorded (manifest recordedAt), after its scores went into the class record,
- * from the phone or on KaTuroDesk. The rest of the manifest is kept.
- *   write(path, text) → Promise
+ * from the phone or on KaTuroDesk. The rest of the manifest is kept. Then each learner's right and
+ * wrong items go into the class's learner log (Records/Learner Progress), for Inday and the
+ * Dashboard; a log that cannot be written never undoes the recording.
+ *   write(path, text) → Promise   hasPhoto(path) → is that photo still in the folder
+ * → { logPath } (the learner log written), or { logPath: null }
  */
-export async function markTestRecorded({ path, readText, write, now = new Date() }) {
-  const { raw } = await loadTest({ path, readText });
+export async function markTestRecorded({ path, readText, write, now = new Date(), hasPhoto = () => true }) {
+  const { raw, quiz, check, answerKey } = await loadTest({ path, readText });
   await write(path, JSON.stringify({ ...raw, recordedAt: now.toISOString() }, null, 2));
+  try {
+    return { logPath: await recordProgress({ path, quiz, check, answerKey, readText, write, now, hasPhoto }) };
+  } catch (err) {
+    console.warn('The learner log could not be written:', err);
+    return { logPath: null };
+  }
+}
+
+/** Writes a recorded test into its class's learner log (one writer at a time). → the log's path, or null. */
+async function recordProgress({ path, quiz, check, answerKey, readText, write, now, hasPhoto }) {
+  const logPath = logPathFor(classNameOf(quiz));
+  if (!logPath || !answerKey) return null;
+  const learners = testResults(quiz, answerKey, liveSheets(check, hasPhoto), check?.decisions || {});
+  if (!learners.length) return null;
+  return withCheckFile(null, logPath, async () => {
+    const log = parseLog(await readText(logPath).catch(() => null), classNameOf(quiz));
+    const res = withTestResult(log, {
+      id: `${quiz.setId}:${folderOf(path)}`,
+      title: quiz.title,
+      date: now.toISOString().slice(0, 10),
+      column: quiz.columnLabel || '',
+      skills: Array.from({ length: quiz.items }, (_, i) => (Array.isArray(quiz.skills) ? String(quiz.skills[i] ?? '') : '')),
+      learners,
+    });
+    if (res.error) throw new Error(res.error);
+    await write(logPath, JSON.stringify(res.log, null, 2));
+    return logPath;
+  });
 }
 
 /**
@@ -163,8 +195,7 @@ export function mergeCheck(own, disk, seenKey = null) {
  * → { items, checked, open, average, percent, highest, lowest, learners: [{ n, name, score | null }], hard: [{ item, correct, percent, answer }] }
  */
 export function testReport(quiz, key, sheets = {}, decisions = {}) {
-  const review = reviewSheets(quiz, key, sheets, decisions);
-  const scored = review.rows.filter((r) => Number.isFinite(r.score) && review.byLearner.get(r.learner) === r);
+  const { review, scored } = scoredSheets(quiz, key, sheets, decisions);
   const byLearner = new Map(scored.map((r) => [r.learner, r.score]));
   const scores = [...byLearner.values()];
   const average = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null;
@@ -178,7 +209,36 @@ export function testReport(quiz, key, sheets = {}, decisions = {}) {
     lowest: scores.length ? Math.min(...scores) : null,
     learners: quiz.learners.map((l) => ({ n: l.n, name: l.name, score: byLearner.has(l.n) ? byLearner.get(l.n) : null })),
     hard: key && scored.length ? hardestItems(scored, key.length).map((h) => ({ ...h, answer: key[h.item - 1] })) : [],
+    skills: skillGaps(quiz, scored),
   };
+}
+
+/** The sheets that count: one scored sheet per learner (the teacher settled the rest). */
+function scoredSheets(quiz, key, sheets, decisions) {
+  const review = reviewSheets(quiz, key, sheets, decisions);
+  return { review, scored: review.rows.filter((r) => Number.isFinite(r.score) && review.byLearner.get(r.learner) === r) };
+}
+
+/** Each checked learner's right (true) and wrong (false) items. → [{ name, lrn, correct: [boolean, …] }] */
+export function testResults(quiz, key, sheets = {}, decisions = {}) {
+  const byN = new Map(quiz.learners.map((l) => [l.n, l]));
+  return scoredSheets(quiz, key, sheets, decisions).scored
+    .filter((r) => byN.has(r.learner) && Array.isArray(r.responses))
+    .map((r) => ({ name: byN.get(r.learner).name, lrn: byN.get(r.learner).lrn || '', correct: r.responses.map((x) => x === 1) }));
+}
+
+/** The class's result on each skill of a test with skill tags, weakest first. → [{ skill, correct, total, percent }] */
+function skillGaps(quiz, scored) {
+  if (!Array.isArray(quiz.skills) || !scored.length) return [];
+  const bySkill = new Map();
+  quiz.skills.forEach((name, i) => {
+    const skill = String(name || '').trim();
+    if (!skill) return;
+    const s = bySkill.get(skill.toLowerCase()) || { skill, correct: 0, total: 0 };
+    for (const r of scored) { s.correct += r.responses?.[i] === 1 ? 1 : 0; s.total += 1; }
+    bySkill.set(skill.toLowerCase(), s);
+  });
+  return [...bySkill.values()].map((s) => ({ ...s, percent: Math.round((s.correct / s.total) * 100) })).sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
 }
 
 /** The sheets that count: scanned on a phone, or with their photo still there. */
@@ -194,7 +254,7 @@ function joinDecisions(a, b) {
 // One reader-then-writer of a check file at a time (the Check panel and a phone's request), so
 // neither writes over what the other just saved.
 const queues = new Map();
-export function withCheckFile(handle, path, fn) {
+export function withCheckFile(handle, path, fn) { // also the learner log's queue (handle null)
   const key = `${handle?.rootPath || ''}/${path}`.replace(/[\\/]+/g, '/').toLowerCase();
   const run = (queues.get(key) || Promise.resolve()).then(fn);
   const settled = run.catch(() => {});

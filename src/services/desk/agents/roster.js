@@ -80,10 +80,10 @@ export const AGENTS = [
     id: 'inday',
     name: 'Inday',
     role: { en: 'Teacher for Intervention', fil: 'Guro sa Interbensyon' },
-    job: 'Remedial slips, quick re-tests and attendance checks for learners who need help.',
+    job: 'Finds learners below 75% on a skill, plans their intervention, and tracks their progress.',
     icon: 'HeartHandshake',
     color: '#e11d48',
-    tools: ['make_remedial_package', 'check_attendance'],
+    tools: ['plan_intervention', 'make_remedial_package', 'check_attendance'],
     cards: ['do.attendance'],
   },
 ];

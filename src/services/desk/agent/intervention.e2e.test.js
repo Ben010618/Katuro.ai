@@ -1,0 +1,144 @@
+/**
+ * Phase 2 of the KaTuro team: Chico checks → Enzo records → the learner log → Inday plans the
+ * intervention → Tess makes a re-test on the weak skill for those learners only.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { callGeminiProxy } from '../../geminiConfig';
+import { runDeskAgentTurn, clearAnswerMemory } from './deskAgent';
+import { resetTaskActionSupport } from './llm';
+import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem';
+import { buildClassRecordWorkbook } from '../generators/xlsxWriters';
+import { WEIGHT_PRESETS } from '../depedGrading';
+import { readDocument } from '../readers/index';
+import { QUIZ_FILE } from '../bubble/quiz';
+import { emptyLog, withTestResult } from '../agents/learnerLog';
+import { loggedClasses, chooseClass, cleanActivities } from './interventionTools';
+import { pickLearners, cleanSkills } from './testTools';
+
+vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
+
+const CLASS = 'Grade 7 - Rizal - Science';
+const RECORD = `Records/${CLASS}.xlsx`;
+const LOG = `Records/Learner Progress/${CLASS}.json`;
+const LEARNERS = [
+  { name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' },
+  { name: 'Reyes, Ben T.', lrn: '136512340002', gender: 'M' },
+  { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
+];
+
+async function home({ log = true } = {}) {
+  const ws = createVirtualWorkspace('KaTuro');
+  ws.handle.katuroHome = true;
+  ws.handle.saveVirtualFile(RECORD, await buildClassRecordWorkbook({
+    meta: { subject: 'Science' }, weights: WEIGHT_PRESETS.scienceMath,
+    hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: LEARNERS, withLrn: true,
+  }));
+  if (log) {
+    const { log: l } = withTestResult(emptyLog(CLASS), {
+      id: 'Q1', title: 'Mixtures Quiz', date: '2026-12-01', column: 'Written Work 1',
+      skills: ['Identify mixtures', 'Identify mixtures', 'Separate mixtures', 'Separate mixtures'],
+      learners: [
+        { name: LEARNERS[0].name, lrn: LEARNERS[0].lrn, correct: [true, true, false, false] },
+        { name: LEARNERS[1].name, lrn: LEARNERS[1].lrn, correct: [false, true, false, true] },
+        { name: LEARNERS[2].name, lrn: LEARNERS[2].lrn, correct: [true, true, true, true] },
+      ],
+    });
+    ws.handle.saveVirtualFile(LOG, JSON.stringify(l));
+  }
+  ws.files = ws.handle.getFiles();
+  return ws;
+}
+
+const run = (workspace, tool, args) => runDeskAgentTurn({
+  prompt: 'do it', workspace, user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true,
+  confirmedPlan: { reply: '', tasks: [{ id: 't1', tool, args, label: tool }] },
+});
+
+beforeEach(() => {
+  resetTaskActionSupport();
+  clearAnswerMemory();
+  callGeminiProxy.mockReset();
+});
+
+describe('Inday: plan_intervention', () => {
+  it('lists the learners below 75% on a skill and writes the plan in Interventions/<class>; names never go to the AI', async () => {
+    const ws = await home();
+    const prompts = [];
+    callGeminiProxy.mockImplementation(async (req) => {
+      prompts.push(JSON.stringify(req.contents));
+      return { text: JSON.stringify({ skills: [{ skill: 'Separate mixtures', activity: 'Filter sand from water in pairs, then sort pictures of separation methods.' }, { skill: 'Made up', activity: 'x' }] }) };
+    });
+    const res = await run(ws, 'plan_intervention', { className: 'grade 7 - rizal - science' });
+    expect(res.content, res.content).toMatch(/2 learners in Grade 7 - Rizal - Science need help, below 75% on: Separate mixtures \(2\), Identify mixtures \(1\)/);
+    const path = `Interventions/${CLASS}/Intervention Plan - ${CLASS}.docx`;
+    expect(res.content).toContain(path);
+    expect(prompts.join('')).toMatch(/Separate mixtures/);
+    expect(prompts.join('')).not.toMatch(/Dela Cruz|Reyes, Ben|Santos/);
+
+    const doc = await readDocument({ bytes: await readFileBytes(ws.handle, path), name: 'plan.docx' });
+    const text = doc.text || JSON.stringify(doc);
+    expect(text).toMatch(/Class mastery by skill/);
+    expect(text).toMatch(/Separate mixtures/);
+    expect(text).toMatch(/Filter sand from water/); // the AI's activity for that skill
+    expect(text).toMatch(/Dela Cruz, Juan P\./);
+    expect(text).toMatch(/Reyes, Ben T\./);
+    expect(text).not.toMatch(/Santos, Maria L\./); // she mastered every skill
+  });
+
+  it('good news when nobody is below 75%, without a file', async () => {
+    const ws = await home({ log: false });
+    const { log } = withTestResult(emptyLog(CLASS), { id: 'Q', title: 'Q', skills: ['A', 'A'], learners: [{ ...LEARNERS[0], correct: [true, true] }] });
+    ws.handle.saveVirtualFile(LOG, JSON.stringify(log));
+    ws.files = ws.handle.getFiles();
+    const res = await run(ws, 'plan_intervention', {});
+    expect(res.content).toMatch(/Good news: no learner in Grade 7 - Rizal - Science is below 75% on a skill \(1 recorded test\)/);
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+  });
+
+  it('asks instead of guessing: no recorded tests, or which class', async () => {
+    const ws = await home({ log: false });
+    const res = await run(ws, 'plan_intervention', {});
+    expect(res.content).toMatch(/No test scores are recorded/);
+    const paths = [LOG, 'Records/Learner Progress/Grade 8 - Luna - Math.json', 'Records/Learner Progress/old/x.json', 'Records/G7.xlsx'];
+    expect(loggedClasses(paths).map((c) => c.className)).toEqual(['Grade 7 - Rizal - Science', 'Grade 8 - Luna - Math']);
+    expect(chooseClass({ paths, className: 'rizal' }).className).toBe(CLASS);
+    expect(chooseClass({ paths, recordPath: 'Records/Grade 8 - Luna - Math.xlsx' }).className).toBe('Grade 8 - Luna - Math');
+    expect(() => chooseClass({ paths })).toThrow(/Which class\? Classes with recorded tests: Grade 7 - Rizal - Science; Grade 8 - Luna - Math/);
+    expect(() => chooseClass({ paths, className: 'Grade' })).toThrow(/could not tell which class "Grade"/);
+  });
+
+  it('keeps only one activity per asked skill', () => {
+    const a = cleanActivities({ skills: [{ skill: 'Separate MIXTURES', activity: ' Do  it ' }, { skill: 'separate mixtures', activity: 'again' }, { skill: 'Other', activity: 'x' }, { skill: 'Identify mixtures' }] }, ['Separate mixtures', 'Identify mixtures']);
+    expect([...a]).toEqual([['separate mixtures', 'Do it']]);
+    expect(cleanActivities(null, ['x']).size).toBe(0);
+  });
+});
+
+describe('Tess: a re-test on the weak skill, for the learners in the plan', () => {
+  it('makes sheets only for those learners, every item tagged with the re-test skill', async () => {
+    const ws = await home();
+    const prompts = [];
+    const item = (i, skill) => ({ question: `Question ${i}: how do you separate sand from water?`, choices: ['Filtering', 'Melting', 'Freezing', 'Burning'], answer: 'A', skill });
+    callGeminiProxy.mockImplementation(async (req) => {
+      prompts.push(JSON.stringify(req.contents));
+      return { text: JSON.stringify({ title: 'Separating mixtures', items: [item(1, 'separate mixtures'), item(2, 'Separate Mixtures'), item(3, 'Separate mixtures')] }) };
+    });
+    const res = await run(ws, 'make_test', { recordPath: RECORD, items: 3, column: 'WW 2', skills: ['Separate mixtures'], learners: ['Juan Dela Cruz', 'Reyes, Ben T.'] });
+    expect(res.content, res.content).toMatch(/Made "Re-test - Separate mixtures" for Grade 7 - Rizal - Science/);
+    expect(prompts.join('')).toMatch(/RE-TEST/);
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Tests/${CLASS}/Re-test - Separate mixtures/${QUIZ_FILE}`)));
+    expect(manifest.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Reyes, Ben T.']);
+    expect(manifest.skills).toEqual(['Separate mixtures', 'Separate mixtures', 'Separate mixtures']);
+  });
+
+  it('a name that is not in the class record is asked about, never guessed', async () => {
+    const ws = await home();
+    callGeminiProxy.mockImplementation(async () => ({ text: '{}' }));
+    const res = await run(ws, 'make_test', { recordPath: RECORD, items: 3, column: 'WW 2', skills: ['Separate mixtures'], learners: ['Pedro Penduko'] });
+    expect(res.content).toMatch(/could not find "Pedro Penduko"/);
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+    expect(pickLearners(['Maria Santos', 'santos, maria l.'], LEARNERS)).toEqual({ picked: [LEARNERS[2]] });
+    expect(pickLearners(['Reyes'], LEARNERS)).toEqual({ unknown: ['Reyes'] });
+    expect(cleanSkills([' A ', 'a', '', 'B'])).toEqual(['a', 'B']);
+  });
+});

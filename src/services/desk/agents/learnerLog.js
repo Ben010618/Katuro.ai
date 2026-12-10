@@ -106,27 +106,42 @@ export function withTestResult(log, test) {
 }
 
 /**
- * One learner's mastery of every skill, over every test in the log, weakest first.
- * → [{ skill, correct, total, percent }]
+ * One learner's mastery of every skill, weakest first. A skill's mastery is the learner's latest
+ * test on it (so a passed re-test shows progress), or every test together when the latest has
+ * fewer than `minItems` items on that skill. `trend` is each test on the skill, oldest first.
+ * → [{ skill, correct, total, percent, trend: [{ id, title, date, correct, total, percent }] }]
  */
-export function skillMastery(log, key) {
-  const tally = new Map();
+export function skillMastery(log, key, { minItems = MIN_SKILL_ITEMS } = {}) {
+  const bySkill = new Map();
   for (const t of log.tests) {
     const row = t.results[key];
     if (!row) continue;
+    const here = new Map();
     t.skills.forEach((skill, i) => {
       if (row[i] !== 0 && row[i] !== 1) return;
       const k = skillKey(skill);
-      const s = tally.get(k) || { skill, correct: 0, total: 0 };
+      const s = here.get(k) || { skill, correct: 0, total: 0 };
       s.correct += row[i];
       s.total += 1;
-      tally.set(k, s);
+      here.set(k, s);
     });
+    for (const [k, s] of here) {
+      const entry = bySkill.get(k) || { skill: s.skill, trend: [] };
+      entry.trend.push({ id: t.id, title: t.title, date: t.date, correct: s.correct, total: s.total, percent: pct(s) });
+      bySkill.set(k, entry);
+    }
   }
-  return [...tally.values()]
-    .map((s) => ({ ...s, percent: Math.round((s.correct / s.total) * 100) }))
+  return [...bySkill.values()]
+    .map(({ skill, trend }) => {
+      const latest = trend[trend.length - 1];
+      const all = trend.reduce((a, x) => ({ correct: a.correct + x.correct, total: a.total + x.total }), { correct: 0, total: 0 });
+      const basis = latest.total >= minItems ? latest : all;
+      return { skill, correct: basis.correct, total: basis.total, percent: pct(basis), trend };
+    })
     .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
 }
+
+const pct = (s) => Math.round((s.correct / s.total) * 100);
 
 /**
  * The learners who need intervention: below the threshold on a skill they have answered at
@@ -136,25 +151,28 @@ export function skillMastery(log, key) {
 export function needsHelp(log, { threshold = MASTERY_THRESHOLD, minItems = MIN_SKILL_ITEMS } = {}) {
   const out = [];
   for (const [key, l] of Object.entries(log.learners)) {
-    const weak = skillMastery(log, key).filter((s) => s.total >= minItems && s.percent < threshold);
+    const weak = skillMastery(log, key, { minItems }).filter((s) => s.total >= minItems && s.percent < threshold);
     if (weak.length) out.push({ key, name: l.name, lrn: l.lrn, skills: weak });
   }
   return out.sort((a, b) => b.skills.length - a.skills.length || a.skills[0].percent - b.skills[0].percent || a.name.localeCompare(b.name));
 }
 
-/** The class's mastery of every skill (every learner's answers together), weakest first. */
+/** The class's mastery of every skill on its latest test (every learner's answers together), weakest first. */
 export function classMastery(log) {
-  const totals = new Map();
-  for (const key of Object.keys(log.learners)) {
-    for (const s of skillMastery(log, key)) {
-      const k = skillKey(s.skill);
-      const t = totals.get(k) || { skill: s.skill, correct: 0, total: 0 };
-      t.correct += s.correct;
-      t.total += s.total;
-      totals.set(k, t);
-    }
+  const latest = new Map();
+  for (const t of log.tests) {
+    const here = new Map();
+    t.skills.forEach((skill, i) => {
+      const k = skillKey(skill);
+      const s = here.get(k) || { skill, correct: 0, total: 0 };
+      for (const row of Object.values(t.results)) {
+        if (row[i] === 0 || row[i] === 1) { s.correct += row[i]; s.total += 1; }
+      }
+      here.set(k, s);
+    });
+    for (const [k, s] of here) if (s.total) latest.set(k, s);
   }
-  return [...totals.values()]
-    .map((s) => ({ ...s, percent: Math.round((s.correct / s.total) * 100) }))
+  return [...latest.values()]
+    .map((s) => ({ ...s, percent: pct(s) }))
     .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
 }
