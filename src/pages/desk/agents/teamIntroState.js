@@ -4,7 +4,6 @@
  */
 
 export const TEAM_INTRO_KEY = 'katuro.desk.teamIntro';
-export const TEAM_INTRO_EVENT = 'katuro:team-intro';
 
 /** True when the teacher wants the team screen when KaTuroDesk opens (the default). */
 export function teamIntroOn(storage = globalThis.localStorage) {
@@ -34,9 +33,6 @@ export function startIntroDue(storage = globalThis.localStorage) {
 export function startIntroDone() {
   atStartThisRun = false;
 }
-
-/** Opens the team screen from anywhere (the "My team" button). */
-export const openTeamIntro = () => window.dispatchEvent(new Event(TEAM_INTRO_EVENT));
 
 /** For tests. */
 export const resetStartIntro = () => { atStartThisRun = null; };

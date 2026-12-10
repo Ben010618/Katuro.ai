@@ -57,7 +57,7 @@ import { flattenFileTree, findEntryByPath, readFileBytes, writeFileToDirectory, 
 import ConnectPhoneButton from './ConnectPhoneButton';
 import DeskTourHost from './tour/DeskTour';
 import DeskTeamIntro from './agents/DeskTeamIntro';
-import { startIntroDue, startIntroDone, TEAM_INTRO_EVENT } from './agents/teamIntroState';
+import { startIntroDue, startIntroDone } from './agents/teamIntroState';
 
 const deskApi = typeof window !== 'undefined' ? window.katuroDeskApi : undefined;
 // In the desktop app the Windows title bar is hidden: the top bar is the drag area and
@@ -112,11 +112,6 @@ export default function KaTuroDeskPage() {
   // The KaTuro team screen: the first thing KaTuroDesk shows (unless turned off); the tour waits for it.
   const [showTeam, setShowTeam] = useState(startIntroDue);
   const [teamSeen, setTeamSeen] = useState(() => !startIntroDue());
-  useEffect(() => {
-    const open = () => setShowTeam(true);
-    window.addEventListener(TEAM_INTRO_EVENT, open);
-    return () => window.removeEventListener(TEAM_INTRO_EVENT, open);
-  }, []);
   const closeTeam = () => {
     startIntroDone();
     setShowTeam(false);

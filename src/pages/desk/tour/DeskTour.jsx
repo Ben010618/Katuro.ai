@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { trapTab } from '../focusTrap';
 import { Sparkles, X } from 'lucide-react';
 import { TOUR_KEY, TOUR_EVENT, FIRST_RUN, tourToShow, latestWhatsNew } from './tourSteps';
 
@@ -57,14 +58,7 @@ function TourOverlay({ steps, kind, onDone }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Tab') {
-        const items = [...(cardRef.current?.querySelectorAll('button') || [])];
-        if (!items.length) return;
-        const at = items.indexOf(document.activeElement);
-        e.preventDefault();
-        items[(at + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
-        return;
-      }
+      if (trapTab(e, cardRef.current)) return;
       if (e.key === 'Escape') { e.preventDefault(); onDone(); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); if (last) onDone(); else setI((n) => n + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); setI((n) => Math.max(0, n - 1)); }

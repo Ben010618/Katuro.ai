@@ -5,6 +5,7 @@ import { MASTERY_THRESHOLD } from '../../../services/desk/agents/learnerLog';
 import { getTeacherSalutationName } from '../../../services/teacherProfileUtils';
 import AgentAvatar from './AgentAvatar';
 import { teamIntroOn, setTeamIntroOn } from './teamIntroState';
+import { trapTab } from '../focusTrap';
 import './teamIntro.css';
 
 const LANE_ICON = { front: DoorOpen, materials: BookOpen, assessment: ClipboardCheck };
@@ -58,6 +59,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
   const [closing, setClosing] = useState(false);
   const [atStart, setAtStart] = useState(() => teamIntroOn());
   const startRef = useRef(null);
+  const dialogRef = useRef(null);
   const name = getTeacherSalutationName(profile, user);
 
   const close = () => {
@@ -67,15 +69,21 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
     setTimeout(onClose, reduce ? 0 : 300);
   };
 
+  // The keyboard starts on "Start working" (once), stays inside the screen, and Escape closes it.
+  useEffect(() => { startRef.current?.focus(); }, []);
+  const closeRef = useRef(close);
+  useEffect(() => { closeRef.current = close; });
   useEffect(() => {
-    startRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => {
+      if (trapTab(e, dialogRef.current)) return;
+      if (e.key === 'Escape') closeRef.current();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   return (
-    <div className={`kt-layer kt-team z-[70] overflow-hidden ${closing ? 'kt-team-closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="kt-team-title">
+    <div ref={dialogRef} className={`kt-layer kt-team z-[70] overflow-hidden ${closing ? 'kt-team-closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="kt-team-title">
       <div className="kt-team-grid" aria-hidden="true" />
       {SPARKS.map(([x, y, delay]) => <span key={`${x}-${y}`} className="kt-team-spark" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${delay}s` }} aria-hidden="true" />)}
 
