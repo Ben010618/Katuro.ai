@@ -242,16 +242,30 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     if (edits.length) await writeRecord(file, bytes, edits);
     history.update(id, { undoneAt: now(), undoneBy: device?.name || 'Phone' });
     // Every score of the column taken back: its test no longer counts in the learner log.
-    const left = (await load(entry.path)).record.scores?.[entry.column] || {};
-    if (!Object.keys(left).length) await forgetColumnProgress(file.path, entry.column);
+    await forgetColumnProgress(file.path, entry.column);
     return { ok: true, restored: edits.length, class: entry.class, column: entry.columnLabel };
   }
 
-  /** A column was emptied by an undo: its tests leave the class's learner log (best effort). */
+  /**
+   * After an undo that left the column empty: the tests recorded into it are not recorded any more
+   * (so sheets a phone sends later do not put them back), and they leave the class's learner log.
+   * Best effort: the undo itself is done.
+   */
   async function forgetColumnProgress(recordPath, columnKey) {
-    const logPath = logPathFor(classNameOfRecord(recordPath));
-    if (!logPath || !(await fileExists(handle, logPath))) return;
     try {
+      const left = (await load(recordPath)).record.scores?.[columnKey] || {};
+      if (Object.keys(left).length) return;
+      for (const { test, quiz } of await listTests({ paths: (await allFiles()).map((f) => f.path), readText })) {
+        if (quiz.recordedAt && quiz.recordPath === recordPath && quiz.column === columnKey) {
+          // (Phone writes run one at a time, so no recording of this test is in between.)
+          const raw = JSON.parse(await readText(test.path));
+          delete raw.recordedAt;
+          await writeFileToDirectory(handle, test.path, JSON.stringify(raw, null, 2), 'application/json');
+          onWrote(test.path);
+        }
+      }
+      const logPath = logPathFor(classNameOfRecord(recordPath));
+      if (!logPath || !(await fileExists(handle, logPath))) return;
       await withCheckFile(null, logPath, async () => {
         const log = parseLog(await readText(logPath));
         const next = withoutColumn(log, columnKey);

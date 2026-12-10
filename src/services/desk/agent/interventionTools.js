@@ -20,12 +20,13 @@ import { GROUNDING_RULES } from './grounding.js';
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export const INTERVENTIONS_DIR = 'Interventions';
 /** Beside the Word plan: the plan's skills and learners, for a re-test from the plan (make_test fromPlan). */
-export const PLAN_FILE = 'KaTuro intervention plan.json';
+export const planFileName = (className) => `KaTuro intervention plan - ${safeClassName(className)}.json`;
 
 /** The class's newest intervention plan (skills and their learners) among the folder's files, or null. */
 export async function readPlan(className, ctx) {
   const want = safeClassName(className).toLowerCase();
-  const paths = ctx.allFiles().map((f) => f.path).filter((p) => p.split('/').pop() === PLAN_FILE);
+  const name = planFileName(className).toLowerCase();
+  const paths = ctx.allFiles().map((f) => f.path).filter((p) => p.split('/').pop().toLowerCase() === name);
   let latest = null;
   for (const p of paths) {
     try {
@@ -164,7 +165,7 @@ export const INTERVENTION_TOOLS = {
       const file = await ctx.saveOutput(name, await buildDocx(spec), 'docx', folder);
       // The plan's learners, for "a re-test for the learners in the plan" (replaced by each new plan).
       const planData = { className: chosen.className, madeAt: new Date().toISOString(), threshold: limit, skills: groups.map((g) => ({ skill: g.skill, learners: g.learners.map((l) => l.name) })) };
-      await ctx.writeData(`${file.path.split('/').slice(0, -1).join('/')}/${PLAN_FILE}`, JSON.stringify(planData, null, 2), 'application/json', { overwrite: true });
+      await ctx.writeData(`${file.path.split('/').slice(0, -1).join('/')}/${planFileName(chosen.className)}`, JSON.stringify(planData, null, 2), 'application/json', { overwrite: true });
 
       const top = groups.slice(0, 4).map((g) => `${g.skill} (${g.learners.length})`).join(', ');
       return {

@@ -78,6 +78,28 @@ describe('phone Tests requests (KaTuroDesk side)', () => {
     expect(log.tests[0].results).toEqual({ 136512340001: [1, 1, 1, 0], 136512340003: [1, 0, 0, 1] });
   });
 
+  it('an Undo that empties the column takes the test out of the learner log, and later sheets do not bring it back', async () => {
+    const { ws } = home();
+    const record = 'Records/Grade 7 - Rizal - Science.xlsx';
+    ws.handle.saveVirtualFile(record, await buildClassRecordWorkbook({ meta: { subject: 'Science', school: 'Rizal NHS' }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: learners.map((l, i) => ({ ...l, gender: i ? 'F' : 'M' })), withLrn: true }));
+    const ask = createDeskRequestHandler({ handle: ws.handle, now: () => Date.parse('2026-11-19T10:00:00Z') });
+    const phone = { id: 'p1', name: 'Phone' };
+    await ask('testKey', { path: PATH, key: ['A', 'B', 'C', 'D'] });
+    const sheet = { s1: { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'A' } } };
+    await ask('testSheets', { path: PATH, sheets: sheet, decisions: {} }, phone);
+    await ask('record', { id: 'r1', path: record, column: 'ww3', hps: 4, scores: [{ lrn: '136512340001', score: 3 }] }, phone);
+    await ask('testRecorded', { path: PATH });
+    const LOG = 'Records/Learner Progress/Grade 7 - Rizal - Science.json';
+    expect((await text(ws, LOG)).tests).toHaveLength(1);
+
+    await ask('undo', { id: 'r1' }, phone);
+    expect((await text(ws, LOG)).tests).toEqual([]);
+    expect((await text(ws, PATH)).recordedAt).toBeUndefined();
+    // The phone sends its sheets again right after the undo (as TestCheck does): the test stays out.
+    await ask('testSheets', { path: PATH, sheets: sheet, decisions: {} }, phone);
+    expect((await text(ws, LOG)).tests).toEqual([]);
+  });
+
   it('testCreate makes a test for a ready class (bubble sheets, manifest); what does not fit is refused', async () => {
     const { ws } = home();
     const record = 'Records/Grade 7 - Rizal - Science.xlsx';

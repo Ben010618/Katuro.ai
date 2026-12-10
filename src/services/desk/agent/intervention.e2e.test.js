@@ -12,7 +12,9 @@ import { WEIGHT_PRESETS } from '../depedGrading';
 import { readDocument } from '../readers/index';
 import { QUIZ_FILE } from '../bubble/quiz';
 import { emptyLog, withTestResult } from '../agents/learnerLog';
-import { loggedClasses, chooseClass, cleanActivities, PLAN_FILE } from './interventionTools';
+import { loggedClasses, chooseClass, cleanActivities, planFileName } from './interventionTools';
+
+const PLAN_FILE = planFileName('Grade 7 - Rizal - Science');
 import { pickLearners, cleanSkills } from './testTools';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));

@@ -18,6 +18,7 @@ import { isClassRecordPath, classNameOfRecord, parseClassRecordFileName, checkCl
 import { needsInfo, gatherSourceText, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
+import { readPlan } from './interventionTools.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -125,7 +126,6 @@ export const TEST_TOOLS = {
       const columnLabel = columnLabelOf(col);
       // A re-test from Inday's plan: its skills (or the ones asked for) and the learners on them.
       if (fromPlan) {
-        const { readPlan } = await import('./interventionTools.js');
         const plan = await readPlan(classNameOfRecord(recordPath), ctx);
         if (!plan) throw needsInfo(`There is no intervention plan for ${classNameOfRecord(recordPath)} yet. Ask "Who needs intervention in ${classNameOfRecord(recordPath)}?" first.`);
         const groups = focus.length ? plan.skills.filter((g) => focus.some((x) => x.toLowerCase() === String(g.skill).toLowerCase())) : plan.skills;
