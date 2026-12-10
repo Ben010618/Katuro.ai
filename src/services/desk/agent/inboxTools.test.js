@@ -115,6 +115,8 @@ describe('the Doc Processing Head reads a memo\'s deadlines', () => {
     expect(dateInText('2027-09-15', 'sa ika-15 ng Setyembre 2027')).toBe(true);
     expect(dateInText('2027-02-03', 'Peb. 3, 2027')).toBe(true);
     expect(dateInText('2027-09-05', 'Sept. 15, 2027')).toBe(false);
+    expect(dateInText('2027-09-15', 'Answer Set 15 items')).toBe(false);
+    expect(dateInText('2027-09-15', 'Set. 15, 2027')).toBe(true);
   });
 
   it('the AI\'s dates are checked: past, made-up, impossible and repeated dates are dropped', () => {
@@ -162,6 +164,15 @@ describe('the Doc Processing Head reads a memo\'s deadlines', () => {
     // Now the teacher has seen it (any spelling of the same path).
     await INBOX_TOOLS.add_memo_dates.run({ path: 'inbox/division memo 90.docx ', numbers: [1] }, { ...ctx, allFiles: () => [{ path: 'inbox/division memo 90.docx' }] }, () => {});
     expect(useDeskStore.getState().calendarEvents).toMatchObject([{ title: 'Submit SF2' }]);
+  });
+
+  it('reading and adding in the same turn adds nothing: the teacher has not seen the list yet', async () => {
+    const llm = vi.fn(async () => ({ events: [{ title: 'Submit SF2', date: '2026-12-18' }] }));
+    const ctx = { ...fakeCtx([MEMO], { texts: { [MEMO]: TEXT }, llm }), memory: new Map() };
+    await INBOX_TOOLS.read_memo.run({ path: MEMO }, ctx, () => {});
+    const r = await INBOX_TOOLS.add_memo_dates.run({ path: MEMO }, ctx, () => {});
+    expect(r.reply).toContain('Shall I add it');
+    expect(useDeskStore.getState().calendarEvents).toEqual([]);
   });
 
   it('with several memos and none named, it asks which', async () => {

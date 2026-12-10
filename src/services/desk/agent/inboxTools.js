@@ -80,9 +80,9 @@ const teammate = (id) => agentName(agentById(id));
 
 // ── Memo dates ───────────────────────────────────────────
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-/** Each month as memos write it: full, short ("Sept."), and in Filipino ("Setyembre"). */
+/** Each month as memos write it: full, short ("Sept."), and in Filipino ("Setyembre"; "Set.", "Ago.", "Dis." only with their dot: they are also words). */
 const MONTH_WORDS = [
-  ['enero'], ['pebrero', 'peb'], ['marso'], ['abril'], ['mayo'], ['hunyo'], ['hulyo'], ['agosto', 'ago'], ['sept', 'setyembre', 'set'], ['oktubre', 'okt'], ['nobyembre', 'nob'], ['disyembre', 'dis'],
+  ['enero'], ['pebrero', 'peb'], ['marso'], ['abril'], ['mayo'], ['hunyo'], ['hulyo'], ['agosto', 'ago\\.'], ['sept', 'setyembre', 'set\\.'], ['oktubre', 'okt'], ['nobyembre', 'nob'], ['disyembre', 'dis\\.'],
 ].map((fil, i) => [...new Set([MONTHS[i], MONTHS[i].slice(0, 3), ...fil])].sort((a, b) => b.length - a.length));
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -240,6 +240,7 @@ export const INBOX_TOOLS = {
     async run({ path = '' } = {}, ctx, report) {
       const memo = chooseMemo(path, ctx);
       report(`Reading ${fileName(memo)}…`);
+      ctx.memory?.set(`memo-shown:${memoKey(memo)}`, true);
       return memoList(memo, await memoEvents(memo, ctx, report));
     },
   },
@@ -252,7 +253,8 @@ export const INBOX_TOOLS = {
       const memo = chooseMemo(path, ctx);
       const kept = proposals.get(memoKey(memo));
       // Only the list the teacher saw is added. Gone (an old list, KaTuroDesk restarted)? Read it again and ask again.
-      if (!kept || Date.now() - kept.at >= PROPOSAL_TTL_MS) return memoList(memo, await memoEvents(memo, ctx, report), 'I read the memo again, so check the list before I add anything. ');
+      // A list read in this same turn has not been seen yet either.
+      if (!kept || Date.now() - kept.at >= PROPOSAL_TTL_MS || ctx.memory?.has(`memo-shown:${memoKey(memo)}`)) return memoList(memo, await memoEvents(memo, ctx, report), 'I read the memo again, so check the list before I add anything. ');
       const { events } = kept;
       const want = (Array.isArray(numbers) ? numbers : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= events.length);
       const chosen = want.length ? [...new Set(want)].map((n) => events[n - 1]) : events;
