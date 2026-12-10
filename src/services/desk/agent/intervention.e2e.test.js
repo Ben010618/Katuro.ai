@@ -12,7 +12,7 @@ import { WEIGHT_PRESETS } from '../depedGrading';
 import { readDocument } from '../readers/index';
 import { QUIZ_FILE } from '../bubble/quiz';
 import { emptyLog, withTestResult } from '../agents/learnerLog';
-import { loggedClasses, chooseClass, cleanActivities } from './interventionTools';
+import { loggedClasses, chooseClass, cleanActivities, PLAN_FILE } from './interventionTools';
 import { pickLearners, cleanSkills } from './testTools';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
@@ -83,6 +83,10 @@ describe('Inday: plan_intervention', () => {
     expect(text).toMatch(/Dela Cruz, Juan P\./);
     expect(text).toMatch(/Reyes, Ben T\./);
     expect(text).not.toMatch(/Santos, Maria L\./); // she mastered every skill
+
+    // Beside it: the plan's skills and learners, for a re-test from the plan.
+    const plan = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Interventions/${CLASS}/${PLAN_FILE}`)));
+    expect(plan).toMatchObject({ className: CLASS, threshold: 75, skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] });
   });
 
   it('good news when nobody is below 75%, without a file', async () => {
@@ -129,6 +133,24 @@ describe('Tess: a re-test on the weak skill, for the learners in the plan', () =
     const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Tests/${CLASS}/Re-test - Separate mixtures/${QUIZ_FILE}`)));
     expect(manifest.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Reyes, Ben T.']);
     expect(manifest.skills).toEqual(['Separate mixtures', 'Separate mixtures', 'Separate mixtures']);
+  });
+
+  it('a re-test from the intervention plan: its skill and just its learners', async () => {
+    const ws = await home();
+    ws.handle.saveVirtualFile(`Interventions/${CLASS}/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-12-02T00:00:00Z', skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] }));
+    ws.handle.saveVirtualFile(`KaTuro Outputs/old/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-11-01T00:00:00Z', skills: [{ skill: 'Old skill', learners: ['Santos, Maria L.'] }] }));
+    ws.files = ws.handle.getFiles();
+    const item = (i) => ({ question: `Question ${i}: which method separates sand from water?`, choices: ['Filtering', 'Melting', 'Freezing', 'Burning'], answer: 'A', skill: 'Identify mixtures' });
+    callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'R', items: [item(1), item(2)] }) }));
+    const res = await run(ws, 'make_test', { recordPath: RECORD, items: 2, column: 'WW 3', fromPlan: true, skills: ['identify mixtures'] });
+    expect(res.content, res.content).toMatch(/Made "Re-test - Identify mixtures"/);
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Tests/${CLASS}/Re-test - Identify mixtures/${QUIZ_FILE}`)));
+    expect(manifest.learners.map((l) => l.name)).toEqual(['Reyes, Ben T.']);
+
+    // No plan yet, or a skill that is not in it: asked, never guessed.
+    const fresh = await home();
+    expect((await run(fresh, 'make_test', { recordPath: RECORD, items: 2, column: 'WW 3', fromPlan: true })).content).toMatch(/no intervention plan for Grade 7 - Rizal - Science yet/);
+    expect((await run(ws, 'make_test', { recordPath: RECORD, items: 2, column: 'WW 3', fromPlan: true, skills: ['Fractions'] })).content).toMatch(/has these skills: Separate mixtures; Identify mixtures/);
   });
 
   it('a name that is not in the class record is asked about, never guessed', async () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newQuiz, quizFolder, isTestFolderPath, claimQuizFolder, writeQuizFolder, releaseQuizFolder, parseQuiz, QUIZ_FILE, CHECK_FILE } from './quiz';
-import { listTests, testStatus, testSummary, validateKey, withKey, photosOf, classNameOf, loadTest, markTestRecorded, mergeCheck, testClassRecord, testReport, testResults } from './tests';
+import { listTests, testStatus, testSummary, validateKey, withKey, photosOf, classNameOf, loadTest, markTestRecorded, mergeCheck, testClassRecord, testReport, testResults, updateProgress } from './tests';
 import { parseLog, needsHelp } from '../agents/learnerLog';
 
 const learners = [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { name: 'Santos, Maria L.', lrn: '136512340003' }];
@@ -187,7 +187,7 @@ describe('Tests: the learner log (Chico → Enzo → Inday)', () => {
     expect(res.logPath).toBe('Records/Learner Progress/G7.json');
     let log = parseLog(files[res.logPath]);
     expect(log.tests).toHaveLength(1);
-    expect(log.tests[0]).toMatchObject({ title: 'Mixtures Quiz', date: '2026-11-19', column: 'Written Work 1', skills: quiz.skills });
+    expect(log.tests[0]).toMatchObject({ title: 'Mixtures Quiz', date: '2026-11-19', column: 'Written Work 1', columnKey: 'ww1', skills: quiz.skills });
     expect(Object.values(log.tests[0].results)).toEqual([[1, 1, 0, 0], [1, 0, 1, 1]]); // the deleted photo does not count
     expect(needsHelp(log).map((h) => [h.name, h.skills.map((x) => x.skill)])).toEqual([['Dela Cruz, Juan P.', ['Solutions']], ['Santos, Maria L.', ['Mixtures']]]);
     // Recorded again (a fix): still one test in the log.
@@ -210,5 +210,24 @@ describe('Tests: the learner log (Chico → Enzo → Inday)', () => {
       console.warn = warn;
     }
     expect(JSON.parse(files['T/KaTuro bubble quiz.json']).recordedAt).toBe('2026-11-20T00:00:00.000Z');
+  });
+
+  it('sheets that arrive after the recording (a phone back on Wi-Fi) count too, in a long-named test folder', async () => {
+    const path = 'Lessons/Tests/Grade 7 - Rizal - Science/Quarter 1 Summative Test - Mixtures and Solutions/KaTuro bubble quiz.json';
+    const checkPath = path.replace('KaTuro bubble quiz.json', 'KaTuro check.json');
+    const one = { 'phone:p1:1': sheets['phone:p1:1'] };
+    const files = { [path]: JSON.stringify({ ...quiz, className: 'Grade 7 - Rizal - Science' }), [checkPath]: JSON.stringify({ answerKey: key, sheets: one, decisions: {} }) };
+    const readText = async (p) => { if (!(p in files)) throw new Error('missing'); return files[p]; };
+    const write = async (p, text) => { files[p] = text; };
+    expect(await updateProgress({ path, readText, write })).toEqual({ logPath: null }); // not recorded yet
+    const { logPath } = await markTestRecorded({ path, readText, write, now: new Date('2026-11-19T01:00:00Z') });
+    expect(Object.keys(parseLog(files[logPath]).tests[0].results)).toHaveLength(1);
+    // Maria's sheet comes in later from the phone.
+    files[checkPath] = JSON.stringify({ answerKey: key, sheets: { ...one, 'phone:p1:2': sheets['phone:p1:2'] }, decisions: {} });
+    await updateProgress({ path, readText, write });
+    const log = parseLog(files[logPath]);
+    expect(log.tests).toHaveLength(1);
+    expect(Object.keys(log.tests[0].results)).toHaveLength(2);
+    expect(log.tests[0].date).toBe('2026-11-19'); // the day it was recorded
   });
 });

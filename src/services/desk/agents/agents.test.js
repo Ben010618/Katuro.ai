@@ -4,6 +4,7 @@ import { TOOL_NAMES } from '../agent/registry.js';
 import { CARDS } from '../routines/catalog.js';
 import {
   logPathFor, learnerKey, emptyLog, parseLog, withTestResult, skillMastery, needsHelp, classMastery, MASTERY_THRESHOLD,
+  safeClassName, skillTally, withoutColumn,
 } from './learnerLog.js';
 
 describe('roster', () => {
@@ -123,6 +124,37 @@ describe('learner log', () => {
     expect(parseLog('{"kind":"other"}', 'G7')).toEqual(emptyLog('G7'));
     const bad = parseLog(JSON.stringify({ kind: 'katuro-learner-log', learners: JSON.parse('{"__proto__":{"name":"x"}}'), tests: [{ id: 'T', skills: ['a'], results: { k: [1, 'x', 0] } }, { id: '' }] }));
     expect(Object.keys(bad.learners)).toEqual([]);
-    expect(bad.tests).toEqual([{ id: 'T', title: '', date: '', column: '', skills: ['a'], results: { k: [1] } }]);
+    expect(bad.tests).toEqual([{ id: 'T', title: '', date: '', column: '', columnKey: '', skills: ['a'], results: { k: [1] } }]);
+  });
+
+  it('a long test id survives saving and reading back: recording again still replaces it', () => {
+    const id = `ABC123:${'Lessons/Tests/Grade 7 - Rizal - Science/Quarter 1 Summative Test - Mixtures and Solutions'}`;
+    let { log } = withTestResult(emptyLog('G7'), { ...test1, id });
+    log = parseLog(JSON.stringify(log));
+    ({ log } = withTestResult(log, { ...test1, id }));
+    expect(log.tests).toHaveLength(1);
+  });
+
+  it('one tally for skills (log and report): grouped ignoring case, untagged under the title, unanswered left out', () => {
+    expect(skillTally(['Mix', ' mix ', '', 'Sol'], [[1, 0, 1, null], [1, 1, 'x', 0]], 'Quiz 1')).toEqual([
+      { skill: 'Sol', correct: 0, total: 1, percent: 0 },
+      { skill: 'Mix', correct: 3, total: 4, percent: 75 },
+      { skill: 'Quiz 1', correct: 1, total: 1, percent: 100 },
+    ]);
+    expect(safeClassName(' a/b:c. ')).toBe('a-b-c');
+  });
+
+  it('a re-test taken by a few learners does not stand for the whole class', () => {
+    let { log } = withTestResult(emptyLog('G7'), test1); // Solutions: Ana 0/2, Ben 2/2
+    ({ log } = withTestResult(log, { id: 'R', title: 'Re-test', skills: ['Solutions', 'Solutions'], learners: [{ ...ANA, correct: [true, false] }] }));
+    // Ana's latest (1/2) + Ben's (2/2) = 3/4, not the re-test's 50% alone.
+    expect(classMastery(log).find((s) => s.skill === 'Solutions')).toMatchObject({ correct: 3, total: 4, percent: 75 });
+  });
+
+  it('an undone column takes its tests out of the log', () => {
+    let { log } = withTestResult(emptyLog('G7'), { ...test1, columnKey: 'WW3' });
+    ({ log } = withTestResult(log, { ...test1, id: 'OTHER', columnKey: 'ww4' }));
+    expect(withoutColumn(log, 'ww3').tests.map((t) => t.id)).toEqual(['OTHER']);
+    expect(withoutColumn(log, '').tests).toHaveLength(2);
   });
 });

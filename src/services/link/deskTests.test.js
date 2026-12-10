@@ -62,6 +62,22 @@ describe('phone Tests requests (KaTuroDesk side)', () => {
     await expect(ask('test', { path: `${FOLDER}/nothing/${QUIZ_FILE}` })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  it('sheets a phone sends after the test was recorded still go into the learner log', async () => {
+    const { ws } = home();
+    const ask = createDeskRequestHandler({ handle: ws.handle, now: () => Date.parse('2026-11-19T10:00:00Z') });
+    await ask('testKey', { path: PATH, key: ['A', 'B', 'C', 'D'] });
+    const phone = { id: 'p1', name: 'Phone' };
+    await ask('testSheets', { path: PATH, sheets: { s1: { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'A' } } }, decisions: {} }, phone);
+    await ask('testRecorded', { path: PATH });
+    const LOG = 'Records/Learner Progress/Grade 7 - Rizal - Science.json';
+    expect(Object.keys((await text(ws, LOG)).tests[0].results)).toEqual(['136512340001']);
+    // The second learner's sheet reaches KaTuroDesk later.
+    await ask('testSheets', { path: PATH, sheets: { s2: { ok: true, number: 2, answers: { 1: 'A', 2: 'A', 3: 'A', 4: 'D' } } }, decisions: {} }, phone);
+    const log = await text(ws, LOG);
+    expect(log.tests).toHaveLength(1);
+    expect(log.tests[0].results).toEqual({ 136512340001: [1, 1, 1, 0], 136512340003: [1, 0, 0, 1] });
+  });
+
   it('testCreate makes a test for a ready class (bubble sheets, manifest); what does not fit is refused', async () => {
     const { ws } = home();
     const record = 'Records/Grade 7 - Rizal - Science.xlsx';

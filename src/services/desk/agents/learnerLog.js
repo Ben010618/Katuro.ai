@@ -14,14 +14,22 @@ export const MIN_SKILL_ITEMS = 2;
 const MAX_TESTS = 300;
 const MAX_ITEMS = 200;
 const MAX_SKILL = 120;
+const MAX_ID = 80;
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
+const cleanId = (id) => clean(id).slice(0, MAX_ID);
+const pct = (s) => Math.round((s.correct / s.total) * 100);
+
+/** A class name as a file or folder name (the learner log, the class's Interventions folder). */
+export function safeClassName(className) {
+  return clean(className).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 80).trim();
+}
 
 /** The log file of a class ("Grade 7 - Rizal - Science" → Records/Learner Progress/Grade 7 - Rizal - Science.json). */
 export function logPathFor(className) {
-  const name = clean(className).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 80).trim();
+  const name = safeClassName(className);
   return name ? `${LOG_DIR}/${name}.json` : null;
 }
 
@@ -33,8 +41,30 @@ export function learnerKey({ name, lrn } = {}) {
   return n ? `name:${n}` : null;
 }
 
-/** The skill as it is grouped ("Mixtures", "mixtures " → one skill); an empty skill falls back to the test title. */
-const skillKey = (s) => clean(s).toLowerCase();
+/**
+ * Items right and answered per skill, from rows of answers (1 right, 0 wrong, anything else not
+ * answered), weakest first. Skills are grouped ignoring case and spacing; an item without a skill
+ * counts under `fallback` (the test's title). Shared by the learner log and the test report.
+ *   skills: [skill per item]   rows: [[1, 0, null, …] per learner]
+ * → [{ skill, correct, total, percent }]
+ */
+export function skillTally(skills, rows, fallback = 'Test') {
+  const bySkill = new Map();
+  skills.forEach((name, i) => {
+    const skill = clean(name) || clean(fallback) || 'Test';
+    const k = skill.toLowerCase();
+    const s = bySkill.get(k) || { skill, correct: 0, total: 0 };
+    for (const row of rows) {
+      const v = Array.isArray(row) ? row[i] : null;
+      if (v === 0 || v === 1) { s.correct += v; s.total += 1; }
+    }
+    bySkill.set(k, s);
+  });
+  return [...bySkill.values()]
+    .filter((s) => s.total)
+    .map((s) => ({ ...s, percent: pct(s) }))
+    .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
+}
 
 export const emptyLog = (className) => ({ kind: LOG_KIND, version: 1, className: clean(className), learners: {}, tests: [] });
 
@@ -60,7 +90,7 @@ export function parseLog(text, className = '') {
 }
 
 function cleanTest(t) {
-  if (!plain(t) || !clean(t.id)) return null;
+  if (!plain(t) || !cleanId(t.id)) return null;
   const items = Math.min(MAX_ITEMS, Array.isArray(t.skills) ? t.skills.length : 0);
   if (!items) return null;
   const results = {};
@@ -69,10 +99,11 @@ function cleanTest(t) {
     results[k] = row.slice(0, items).map((v) => (v === 1 || v === 0 ? v : null));
   }
   return {
-    id: clean(t.id).slice(0, 80),
+    id: cleanId(t.id),
     title: clean(t.title).slice(0, 120),
     date: clean(t.date).slice(0, 30),
     column: clean(t.column).slice(0, 40),
+    columnKey: clean(t.columnKey).toLowerCase().slice(0, 10),
     skills: t.skills.slice(0, items).map((s) => clean(s).slice(0, MAX_SKILL)),
     results,
   };
@@ -81,12 +112,12 @@ function cleanTest(t) {
 /**
  * The log with one checked test in it. Recording the same test (same id) again replaces it,
  * so a test is never counted twice.
- *   test: { id, title, date?, column?, skills: [per item, '' when untagged],
+ *   test: { id, title, date?, column? (its label), columnKey? ("ww3"), skills: [per item, '' when untagged],
  *           learners: [{ name, lrn?, correct: [true | false | null per item] }] }
  * → { log } or { error }
  */
 export function withTestResult(log, test) {
-  const id = clean(test?.id);
+  const id = cleanId(test?.id);
   if (!id) return { error: 'The test has no id.' };
   const title = clean(test.title);
   const skills = (Array.isArray(test.skills) ? test.skills : []).slice(0, MAX_ITEMS).map((s) => clean(s).slice(0, MAX_SKILL) || title || 'Test');
@@ -100,9 +131,15 @@ export function withTestResult(log, test) {
     learners[key] = { name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') };
     results[key] = skills.map((_, i) => (l.correct[i] === true ? 1 : l.correct[i] === false ? 0 : null));
   }
-  const entry = { id, title, date: clean(test.date), column: clean(test.column), skills, results };
+  const entry = { id, title, date: clean(test.date), column: clean(test.column).slice(0, 40), columnKey: clean(test.columnKey).toLowerCase().slice(0, 10), skills, results };
   const tests = [...log.tests.filter((t) => t.id !== id), entry].slice(-MAX_TESTS);
   return { log: { ...log, learners, tests } };
+}
+
+/** The log without the tests recorded in a record column ("ww3"): its scores were taken back (undone). */
+export function withoutColumn(log, columnKey) {
+  const c = clean(columnKey).toLowerCase();
+  return c ? { ...log, tests: log.tests.filter((t) => t.columnKey !== c) } : log;
 }
 
 /**
@@ -116,18 +153,10 @@ export function skillMastery(log, key, { minItems = MIN_SKILL_ITEMS } = {}) {
   for (const t of log.tests) {
     const row = t.results[key];
     if (!row) continue;
-    const here = new Map();
-    t.skills.forEach((skill, i) => {
-      if (row[i] !== 0 && row[i] !== 1) return;
-      const k = skillKey(skill);
-      const s = here.get(k) || { skill, correct: 0, total: 0 };
-      s.correct += row[i];
-      s.total += 1;
-      here.set(k, s);
-    });
-    for (const [k, s] of here) {
+    for (const s of skillTally(t.skills, [row], t.title)) {
+      const k = s.skill.toLowerCase();
       const entry = bySkill.get(k) || { skill: s.skill, trend: [] };
-      entry.trend.push({ id: t.id, title: t.title, date: t.date, correct: s.correct, total: s.total, percent: pct(s) });
+      entry.trend.push({ id: t.id, title: t.title, date: t.date, correct: s.correct, total: s.total, percent: s.percent });
       bySkill.set(k, entry);
     }
   }
@@ -141,12 +170,10 @@ export function skillMastery(log, key, { minItems = MIN_SKILL_ITEMS } = {}) {
     .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
 }
 
-const pct = (s) => Math.round((s.correct / s.total) * 100);
-
 /**
  * The learners who need intervention: below the threshold on a skill they have answered at
  * least `minItems` items of. Most weak skills first, then the lowest.
- * → [{ key, name, lrn, skills: [{ skill, correct, total, percent }] }]
+ * → [{ key, name, lrn, skills: [{ skill, correct, total, percent, trend }] }]
  */
 export function needsHelp(log, { threshold = MASTERY_THRESHOLD, minItems = MIN_SKILL_ITEMS } = {}) {
   const out = [];
@@ -157,22 +184,23 @@ export function needsHelp(log, { threshold = MASTERY_THRESHOLD, minItems = MIN_S
   return out.sort((a, b) => b.skills.length - a.skills.length || a.skills[0].percent - b.skills[0].percent || a.name.localeCompare(b.name));
 }
 
-/** The class's mastery of every skill on its latest test (every learner's answers together), weakest first. */
+/**
+ * The class's mastery of every skill, weakest first: every learner's own mastery (their latest
+ * test on the skill) added together, so a re-test taken by a few learners does not stand for the
+ * whole class.
+ */
 export function classMastery(log) {
-  const latest = new Map();
-  for (const t of log.tests) {
-    const here = new Map();
-    t.skills.forEach((skill, i) => {
-      const k = skillKey(skill);
-      const s = here.get(k) || { skill, correct: 0, total: 0 };
-      for (const row of Object.values(t.results)) {
-        if (row[i] === 0 || row[i] === 1) { s.correct += row[i]; s.total += 1; }
-      }
-      here.set(k, s);
-    });
-    for (const [k, s] of here) if (s.total) latest.set(k, s);
+  const totals = new Map();
+  for (const key of Object.keys(log.learners)) {
+    for (const s of skillMastery(log, key)) {
+      const k = s.skill.toLowerCase();
+      const t = totals.get(k) || { skill: s.skill, correct: 0, total: 0 };
+      t.correct += s.correct;
+      t.total += s.total;
+      totals.set(k, t);
+    }
   }
-  return [...latest.values()]
+  return [...totals.values()]
     .map((s) => ({ ...s, percent: pct(s) }))
     .sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
 }

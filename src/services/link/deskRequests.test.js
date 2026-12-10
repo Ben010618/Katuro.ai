@@ -185,12 +185,21 @@ describe('history and undo of phone recordings', () => {
     expect(history.map((h) => [h.id, h.device, h.columnLabel, h.count])).toEqual([['r2', "Ma'am Ana's phone", 'WW 1', 2], ['r1', "Ma'am Ana's phone", 'WW 1', 1]]);
     expect(history[0].cells).toEqual([{ lrn: '136512340001', name: 'Dela Cruz, Juan P.', before: 18, after: 19 }, { lrn: '136512340003', name: 'Santos, Maria L.', before: null, after: 20 }]);
 
+    // The test of WW 1 is in the learner log (and another test in WW 2).
+    const LOG = 'Records/Learner Progress/Grade 7 - Rizal - Science.json';
+    const logOf = async () => JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, LOG)));
+    ws.handle.saveVirtualFile(LOG, JSON.stringify({ kind: 'katuro-learner-log', version: 1, className: 'Grade 7 - Rizal - Science', learners: {}, tests: [
+      { id: 'T1', title: 'Quiz 1', columnKey: 'ww1', skills: ['A'], results: {} }, { id: 'T2', title: 'Quiz 2', columnKey: 'ww2', skills: ['A'], results: {} },
+    ] }));
+
     // Undo the newest: Juan back to 18, Maria blank again.
     expect(await ask('undo', { id: 'r2' }, phone)).toMatchObject({ ok: true, restored: 2 });
     let cls = await ask('class', { path: RECORD });
     expect(cls.scores.ww1).toEqual({ '136512340001': 18 });
+    expect((await logOf()).tests.map((t) => t.id)).toEqual(['T1', 'T2']); // WW 1 still has a score: kept
     // Undo the first: Juan blank, and the HPS it set is cleared.
     await ask('undo', { id: 'r1' }, phone);
+    expect((await logOf()).tests.map((t) => t.id)).toEqual(['T2']); // WW 1 is empty: its test leaves the log
     cls = await ask('class', { path: RECORD });
     expect(cls.scores.ww1).toEqual({});
     expect(cls.columns.find((c) => c.key === 'ww1').hps).toBeNull();

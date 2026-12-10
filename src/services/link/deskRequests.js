@@ -27,7 +27,8 @@ import { applyEdits } from '../desk/docmap/index.js';
 import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
 import { isInRecords, parseClassRecordFileName, classNameOfRecord } from '../desk/records/classRecords.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder } from '../desk/bubble/quiz.js';
-import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded } from '../desk/bubble/tests.js';
+import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress } from '../desk/bubble/tests.js';
+import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
 import { attendancePathFor, isAttendanceFile, newAttendanceWorkbook, readAttendance, writeAttendance, MARKS } from '../desk/records/attendance.js';
@@ -240,7 +241,26 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     if (entry.hps && col.hpsCell && col.hps === entry.hps.after) edits.push({ sheet: rec.sheet, cell: col.hpsCell, value: entry.hps.before });
     if (edits.length) await writeRecord(file, bytes, edits);
     history.update(id, { undoneAt: now(), undoneBy: device?.name || 'Phone' });
+    // Every score of the column taken back: its test no longer counts in the learner log.
+    const left = (await load(entry.path)).record.scores?.[entry.column] || {};
+    if (!Object.keys(left).length) await forgetColumnProgress(file.path, entry.column);
     return { ok: true, restored: edits.length, class: entry.class, column: entry.columnLabel };
+  }
+
+  /** A column was emptied by an undo: its tests leave the class's learner log (best effort). */
+  async function forgetColumnProgress(recordPath, columnKey) {
+    const logPath = logPathFor(classNameOfRecord(recordPath));
+    if (!logPath || !(await fileExists(handle, logPath))) return;
+    try {
+      await withCheckFile(null, logPath, async () => {
+        const log = parseLog(await readText(logPath));
+        const next = withoutColumn(log, columnKey);
+        if (next.tests.length !== log.tests.length) await writeFileToDirectory(handle, logPath, JSON.stringify(next, null, 2), 'application/json');
+      });
+      onWrote(logPath);
+    } catch (err) {
+      console.warn('The learner log could not be updated after the undo:', err);
+    }
   }
 
   // ── attendance (Records/Attendance/<class>.xlsx) ──
@@ -382,11 +402,19 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
 
   async function testSheets({ path, sheets, decisions } = {}, device) {
     if (!device?.id) throw new RequestError('This phone is not known.', 'INVALID');
+    let recorded = false;
     await withCheckFile(handle, checkPathOf(path), async () => {
       const { quiz, check } = await loadOne(path);
+      recorded = Boolean(quiz.recordedAt);
       await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withPhoneSheets(quiz, check, device.id, sheets, decisions), null, 2), 'application/json');
     });
     onWrote(checkPathOf(path));
+    // Sheets that reach KaTuroDesk after the test was recorded still count in the learner log.
+    if (recorded) {
+      const paths = new Set((await allFiles()).map((f) => f.path));
+      const { logPath } = await updateProgress({ path, readText, write: (p, text) => writeFileToDirectory(handle, p, text, 'application/json'), hasPhoto: (p) => paths.has(p) });
+      if (logPath) onWrote(logPath);
+    }
     return { ok: true };
   }
 

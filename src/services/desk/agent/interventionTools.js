@@ -13,13 +13,29 @@
 
 import { normalizeDocumentSpec } from '../docSpec.js';
 import { classNameOfRecord, parseClassRecordFileName } from '../records/classRecords.js';
-import { LOG_DIR, MASTERY_THRESHOLD, parseLog, needsHelp, classMastery } from '../agents/learnerLog.js';
+import { LOG_DIR, MASTERY_THRESHOLD, parseLog, needsHelp, classMastery, safeClassName } from '../agents/learnerLog.js';
 import { needsInfo, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const folderName = (s) => clean(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 80).trim();
 export const INTERVENTIONS_DIR = 'Interventions';
+/** Beside the Word plan: the plan's skills and learners, for a re-test from the plan (make_test fromPlan). */
+export const PLAN_FILE = 'KaTuro intervention plan.json';
+
+/** The class's newest intervention plan (skills and their learners) among the folder's files, or null. */
+export async function readPlan(className, ctx) {
+  const want = safeClassName(className).toLowerCase();
+  const paths = ctx.allFiles().map((f) => f.path).filter((p) => p.split('/').pop() === PLAN_FILE);
+  let latest = null;
+  for (const p of paths) {
+    try {
+      const plan = JSON.parse(new TextDecoder().decode(await ctx.readBytes(p)));
+      if (safeClassName(plan?.className).toLowerCase() !== want || !Array.isArray(plan.skills)) continue;
+      if (!latest || String(plan.madeAt || '') > String(latest.madeAt || '')) latest = plan;
+    } catch { /* not a plan */ }
+  }
+  return latest;
+}
 const FALLBACK_ACTIVITY = 'Reteach the skill in a small group with worked examples, then guided practice and a short exit check.';
 
 /** The classes that have a learner log in the folder. → [{ className, path }] */
@@ -97,6 +113,7 @@ export const INTERVENTION_TOOLS = {
         }
       }
       const groups = [...bySkill.values()].sort((a, b) => b.learners.length - a.learners.length || a.skill.localeCompare(b.skill));
+      for (const g of groups) g.learners.sort((a, b) => a.name.localeCompare(b.name));
 
       // One activity per weak skill (AI; only the skills, the grade and the subject are sent).
       report('Planning the activities…');
@@ -138,19 +155,22 @@ export const INTERVENTION_TOOLS = {
               widths: [3, 1.4, 1.6, 1.3, 1.3],
             },
           ]),
-          { type: 'paragraph', text: `**Re-test:** ask your assistant, for example "Make a 5-item re-test on ${groups[0].skill} for ${chosen.className}, only for the learners in the intervention plan". When its scores are recorded, each learner's progress updates here.` },
+          { type: 'paragraph', text: `**Re-test:** ask your assistant, for example "Make a 5-item re-test from the intervention plan of ${chosen.className}". Only these learners get sheets, on these skills. When its scores are recorded, each learner's progress updates in the next plan.` },
         ],
         signatures: teacherSignatures(ctx),
       });
-      const name = `Intervention Plan - ${folderName(chosen.className)}.docx`;
-      const folder = ctx.katuroHome ? `${INTERVENTIONS_DIR}/${folderName(chosen.className)}` : undefined;
+      const name = `Intervention Plan - ${safeClassName(chosen.className)}.docx`;
+      const folder = ctx.katuroHome ? `${INTERVENTIONS_DIR}/${safeClassName(chosen.className)}` : undefined;
       const file = await ctx.saveOutput(name, await buildDocx(spec), 'docx', folder);
+      // The plan's learners, for "a re-test for the learners in the plan" (replaced by each new plan).
+      const planData = { className: chosen.className, madeAt: new Date().toISOString(), threshold: limit, skills: groups.map((g) => ({ skill: g.skill, learners: g.learners.map((l) => l.name) })) };
+      await ctx.writeData(`${file.path.split('/').slice(0, -1).join('/')}/${PLAN_FILE}`, JSON.stringify(planData, null, 2), 'application/json', { overwrite: true });
 
       const top = groups.slice(0, 4).map((g) => `${g.skill} (${g.learners.length})`).join(', ');
       return {
-        summary: `${help.length} learner${help.length === 1 ? '' : 's'} in ${chosen.className} need${help.length === 1 ? 's' : ''} help, below ${limit}% on: ${top}${groups.length > 4 ? ', …' : ''}. The intervention plan is in ${file.path}. Next, a re-test on the same skill for these learners shows their progress.`,
+        summary: `${help.length} learner${help.length === 1 ? '' : 's'} in ${chosen.className} need${help.length === 1 ? 's' : ''} help, below ${limit}% on: ${top}${groups.length > 4 ? ', …' : ''}. The intervention plan is in ${file.path}. Next: "Make a 5-item re-test from the intervention plan" gives sheets to just these learners.`,
         artifacts: [{ type: 'files', title: `Intervention plan: ${chosen.className}`, subtitle: `${help.length} learner(s) · ${groups.length} skill(s)`, files: [file] }],
-        data: { className: chosen.className, needsHelp: help.length, skills: groups.map((g) => ({ skill: g.skill, learners: g.learners.map((l) => l.name) })) },
+        data: { className: chosen.className, needsHelp: help.length, skills: planData.skills },
       };
     },
   },

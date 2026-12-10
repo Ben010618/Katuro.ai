@@ -91,14 +91,19 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
 1. **Tess** makes a test; every item carries its skill.
 2. **Chico** checks the sheets (Desk or phone). The report shows the class's result on each skill.
 3. **Enzo** records the scores (after Apply, or the phone's Record). `markTestRecorded` then writes
-   each learner's right and wrong items into the learner log; deleted photos do not count, and a log
-   that cannot be written never undoes the recording.
+   each learner's right and wrong items into the learner log (`updateProgress`); deleted photos do
+   not count, and a log that cannot be written never undoes the recording. Phone sheets that reach
+   KaTuroDesk after the recording update the same entry. A phone Undo that empties the column takes
+   that column's tests out of the log.
 4. **Inday** (`plan_intervention`): the learners below 75% on a skill, grouped by skill, in
    `Interventions/<class>/Intervention Plan - <class>.docx` with an activity per skill (only the
-   skills go to the AI, never names), each learner's progress and a re-test line.
-5. **Tess** makes the re-test (`make_test` with `skills` and `learners`: names must match the class
-   record, never guessed). When it is recorded, the learner's mastery is the re-test's, and a learner
-   at 75% or more leaves the plan.
+   skills go to the AI, never names), each learner's progress and a re-test line; beside it
+   `KaTuro intervention plan.json` (skills and their learners).
+5. **Tess** makes the re-test: `make_test` with `fromPlan: true` (the plan's skills, or the ones
+   named, and just their learners), or with `skills` and `learners` (names must match the class
+   record, never guessed). When it is recorded, the learner's mastery is the re-test's; a learner at
+   75% or more leaves the next plan. The class's mastery adds up each learner's own latest result,
+   so a re-test taken by a few learners does not stand for the whole class.
 
 ## 7. Phases
 

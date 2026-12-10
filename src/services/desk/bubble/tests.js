@@ -9,7 +9,7 @@ import { QUIZ_FILE, CHECK_FILE, PHOTOS_DIR, PHOTO_FILE, parseQuiz, keyProblem, r
 import { itemLetters } from './layout.js';
 import { hardestItems } from '../generators/answerSheets.js';
 import { classNameOfRecord, isClassRecordPath } from '../records/classRecords.js';
-import { logPathFor, parseLog, withTestResult } from '../agents/learnerLog.js';
+import { logPathFor, parseLog, withTestResult, skillTally } from '../agents/learnerLog.js';
 
 export const folderOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
 export const isTestFile = (path) => String(path || '').split('/').pop() === QUIZ_FILE;
@@ -140,36 +140,49 @@ export async function loadTest({ path, readText }) {
  * → { logPath } (the learner log written), or { logPath: null }
  */
 export async function markTestRecorded({ path, readText, write, now = new Date(), hasPhoto = () => true }) {
-  const { raw, quiz, check, answerKey } = await loadTest({ path, readText });
+  const { raw } = await loadTest({ path, readText });
   await write(path, JSON.stringify({ ...raw, recordedAt: now.toISOString() }, null, 2));
+  return updateProgress({ path, readText, write, hasPhoto });
+}
+
+/**
+ * Writes a recorded test into its class's learner log again, from the check file as it is now
+ * (sheets from a phone that arrive after the recording count too). The test replaces its own
+ * entry. Nothing for a test that is not recorded. Never throws: → { logPath } or { logPath: null }
+ */
+export async function updateProgress({ path, readText, write, hasPhoto = () => true }) {
   try {
-    return { logPath: await recordProgress({ path, quiz, check, answerKey, readText, write, now, hasPhoto }) };
+    const { quiz, check, answerKey } = await loadTest({ path, readText });
+    const logPath = logPathFor(classNameOf(quiz));
+    if (!quiz.recordedAt || !logPath || !answerKey) return { logPath: null };
+    const learners = testResults(quiz, answerKey, liveSheets(check, hasPhoto), check?.decisions || {});
+    if (!learners.length) return { logPath: null };
+    return await withCheckFile(null, logPath, async () => {
+      const log = parseLog(await readText(logPath).catch(() => null), classNameOf(quiz));
+      const res = withTestResult(log, {
+        id: progressId(quiz, path),
+        title: quiz.title,
+        date: String(quiz.recordedAt).slice(0, 10),
+        column: quiz.columnLabel || '',
+        columnKey: quiz.column || '',
+        skills: Array.from({ length: quiz.items }, (_, i) => (Array.isArray(quiz.skills) ? String(quiz.skills[i] ?? '') : '')),
+        learners,
+      });
+      if (res.error) throw new Error(res.error);
+      await write(logPath, JSON.stringify(res.log, null, 2));
+      return { logPath };
+    });
   } catch (err) {
     console.warn('The learner log could not be written:', err);
     return { logPath: null };
   }
 }
 
-/** Writes a recorded test into its class's learner log (one writer at a time). → the log's path, or null. */
-async function recordProgress({ path, quiz, check, answerKey, readText, write, now, hasPhoto }) {
-  const logPath = logPathFor(classNameOf(quiz));
-  if (!logPath || !answerKey) return null;
-  const learners = testResults(quiz, answerKey, liveSheets(check, hasPhoto), check?.decisions || {});
-  if (!learners.length) return null;
-  return withCheckFile(null, logPath, async () => {
-    const log = parseLog(await readText(logPath).catch(() => null), classNameOf(quiz));
-    const res = withTestResult(log, {
-      id: `${quiz.setId}:${folderOf(path)}`,
-      title: quiz.title,
-      date: now.toISOString().slice(0, 10),
-      column: quiz.columnLabel || '',
-      skills: Array.from({ length: quiz.items }, (_, i) => (Array.isArray(quiz.skills) ? String(quiz.skills[i] ?? '') : '')),
-      learners,
-    });
-    if (res.error) throw new Error(res.error);
-    await write(logPath, JSON.stringify(res.log, null, 2));
-    return logPath;
-  });
+/** A test's id in the learner log: its set id and a short fingerprint of its folder (FNV-1a), always short. */
+function progressId(quiz, path) {
+  let h = 0x811c9dc5;
+  for (const ch of folderOf(path).toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0;
+  return `${quiz.setId}:${h.toString(16).padStart(8, '0')}`;
 }
 
 /**
@@ -227,18 +240,10 @@ export function testResults(quiz, key, sheets = {}, decisions = {}) {
     .map((r) => ({ name: byN.get(r.learner).name, lrn: byN.get(r.learner).lrn || '', correct: r.responses.map((x) => x === 1) }));
 }
 
-/** The class's result on each skill of a test with skill tags, weakest first. → [{ skill, correct, total, percent }] */
+/** The class's result on each skill of a test with skill tags, weakest first (the learner log's tally). */
 function skillGaps(quiz, scored) {
   if (!Array.isArray(quiz.skills) || !scored.length) return [];
-  const bySkill = new Map();
-  quiz.skills.forEach((name, i) => {
-    const skill = String(name || '').trim();
-    if (!skill) return;
-    const s = bySkill.get(skill.toLowerCase()) || { skill, correct: 0, total: 0 };
-    for (const r of scored) { s.correct += r.responses?.[i] === 1 ? 1 : 0; s.total += 1; }
-    bySkill.set(skill.toLowerCase(), s);
-  });
-  return [...bySkill.values()].map((s) => ({ ...s, percent: Math.round((s.correct / s.total) * 100) })).sort((a, b) => a.percent - b.percent || a.skill.localeCompare(b.skill));
+  return skillTally(Array.from({ length: quiz.items }, (_, i) => String(quiz.skills[i] ?? '')), scored.map((r) => r.responses), quiz.title);
 }
 
 /** The sheets that count: scanned on a phone, or with their photo still there. */

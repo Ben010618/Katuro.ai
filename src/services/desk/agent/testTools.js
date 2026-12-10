@@ -95,9 +95,10 @@ export const TEST_TOOLS = {
   make_test: {
     label: 'Make a test',
     description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the multiple-choice questions (4 or 5 choices) on the topic or lesson, then KaTuroDesk saves the test paper (Word), the answer key (Word) and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (Lessons/Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
-    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets, e.g. those in an intervention plan) }',
-    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: only = [] }, ctx, report) {
-      const focus = cleanSkills(skills);
+    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners) }',
+    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false }, ctx, report) {
+      let focus = cleanSkills(skills);
+      let only = named;
       // 1. What the teacher must say (never guessed).
       const records = ctx.allFiles().map((f) => f.path).filter(isClassRecordPath);
       if (!isClassRecordPath(recordPath)) {
@@ -105,7 +106,7 @@ export const TEST_TOOLS = {
           ? `Which class is this test for? Your class records: ${records.slice(0, 6).map(classNameOfRecord).join('; ')}.`
           : 'Which class is this test for? Set up the class record first (Records/Grade 7 - Rizal - Science.xlsx): tell me the grade, section and subject, and attach your class list.');
       }
-      if (!clean(topic) && !sourcePaths.length && !focus.length) throw needsInfo('What topic or lesson should the test cover?');
+      if (!clean(topic) && !sourcePaths.length && !focus.length && !fromPlan) throw needsInfo('What topic or lesson should the test cover?');
       const n = Number(items);
       if (!Number.isInteger(n) || n < 1 || n > 100) throw needsInfo('How many items should the test have (1 to 100)?');
       const k = Number(choices) === 5 ? 5 : 4;
@@ -122,6 +123,16 @@ export const TEST_TOOLS = {
         throw needsInfo(`${column ? `I could not find "${column}" in ${recordPath.split('/').pop()}. ` : ''}Which column should this test's scores go to? For example: ${choicesText.filter((_, i) => i % 3 === 0).slice(0, 5).join(', ')}.`);
       }
       const columnLabel = columnLabelOf(col);
+      // A re-test from Inday's plan: its skills (or the ones asked for) and the learners on them.
+      if (fromPlan) {
+        const { readPlan } = await import('./interventionTools.js');
+        const plan = await readPlan(classNameOfRecord(recordPath), ctx);
+        if (!plan) throw needsInfo(`There is no intervention plan for ${classNameOfRecord(recordPath)} yet. Ask "Who needs intervention in ${classNameOfRecord(recordPath)}?" first.`);
+        const groups = focus.length ? plan.skills.filter((g) => focus.some((x) => x.toLowerCase() === String(g.skill).toLowerCase())) : plan.skills;
+        if (!groups.length) throw needsInfo(`The intervention plan of ${classNameOfRecord(recordPath)} has these skills: ${plan.skills.map((g) => g.skill).join('; ')}. Which one should the re-test cover?`);
+        focus = cleanSkills(groups.map((g) => g.skill));
+        only = [...new Set(groups.flatMap((g) => g.learners || []))];
+      }
       // A re-test for some learners only (Inday's plan): every name must be a learner of this class.
       let sheetLearners = record.learners;
       if (Array.isArray(only) && only.some((x) => clean(x))) {
