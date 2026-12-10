@@ -419,6 +419,16 @@ export async function renameInWorkspace(dirHandle, relPath, newName) {
   return parent ? `${parent}/${name}` : name;
 }
 
+/** Desktop only: move a file into another folder of the workspace (never overwrites). → its new workspace path. */
+export async function moveInWorkspace(dirHandle, relPath, destFolder) {
+  if (dirHandle?.kind !== 'electron' || !desk()?.movePath) throw new Error('Moving files works in the KaTuroDesk app.');
+  const rel = cleanRelPath(relPath);
+  const dest = cleanRelPath(destFolder);
+  if (!rel || !dest) throw new Error('Say which file to move and where.');
+  const res = await desk().movePath(joinRoot(dirHandle.rootPath, rel), joinRoot(dirHandle.rootPath, dest));
+  return `${dest}/${String(res?.path || rel).split(/[\\/]/).pop()}`;
+}
+
 /** Desktop only: move a file or folder to the Windows Recycle Bin. */
 export async function trashInWorkspace(dirHandle, relPath) {
   if (dirHandle?.kind !== 'electron' || !desk()?.trashPath) throw new Error('Deleting works in the KaTuroDesk app.');

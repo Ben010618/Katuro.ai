@@ -551,6 +551,28 @@ ipcMain.handle('fs:rename', async (e, filePath, newName) => {
   }
   return { success: true, path: dest };
 });
+// A file into another folder of the open folder (the agent's "sort my Inbox", after the teacher said yes).
+// Never overwrites: a taken name becomes "name (2).ext".
+ipcMain.handle('fs:move', async (e, filePath, destDir) => {
+  if (!fromMainWindow(e)) throw new Error('Not allowed');
+  const target = resolveInsideRoot(filePath);
+  if (isProtected(target)) throw new Error('This folder cannot be moved. KaTuroDesk and the KaTuro App use it.');
+  if (!(await fs.promises.stat(target)).isFile()) throw new Error('Only files are moved here.');
+  const dir = resolveInsideRoot(destDir);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const ext = path.extname(target);
+  const base = path.basename(target, ext);
+  let dest = path.join(dir, `${base}${ext}`);
+  for (let n = 2; fs.existsSync(dest); n++) dest = path.join(dir, `${base} (${n})${ext}`);
+  dest = resolveInsideRoot(dest);
+  try {
+    await fs.promises.rename(target, dest);
+  } catch (err) {
+    if (['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw new Error('It is open in another program (Word, Excel...). Close it and try again.');
+    throw err;
+  }
+  return { success: true, path: dest };
+});
 ipcMain.handle('fs:trash', async (e, filePath) => {
   if (!fromMainWindow(e)) throw new Error('Not allowed');
   const target = resolveInsideRoot(filePath);

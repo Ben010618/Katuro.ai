@@ -28,7 +28,7 @@ Each agent is named after what it does (decided 2026-12-11), with a Filipino nam
 
 | # | Agent | Job | Owns (existing tools) | New work |
 |---|---|---|---|---|
-| 6 | **Doc Processing Head** | Reads every incoming file, knows what it is, sends it on; all paperwork | understand_file, scan_to_editable, extract_table, transfer_data, compare_files, edit_file, track_changes, translate_document, deped_format_docx, place_signature, fill_pdf_form, fill_word_form, fill_template, copy_per_learner, submission_pack, convert_to_pdf, PDF tools, hide_learner_details, organize_folder, make_spreadsheet, create_folder | Inbox folder + sorting; DepEd memo → calendar deadlines (Ask me first) |
+| 6 | **Doc Processing Head** | Reads every incoming file, knows what it is, sends it on; all paperwork | understand_file, scan_to_editable, extract_table, transfer_data, compare_files, edit_file, track_changes, translate_document, deped_format_docx, place_signature, fill_pdf_form, fill_word_form, fill_template, copy_per_learner, submission_pack, convert_to_pdf, PDF tools, hide_learner_details, organize_folder, make_spreadsheet, create_folder, sort_inbox, move_inbox_files, read_memo, add_memo_dates | Inbox folder + sorting; DepEd memo → calendar deadlines (Ask me first) |
 | 1 | **Lesson Plan Maker** (DLL) | Weekly DLL / DLP aligned with MATATAG | write_document, revise_document, use_template | Plan "what comes next" from the schedule and last week's DLL; hand objectives to PowerPoint Maker and Test Maker |
 | 2 | **PowerPoint Maker** | Slides from the DLL, with teacher notes | make_slides, edit_slides, slides_handout | Follow the DLL's parts; animations and transitions |
 | 3 | **Test Maker** | Tests with TOS, Bloom's levels, bubble sheets | make_test, bubble_quiz | **Skill tag on every item** (Phase 1); take the DLL's objectives |
@@ -105,13 +105,31 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
    75% or more leaves the next plan. The class's mastery adds up each learner's own latest result,
    so a re-test taken by a few learners does not stand for the whole class.
 
+## 7b. The front door (Phase 3)
+
+1. **Sort** (`sort_inbox`): each file directly in `Inbox/` (from the KaTuro App or dropped there) is
+   placed by code, from its name and, when the name says nothing, the start of its text
+   (`organizeFolder.classify`). Memos, letters, certificates and reports go to `Records/School Papers`;
+   class lists, class records, grades, report cards and SF2 attendance to `Records`; DLLs, lesson
+   plans, slides, worksheets, TOS and tests to `Lessons`. Each line names the teammate that takes it
+   next (a memo: read its deadlines; a class list: the Test Maker; a class record: the Test Encoder;
+   attendance: the Intervention Teacher; a lesson plan: the PowerPoint Maker). Nothing moves.
+2. **Move** (`move_inbox_files`): always asked first (like signing). Only the files the sort placed;
+   a taken name becomes "name (2).ext", never overwritten; a file open in Word stays and is reported.
+   Files KaTuro cannot tell stay in the Inbox. The Routines card **File my Inbox** (`do.fileInbox`)
+   does the same and, as it changes Records, needs an "Ask me first" card before it.
+3. **Memo dates** (`read_memo`): a memo (Word, PDF, photo or scan, read on this computer) → the AI
+   lists its dates on the masked text; code keeps only real coming days that the memo's own text has.
+   Nothing is added until the teacher says yes; then `add_memo_dates` adds the list the teacher saw
+   (or the numbers picked) through the calendar's own `add_calendar_event` (no repeats).
+
 ## 7. Phases
 
 | Phase | What | Status |
 |---|---|---|
 | 1 | Team roster (who owns which tool), agent badge in the chat steps, skill tags on tests, learner log (pure code) | **Built** |
 | 2 | The loop: Test Checker → Test Encoder → Intervention Teacher. Recording a test writes the learner log; skills in the test report; the Intervention Teacher's `plan_intervention`; the Test Maker's re-test on chosen skills for chosen learners | **Built** |
-| 3 | the Doc Processing Head's Inbox and DepEd memo → calendar | Next |
+| 3 | the Doc Processing Head's Inbox and DepEd memo → calendar | **Built** |
 | 4 | Dashboard | |
 | 5 | Lesson Plan Maker → PowerPoint Maker → Test Maker hand-offs; slide animations; essay rubric checking | |
 

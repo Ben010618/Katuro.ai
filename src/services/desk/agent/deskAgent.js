@@ -31,6 +31,7 @@ import {
   sha256Hex,
   fileExists,
   trashInWorkspace,
+  moveInWorkspace,
 } from '../../localFileSystem.js';
 import { queryDepEdCompetencies, DEPED_CURRICULUM_DATABASE } from '../../../data/depedMatatagCurriculum.js';
 import { getTeacherSalutationName } from '../../teacherProfileUtils.js';
@@ -146,7 +147,7 @@ export function readPlanCheck(plan, unmask = (x) => x) {
 export const VOICE_RULE = 'The teacher is TALKING to you right now and your "reply" will be spoken aloud: answer in at most 2 short, plain sentences (about 30 words), the answer first, with no lists, headings, file paths or filler. If you need something, ask ONE short question. Do not greet again or repeat the teacher\'s words.';
 
 /** Always asked first (unless already approved, e.g. a scheduled task): signing a document. */
-const ALWAYS_CONFIRM = new Set(['place_signature']);
+const ALWAYS_CONFIRM = new Set(['place_signature', 'move_inbox_files']);
 
 export function needsConfirmation(tasks) {
   return tasks.length > 3 || tasks.some((t) => CONFIRM_TOOLS.has(t.tool));
@@ -366,6 +367,11 @@ export async function runDeskAgentTurn({
       const i = createdFiles.findIndex((f) => f.path === path);
       if (i >= 0) createdFiles.splice(i, 1);
       await trashInWorkspace(handle, path);
+    },
+    /** Moves a teacher's file into another folder (never overwrites). → its new path. */
+    async moveFile(path, folder) {
+      if (!handle) throw new Error('Open a classroom folder first.');
+      return moveInWorkspace(handle, path, folder);
     },
     /** True when the file is on the disk now (not only in the folder list this turn started with). */
     exists: (path) => fileExists(handle, path),

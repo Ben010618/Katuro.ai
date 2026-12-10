@@ -88,6 +88,11 @@ export const WHATS_NEW = [
         title: 'The Intervention Teacher plans the help',
         body: 'Recorded tests now keep each learner\'s progress by skill. Ask "Who needs intervention in my Grade 7 class?": the Intervention Teacher lists the learners below 75% on a skill and writes an intervention plan. Then the Test Maker makes a re-test on that skill for just those learners.',
       },
+      {
+        target: 'chat',
+        title: 'The Doc Processing Head sorts your Inbox',
+        body: 'Say "Sort my Inbox": it tells what each new file is, where it goes and who takes it next, then moves them only when you say so. Ask "What are the deadlines in this memo?": it lists the dates, and adds them to your calendar when you say yes.',
+      },
     ],
   },
   {

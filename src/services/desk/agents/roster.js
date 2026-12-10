@@ -9,7 +9,7 @@ export const AGENTS = [
   {
     id: 'doc-processing',
     name: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
-    job: 'Reads, converts, fills and packs your school papers: scans, PDFs, forms and signatures.',
+    job: 'Sorts your Inbox, finds the deadlines in memos, and reads, converts, fills and packs your school papers.',
     icon: 'FileStack',
     color: '#7c3aed',
     tools: [
@@ -17,9 +17,9 @@ export const AGENTS = [
       'track_changes', 'translate_document', 'deped_format_docx', 'place_signature', 'fill_pdf_form',
       'fill_word_form', 'fill_template', 'copy_per_learner', 'submission_pack', 'convert_to_pdf',
       'pdf_page_tools', 'hide_learner_details', 'compress_pdf', 'merge_pdfs', 'split_pdf',
-      'organize_folder', 'make_spreadsheet', 'create_folder',
+      'organize_folder', 'make_spreadsheet', 'create_folder', 'sort_inbox', 'move_inbox_files', 'read_memo', 'add_memo_dates',
     ],
-    cards: ['do.toPdf', 'do.submissionPack'],
+    cards: ['do.toPdf', 'do.submissionPack', 'do.fileInbox'],
   },
   {
     id: 'lesson-plan',

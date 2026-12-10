@@ -5,13 +5,13 @@
 import {
   Play, CalendarClock, CalendarDays, FolderInput, Sheet, BookOpenCheck, FolderOpen,
   UserX, BarChart3, Calculator, FileBadge, BookOpen, ScanLine, PencilLine,
-  Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Workflow,
+  Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Workflow, Inbox,
 } from 'lucide-react';
 
 const ICONS = {
   Play, CalendarClock, CalendarDays, FolderInput, Sheet, BookOpenCheck, FolderOpen,
   UserX, BarChart3, Calculator, FileBadge, BookOpen, ScanLine, PencilLine,
-  Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing,
+  Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Inbox,
 };
 export const iconFor = (name) => ICONS[name] || Workflow;
 

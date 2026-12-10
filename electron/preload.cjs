@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('katuroDeskApi', {
   showItemInFolder: (filePath) => ipcRenderer.invoke('shell:showItemInFolder', filePath),
   renamePath: (filePath, newName) => ipcRenderer.invoke('fs:rename', filePath, newName),
   trashPath: (filePath) => ipcRenderer.invoke('fs:trash', filePath),
+  movePath: (filePath, destDir) => ipcRenderer.invoke('fs:move', filePath, destDir),
   homeInfo: () => ipcRenderer.invoke('home:info'),
   showHomeFolder: () => ipcRenderer.invoke('home:show'),
   moveHomeFolder: () => ipcRenderer.invoke('home:move'),

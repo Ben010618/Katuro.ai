@@ -23,6 +23,7 @@ export const MANUAL_MINUTES = {
   'do.checkGrades': 30,
   'do.toPdf': 5,
   'do.submissionPack': 20,
+  'do.fileInbox': 10,
   'do.dll': 45,
 };
 

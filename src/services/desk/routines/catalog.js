@@ -287,6 +287,14 @@ export const CARDS = [
     needsFiles: true,
   },
   {
+    // Moves files into Records (and Lessons): like typing scores, it needs "Ask me first" before it.
+    type: 'do.fileInbox', kind: 'do', icon: 'Inbox', accepts: ['start', 'folder'], gives: null, changesRecords: true,
+    label: { en: 'File my Inbox', fil: 'Ayusin ang aking Inbox' },
+    help: { en: 'Moves each Inbox file it can tell (memo, class list, class record, lesson plan…) to Records or Lessons. Files it cannot tell stay.', fil: 'Inililipat ang bawat file sa Inbox na nakikilala nito (memo, class list, class record, banghay-aralin…) sa Records o Lessons. Naiiwan ang hindi nito makilala.' },
+    fields: [],
+    toTasks: () => [{ tool: 'move_inbox_files', args: {} }],
+  },
+  {
     type: 'do.submissionPack', kind: 'do', icon: 'Package', accepts: ['docs', 'folder', 'sheet'], gives: 'docs', keep: /\.pdf$/i,
     label: { en: 'Make a submission pack', fil: 'Gumawa ng submission pack' },
     help: { en: 'One PDF with a cover page and page numbers (PDF, Word, Excel, slides and photos), ready to submit.', fil: 'Isang PDF na may cover page at page number (PDF, Word, Excel, slide at litrato), handa nang ipasa.' },
