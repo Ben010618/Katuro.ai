@@ -4,7 +4,7 @@ import { useDeskStore } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes } from '../../../services/localFileSystem';
 import { parseLog, MASTERY_THRESHOLD } from '../../../services/desk/agents/learnerLog';
-import { classSummary, agentWeek, comingDeadlines, chatApprovalsWaiting, agoText } from '../../../services/desk/agents/dashboard';
+import { classSummary, agentWeek, comingDeadlines, planWaiting, agoText } from '../../../services/desk/agents/dashboard';
 import { loggedClasses } from '../../../services/desk/agent/interventionTools';
 import { inboxFiles } from '../../../services/desk/agent/inboxTools';
 import { TOOLS } from '../../../services/desk/agent/registry';
@@ -18,7 +18,8 @@ const btn = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border
 const card = 'rounded-xl border border-gray-200 bg-white';
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function Tile({ icon: Icon, value, label, hint, tone, onClick, action }) {
+/** hint: shown at 0; action: when it can be clicked; note: when it cannot (yet). */
+function Tile({ icon: Icon, value, label, hint, tone, onClick, action, note }) {
   const tones = { amber: 'text-amber-700 bg-amber-50', red: 'text-red-700 bg-red-50', blue: 'text-blue-700 bg-blue-50', emerald: 'text-emerald-700 bg-emerald-50' };
   const body = (
     <>
@@ -26,7 +27,7 @@ function Tile({ icon: Icon, value, label, hint, tone, onClick, action }) {
       <span className="min-w-0 text-left">
         <span className="block text-xl font-bold leading-tight text-gray-900">{value}</span>
         <span className="block truncate text-[11px] font-semibold text-gray-700">{label}</span>
-        <span className="block truncate text-[10.5px] text-gray-500">{value > 0 && action ? action : hint}</span>
+        <span className="block truncate text-[10.5px] text-gray-500">{value > 0 ? (onClick ? action : note) || hint : hint}</span>
       </span>
     </>
   );
@@ -46,7 +47,7 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
   useEffect(() => { closeRef.current = onClose; });
   const [now] = useState(() => Date.now()); // the screen's moment: "this week", "3 h ago"
 
-  const paths = useMemo(() => flattenFileTree(workspace?.files || []).filter((f) => f.kind !== 'directory').map((f) => f.path), [workspace?.files]);
+  const paths = useMemo(() => flattenFileTree(workspace?.files || []).map((f) => f.path), [workspace?.files]);
   const logPaths = useMemo(() => loggedClasses(paths), [paths]);
   const inbox = useMemo(() => inboxFiles(paths).length, [paths]);
 
@@ -57,11 +58,11 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
     let alive = true;
     Promise.all(logPaths.map(async (l) => {
       try {
-        return parseLog(new TextDecoder().decode(await readFileBytes(handle, l.path)), l.className);
+        return { ...l, log: parseLog(new TextDecoder().decode(await readFileBytes(handle, l.path)), l.className) };
       } catch {
         return null;
       }
-    })).then((list) => { if (alive) setLogs(list.filter((x) => x?.tests?.length)); });
+    })).then((list) => { if (alive) setLogs(list.filter((x) => x?.log?.tests?.length)); });
     return () => { alive = false; };
   }, [workspace?.handle, logPaths]);
 
@@ -76,12 +77,13 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const classes = useMemo(() => (logs || []).map((l) => classSummary(l)), [logs]);
+  // The class name of the log's file: the one plan_intervention finds it by (and unique in the folder).
+  const classes = useMemo(() => (logs || []).map((l) => ({ ...classSummary(l.log), className: l.className, key: l.path })), [logs]);
   const current = classes.find((c) => c.className === picked) || classes[0] || null;
   const helpCount = classes.reduce((n, c) => n + c.help.length, 0);
   const week = useMemo(() => agentWeek(agentActivity || [], now), [agentActivity, now]);
   const deadlines = useMemo(() => comingDeadlines(calendarEvents, now), [calendarEvents, now]);
-  const waiting = routinesWaiting + chatApprovalsWaiting(messages);
+  const waiting = routinesWaiting + (planWaiting(messages) ? 1 : 0);
   const today = isoDay(now);
 
   const ask = (tool, args, label) => {
@@ -113,9 +115,9 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
           {!workspace?.handle && <p className="text-[11px] text-gray-600">Open your KaTuro folder first.</p>}
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Tile icon={Inbox} tone="blue" value={inbox} label="In your Inbox" hint="Nothing new" action="Click to sort them" onClick={isGenerating ? null : () => ask('sort_inbox', {}, 'Sort my Inbox')} />
-            <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" action={routinesWaiting ? 'Click: open Routines' : 'In the chat'} onClick={routinesWaiting ? () => { onClose(); onOpenRoutines?.(); } : null} />
-            <Tile icon={LifeBuoy} tone="red" value={helpCount} label={`Below ${MASTERY_THRESHOLD}% on a skill`} hint="No learner needs help" action={`In ${plural(classes.filter((c) => c.help.length).length, 'class', 'classes')}`} />
+            <Tile icon={Inbox} tone="blue" value={inbox} label="In your Inbox" hint="Nothing new" action="Click to sort them" note="After the job that is running" onClick={isGenerating ? null : () => ask('sort_inbox', {}, 'Sort my Inbox')} />
+            <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" action="Click: open Routines" note="In the chat: Proceed" onClick={routinesWaiting ? () => { onClose(); onOpenRoutines?.(); } : null} />
+            <Tile icon={LifeBuoy} tone="red" value={helpCount} label={`Below ${MASTERY_THRESHOLD}% on a skill`} hint="No learner needs help" note={`In ${plural(classes.filter((c) => c.help.length).length, 'class', 'classes')}`} />
             <Tile icon={CalendarDays} tone="emerald" value={deadlines.length} label="Coming up this week" hint="Nothing in your calendar" action="Click: open the calendar" onClick={() => { onClose(); onOpenCalendar?.(); }} />
           </div>
 
@@ -130,7 +132,7 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
                 <div className="flex flex-wrap gap-1.5 mb-3" role="tablist">
                   {classes.map((c) => (
                     <button
-                      key={c.className}
+                      key={c.key}
                       type="button"
                       role="tab"
                       aria-selected={c === current}

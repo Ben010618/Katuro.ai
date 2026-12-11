@@ -1,6 +1,6 @@
 /** Phase 4: the Teacher Dashboard's numbers, worked out by code. */
 import { describe, it, expect } from 'vitest';
-import { activityFromSteps, withActivity, agentWeek, classSummary, comingDeadlines, chatApprovalsWaiting, agoText, ACTIVITY_MAX, WEEK_MS } from './dashboard';
+import { activityFromSteps, withActivity, agentWeek, classSummary, comingDeadlines, planWaiting, agoText, ACTIVITY_MAX, WEEK_MS } from './dashboard';
 import { emptyLog, withTestResult } from './learnerLog';
 import { useDeskStore } from '../../../store/deskStore';
 
@@ -41,11 +41,12 @@ describe('the activity log keeps only what an agent did (tool names and times)',
       { at: NOW - 3 * 3600000, tool: 'make_test', ok: true },
       { at: NOW - 3600000, tool: 'bubble_quiz', ok: false },
       { at: NOW - 60000, tool: 'sort_inbox', ok: true },
+      { at: NOW + 60000, tool: 'read_memo', ok: true }, // finished after the Dashboard opened
     ];
     const week = agentWeek(log, NOW);
     expect(week).toHaveLength(7);
     expect(week.find((w) => w.agent.id === 'test-maker')).toMatchObject({ jobs: 2, failed: 1, lastAt: NOW - 3600000, lastTool: 'bubble_quiz' });
-    expect(week.find((w) => w.agent.id === 'doc-processing')).toMatchObject({ jobs: 1, lastTool: 'sort_inbox' });
+    expect(week.find((w) => w.agent.id === 'doc-processing')).toMatchObject({ jobs: 2, lastTool: 'read_memo' });
     expect(week.find((w) => w.agent.id === 'powerpoint')).toMatchObject({ jobs: 0, lastAt: null });
   });
 });
@@ -72,22 +73,25 @@ describe('a class on the dashboard', () => {
 });
 
 describe('what needs the teacher', () => {
-  it('this week\'s calendar entries, soonest first; done and later ones left out', () => {
+  it('this week\'s calendar entries in the calendar\'s order; a dismissed alarm is still due; later ones left out', () => {
     const events = [
       { id: 'a', title: 'LAC', date: '2026-12-17', time: '13:00' },
       { id: 'b', title: 'Submit SF2', date: '2026-12-11' },
+      { id: 'b2', title: 'Parent meeting', date: '2026-12-11', time: '16:00' },
       { id: 'c', title: 'Too late', date: '2026-12-18' },
       { id: 'd', title: 'Past', date: '2026-12-10' },
-      { id: 'e', title: 'Done', date: '2026-12-12', doneAt: 1 },
+      { id: 'e', title: 'Alarm dismissed', date: '2026-12-12', time: '08:00', doneAt: 1 },
     ];
-    expect(comingDeadlines(events, NOW).map((e) => e.id)).toEqual(['b', 'a']);
+    expect(comingDeadlines(events, NOW).map((e) => e.id)).toEqual(['b2', 'b', 'e', 'a']);
   });
 
   it('a plan in the chat waits for "Proceed" only while it is the latest reply and not decided', () => {
-    expect(chatApprovalsWaiting([{ role: 'assistant', id: 'm1', pendingPlan: { tasks: [] } }])).toBe(1);
-    expect(chatApprovalsWaiting([{ role: 'assistant', id: 'm1', pendingPlan: { tasks: [] }, planDecision: 'approved' }])).toBe(0);
-    expect(chatApprovalsWaiting([{ role: 'assistant', id: 'm1', pendingPlan: { tasks: [] } }, { role: 'user' }, { role: 'assistant', id: 'm2' }])).toBe(0);
-    expect(chatApprovalsWaiting([])).toBe(0);
+    const plan = { role: 'assistant', id: 'm1', pendingPlan: { tasks: [] } };
+    expect(planWaiting([plan])).toBe(plan);
+    expect(planWaiting([{ ...plan, planDecision: 'approved' }])).toBeNull();
+    expect(planWaiting([plan, { role: 'user' }, { role: 'assistant', id: 'm2' }])).toBeNull();
+    expect(planWaiting([plan, { role: 'user' }, { role: 'assistant', id: 'm2', isThinking: true }])).toBe(plan);
+    expect(planWaiting([])).toBeNull();
   });
 
   it('times read like a person says them', () => {

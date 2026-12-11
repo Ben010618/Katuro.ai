@@ -4,6 +4,7 @@
  * transcriber (English, Filipino, Taglish), the chat agent and the persona's voice.
  */
 import { useDeskStore } from '../../store/deskStore';
+import { planWaiting } from '../../services/desk/agents/dashboard';
 import { startRecording, transcribeAudio } from '../../services/desk/voice/voiceInput';
 import { createTalk, TALK_PROMPT, cleanTalk, LINES } from '../../services/desk/voice/talk';
 import { deskSpeaker } from '../../services/desk/voice/speech';
@@ -24,11 +25,7 @@ let talk = null;
 export const SPOKEN_MAX = 260;
 
 /** The plan waiting for Proceed: only in the newest reply (an older plan is never run by voice). */
-function pendingPlan() {
-  const msgs = useDeskStore.getState().messages;
-  const last = [...msgs].reverse().find((m) => m.role === 'assistant' && !m.isThinking);
-  return last?.pendingPlan && !last.planDecision ? last : null;
-}
+const pendingPlan = () => planWaiting(useDeskStore.getState().messages);
 
 /** Said after whatever the persona is still saying (never cut off, never talking over itself). */
 function speak(text) {

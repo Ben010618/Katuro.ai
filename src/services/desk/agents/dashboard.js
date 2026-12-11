@@ -9,6 +9,7 @@
 import { AGENTS, agentOfTool } from './roster.js';
 import { classMastery, needsHelp, MASTERY_THRESHOLD } from './learnerLog.js';
 import { isoDay, addDays } from '../../../utils/dates.js';
+import { eventsOn } from '../../../pages/desk/calendar/reminders.js';
 
 export const ACTIVITY_MAX = 300;
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -29,7 +30,8 @@ export const withActivity = (log = [], entries = []) => [...(Array.isArray(log) 
 export function agentWeek(log = [], now = Date.now()) {
   const since = now - WEEK_MS;
   return AGENTS.map((agent) => {
-    const mine = log.filter((e) => e && e.at >= since && e.at <= now && agentOfTool(e.tool)?.id === agent.id);
+    // No upper bound: a job that finishes while the Dashboard is open counts at once.
+    const mine = log.filter((e) => e && e.at >= since && agentOfTool(e.tool)?.id === agent.id);
     const last = mine.reduce((a, e) => (!a || e.at > a.at ? e : a), null);
     return { agent, jobs: mine.length, failed: mine.filter((e) => !e.ok).length, lastAt: last?.at ?? null, lastTool: last?.tool ?? null };
   });
@@ -52,19 +54,20 @@ export function classSummary(log, threshold = MASTERY_THRESHOLD) {
   };
 }
 
-/** The teacher's own calendar entries in the next 7 days (today included), soonest first. */
+/**
+ * The teacher's own calendar entries in the next 7 days (today included), in the calendar's order.
+ * A dismissed alarm (doneAt) does not end the entry: it is still due.
+ */
 export function comingDeadlines(events = [], now = Date.now()) {
   const today = isoDay(now);
-  const end = addDays(today, 6);
-  return (Array.isArray(events) ? events : [])
-    .filter((e) => e && e.date >= today && e.date <= end && !e.doneAt)
-    .sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`));
+  const list = Array.isArray(events) ? events.filter(Boolean) : [];
+  return Array.from({ length: 7 }, (_, i) => eventsOn(list, addDays(today, i))).flat();
 }
 
-/** Plans in the chat waiting for "Proceed" (the latest message only: older ones lapse). */
-export function chatApprovalsWaiting(messages = []) {
-  const last = [...(messages || [])].reverse().find((m) => m.role === 'assistant' && m.id !== 'msg-welcome');
-  return last?.pendingPlan && !last.planDecision ? 1 : 0;
+/** The chat's plan waiting for "Proceed": only in the newest reply (an older plan lapses), or null. */
+export function planWaiting(messages = []) {
+  const last = [...(messages || [])].reverse().find((m) => m.role === 'assistant' && !m.isThinking);
+  return last?.pendingPlan && !last.planDecision ? last : null;
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago". */
