@@ -69,6 +69,11 @@ export const WHATS_NEW = [
     version: '1.29.0',
     steps: [
       {
+        target: 'chat',
+        title: 'Your lesson flows to slides and tests',
+        body: 'Ask "Make a DLL on mixtures, then slides and a 10-item test for Grade 7 - Rizal": the slides follow the lesson\'s objectives (and fade in), and each test item is tagged with the lesson\'s competencies. "Check these essays with my rubric" gives suggested scores for you to review.',
+      },
+      {
         target: 'dashboard',
         title: 'New: your Dashboard',
         body: 'One look at your week: Inbox files, what waits for your OK, each class\'s mastery by skill with the learners below 75%, your coming deadlines, and what each of your seven agents did.',

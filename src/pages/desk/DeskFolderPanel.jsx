@@ -260,7 +260,7 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
         bytes = await buildSheetWorkbook({ title: base, sheets: [{ name: 'Sheet1', columns: [], rows: [] }] });
       } else {
         const { buildPptx } = await import('../../services/desk/generators/pptxFromSpec');
-        bytes = await buildPptx({ title: base.replace(/\.pptx$/i, ''), slides: [] });
+        bytes = await buildPptx({ title: base.replace(/\.pptx$/i, ''), slides: [] }, { animation: 'none' });
       }
       res = await writeFileToDirectory(workspace.handle, name, bytes, undefined, { overwrite: false });
     } else {

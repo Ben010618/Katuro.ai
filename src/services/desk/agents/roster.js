@@ -24,7 +24,7 @@ export const AGENTS = [
   {
     id: 'lesson-plan',
     name: { en: 'Lesson Plan Maker', fil: 'Gumagawa ng Banghay-Aralin' },
-    job: 'Writes your DLL and lesson plans, aligned with MATATAG.',
+    job: 'Writes your DLL and lesson plans, aligned with MATATAG, and hands their objectives to the slides and the test.',
     icon: 'NotebookPen',
     color: '#2563eb',
     tools: ['write_document', 'revise_document', 'use_template'],
@@ -33,7 +33,7 @@ export const AGENTS = [
   {
     id: 'powerpoint',
     name: { en: 'PowerPoint Maker', fil: 'Gumagawa ng PowerPoint' },
-    job: 'Turns your lessons into PowerPoint slides with teacher notes and handouts.',
+    job: 'Turns your lessons into PowerPoint slides with teacher notes, animations and handouts.',
     icon: 'Presentation',
     color: '#16a34a',
     tools: ['make_slides', 'edit_slides', 'slides_handout'],
@@ -42,7 +42,7 @@ export const AGENTS = [
   {
     id: 'test-maker',
     name: { en: 'Test Maker', fil: 'Gumagawa ng Pagsusulit' },
-    job: 'Makes tests, answer keys and bubble sheets, with a skill on every item.',
+    job: 'Makes tests, answer keys and bubble sheets, with a skill from your lesson on every item.',
     icon: 'ClipboardList',
     color: '#c026d3',
     tools: ['make_test', 'bubble_quiz'],
@@ -51,10 +51,10 @@ export const AGENTS = [
   {
     id: 'test-checker',
     name: { en: 'Test Checker', fil: 'Tagawasto ng Pagsusulit' },
-    job: 'Checks answer sheets from photos and does the item analysis.',
+    job: 'Checks answer sheets from photos, suggests essay scores with your rubric, and does the item analysis.',
     icon: 'ScanLine',
     color: '#ea580c',
-    tools: ['check_answer_sheets', 'analyze_scores', 'reading_check'],
+    tools: ['check_answer_sheets', 'analyze_scores', 'reading_check', 'check_essays'],
     cards: ['do.itemAnalysis', 'do.reading', 'do.checkPapers'],
   },
   {

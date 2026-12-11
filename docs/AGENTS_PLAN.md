@@ -1,6 +1,6 @@
 # KaTuroDesk Agents — the teacher's admin team (Plan)
 
-Status: **plan, Phases 1 to 4 built.** Written 2026-12-10 from the teacher's workflow diagram
+Status: **plan, Phases 1 to 5 built.** Written 2026-12-10 from the teacher's workflow diagram
 ("Learning Materials Development and Assessment Workflow").
 
 ## 1. The idea
@@ -139,6 +139,25 @@ The **Dashboard** button in the top bar opens one screen, worked out by code on 
 
 Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/DeskDashboard.jsx`.
 
+## 7d. Hand-offs, slide animations, essays (Phase 5)
+
+- **Lesson Plan Maker → PowerPoint Maker and Test Maker.** A DLL/DLP that `write_document` writes
+  returns its lesson (`data.lesson`: title, learning area, grade, competencies without codes,
+  objectives; `agents/lessonHandoff.js`), and the reply names the next steps. In one request
+  ("a DLL, then slides and a test") `make_slides` / `make_test` depend on that task and take the
+  lesson from it; later, `lessonPath` = the lesson plan file (the DLL's "Learning
+  Competencies/Objectives" row, or the lines under "Objectives"). The slides start with the
+  objectives and follow the lesson's parts; the test's items are tagged with the lesson's
+  competencies (not a re-test), so the learner log follows the lesson's own skills.
+- **Slide animations** (`generators/slideMotion.js`): `animation` "fade" (default: each slide fades
+  in), "bullets" (also each bullet fades in on a click) or "none". Plain PresentationML transitions
+  and timing, added to the deck pptxgenjs writes.
+- **Essays** (`check_essays`, the Test Checker): one file per learner (Word, PDF, text or a photo of
+  handwriting, named after the learner), a rubric (the criteria said, a rubric file, or Content 10 /
+  Organization 5 / Language 5). The AI scores each criterion with a reason on the masked text; code
+  keeps each score within its points (halves allowed) and adds the totals. An Excel sheet of
+  SUGGESTED scores, reasons and feedback; nothing is recorded.
+
 ## 7. Phases
 
 | Phase | What | Status |
@@ -147,6 +166,6 @@ Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/Des
 | 2 | The loop: Test Checker → Test Encoder → Intervention Teacher. Recording a test writes the learner log; skills in the test report; the Intervention Teacher's `plan_intervention`; the Test Maker's re-test on chosen skills for chosen learners | **Built** |
 | 3 | the Doc Processing Head's Inbox and DepEd memo → calendar | **Built** |
 | 4 | Dashboard | **Built** |
-| 5 | Lesson Plan Maker → PowerPoint Maker → Test Maker hand-offs; slide animations; essay rubric checking | |
+| 5 | Lesson Plan Maker → PowerPoint Maker → Test Maker hand-offs; slide animations; essay rubric checking | **Built** |
 
 Every phase ends with the review gate (reviewer agent loop until clean).

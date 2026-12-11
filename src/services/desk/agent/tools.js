@@ -30,6 +30,17 @@ import { GROUNDING_RULES, verifySpec } from './grounding.js';
 import { buildConsolidatedSpec } from './consolidate.js';
 import { base64ToBytes } from '../../../utils/bytes.js';
 import * as Org from './organizeFolder.js';
+import { lessonFromSpec, findLesson, lessonBrief } from '../agents/lessonHandoff.js';
+
+/** A DLL/DLP just written: its lesson for the next agents, and the next steps in the reply. */
+function lessonHandoff(spec, files, docType) {
+  if (docType !== 'dll' && docType !== 'dlp') return {};
+  const docx = files.find((f) => f.format === 'docx') || files[0];
+  const lesson = lessonFromSpec(spec, { path: docx?.path || '' });
+  if (!lesson) return {};
+  const name = docx?.name || 'this lesson plan';
+  return { data: { lesson }, next: `Next: the PowerPoint Maker ("Make slides from ${name}") and the Test Maker ("Make a test for <class> from ${name}") follow its ${lesson.competencies.length ? 'competencies' : 'objectives'}.` };
+}
 
 const DOC_SPEC_GUIDE = `Return ONLY a JSON object (a "DocumentSpec"):
 {
@@ -454,7 +465,8 @@ export const TOOLS = {
           const spec = normalizeDocumentSpec({ ...checked.spec, header: headerFor(ctx), signatures: teacherSignatures(ctx) });
           report('Building the file…');
           const files = await saveDocumentOutputs(spec, slug(spec.title), formats, ctx);
-          return { summary: `Created ${files.map((f) => f.name).join(' and ')}`, warnings: [...built.warnings, ...checked.warnings], artifacts: [documentArtifact(spec, files, { docType })] };
+          const hand = lessonHandoff(spec, files, docType);
+          return { summary: [`Created ${files.map((f) => f.name).join(' and ')}`, hand.next].filter(Boolean).join('. '), warnings: [...built.warnings, ...checked.warnings], artifacts: [documentArtifact(spec, files, { docType })], ...(hand.data ? { data: hand.data } : {}) };
         } catch (err) {
           // Missing information is asked for — never papered over by the single-call writer.
           if (err?.code === 'AI_UNAVAILABLE' || err?.code === 'NEEDS_INFO') throw err;
@@ -490,7 +502,8 @@ export const TOOLS = {
       if (title) spec.title = title;
       report('Building the file…');
       const files = await saveDocumentOutputs(spec, slug(spec.title), formats, ctx);
-      return { summary: `Created ${files.map((f) => f.name).join(' and ')}`, warnings: checked.warnings, artifacts: [documentArtifact(spec, files, { docType })] };
+      const hand = lessonHandoff(spec, files, docType);
+      return { summary: [`Created ${files.map((f) => f.name).join(' and ')}`, hand.next].filter(Boolean).join('. '), warnings: checked.warnings, artifacts: [documentArtifact(spec, files, { docType })], ...(hand.data ? { data: hand.data } : {}) };
     },
   },
 
@@ -518,15 +531,18 @@ export const TOOLS = {
 
   make_slides: {
     label: 'Make slides',
-    description: 'Create a PowerPoint (.pptx) lesson presentation, optionally from workspace files (e.g. turn a DLP into slides).',
-    args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "slideCount"?: number, "gradeLevel"?: string, "subject"?: string }',
-    async run({ topic = '', instructions = '', sourcePaths = [], slideCount = 10, gradeLevel, subject }, ctx, report) {
-      report(sourcePaths.length ? 'Reading the source files…' : 'Planning the slides…');
-      const { text, visionParts } = await gatherSourceText(sourcePaths, ctx);
+    description: 'The PowerPoint Maker: create a PowerPoint (.pptx) lesson presentation, optionally from workspace files. From a lesson plan (DLL/DLP): lessonPath = that file (or make it depend on the write_document task that writes the lesson); the slides follow its objectives and parts in order. animation: "fade" (default: slides fade in), "bullets" (also each bullet appears on a click, when the teacher asks for animation or one by one) or "none".',
+    args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "lessonPath"?: string, "slideCount"?: number, "gradeLevel"?: string, "subject"?: string, "animation"?: "fade"|"bullets"|"none" }',
+    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation = 'fade' }, ctx, report, deps) {
+      const lesson = await findLesson({ lessonPath, deps, ctx });
+      // The lesson plan itself is read too (a file this turn just wrote is read from the disk).
+      const paths = [...new Set([...sourcePaths, ...(lesson?.path ? [lesson.path] : [])])];
+      report(paths.length ? 'Reading the source files…' : 'Planning the slides…');
+      const { text, visionParts } = await gatherSourceText(paths, ctx);
       report('Writing the slides…');
       const raw = await ctx.llm({
         system: `You create clear, engaging DepEd classroom slide decks (MATATAG-aligned). Short bullets (max 6 per slide, max 12 words each), age-appropriate language, include an activity slide, a generalization slide and a short check-for-understanding slide.\n${GROUNDING_RULES}`,
-        prompt: `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic}\n${subject ? `Learning area: ${subject}\n` : ''}${gradeLevel ? `Grade level: ${gradeLevel}\n` : ''}About ${numberOr(slideCount, 10)} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`,
+        prompt: `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (these objectives, in learner-friendly words), then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each.\n` : ''}About ${numberOr(slideCount, 10)} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`,
         parts: visionParts,
         json: true,
         maxTokens: 8192,
@@ -536,9 +552,10 @@ export const TOOLS = {
       if (!spec.slides.length) throw new Error('The AI returned no slides. Please try again.');
       report('Building the PowerPoint…');
       const { buildPptx } = await import('../generators/pptxFromSpec.js');
-      const file = await ctx.saveOutput(`${slug(spec.title)}.pptx`, await buildPptx(spec), 'pptx');
+      const file = await ctx.saveOutput(`${slug(spec.title)}.pptx`, await buildPptx(spec, { animation }), 'pptx');
+      const moving = animation === 'bullets' ? ', slides fade in and bullets appear one by one' : animation === 'none' ? '' : ', slides fade in';
       return {
-        summary: `Created ${file.name} (${spec.slides.length} slides)`,
+        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${lesson ? `, following ${lesson.title}` : ''}`,
         warnings: checkedSlides.warnings,
         artifacts: [{ type: 'slides', title: spec.title, subtitle: file.name, spec, files: [file], editable: false }],
       };

@@ -25,7 +25,8 @@ const bulletFont = (items) => {
   return 20;
 };
 
-export async function buildPptx(rawSpec) {
+/** animation: "fade" (default), "bullets" or "none" (slideMotion.js). */
+export async function buildPptx(rawSpec, { animation = 'fade' } = {}) {
   const spec = normalizeSlidesSpec(rawSpec);
   const PptxGenJS = interop(await import('pptxgenjs'));
   const pptx = new PptxGenJS();
@@ -83,5 +84,8 @@ export async function buildPptx(rawSpec) {
     });
   }
 
-  return toUint8(await pptx.write({ outputType: 'uint8array' }));
+  const bytes = toUint8(await pptx.write({ outputType: 'uint8array' }));
+  if (animation === 'none') return bytes;
+  const { addMotion } = await import('./slideMotion.js');
+  return addMotion(bytes, animation);
 }

@@ -19,6 +19,7 @@ import { needsInfo, gatherSourceText, headerFor, teacherSignatures, baseMeta } f
 import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
 import { readPlan } from './interventionTools.js';
+import { findLesson, lessonSkills, lessonBrief } from '../agents/lessonHandoff.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -96,9 +97,14 @@ export const TEST_TOOLS = {
   make_test: {
     label: 'Make a test',
     description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the multiple-choice questions (4 or 5 choices) on the topic or lesson, then KaTuroDesk saves the test paper (Word), the answer key (Word) and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (Lessons/Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
-    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners) }',
-    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false }, ctx, report) {
+    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it) }',
+    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '' }, ctx, report, deps) {
       let focus = cleanSkills(skills);
+      // From the Lesson Plan Maker: the lesson's competencies are the test's skills (not a re-test).
+      const lesson = await findLesson({ lessonPath, deps, ctx });
+      const lessonFocus = !focus.length && !fromPlan ? cleanSkills(lessonSkills(lesson)) : [];
+      if (lesson?.path) sourcePaths = [...new Set([...sourcePaths, lesson.path])];
+      if (!clean(topic) && lesson) topic = lesson.title;
       let only = named;
       // 1. What the teacher must say (never guessed).
       const records = ctx.allFiles().map((f) => f.path).filter(isClassRecordPath);
@@ -156,6 +162,7 @@ export const TEST_TOOLS = {
           `Write a ${n}-item multiple-choice test${area ? ` in ${area}` : ''}${grade ? ` for ${grade}` : ''}.`,
           clean(topic) ? `Topic / lesson: ${ctx.masker.mask(clean(topic))}` : '',
           focus.length ? `This is a RE-TEST: write items ONLY on these skills, spread evenly, and use exactly these texts as each item's "skill": ${focus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
+          lessonFocus.length ? `${lessonBrief(lesson, ctx.masker.mask)}\nWrite the items on these competencies, spread evenly, and use exactly these texts as each item's "skill": ${lessonFocus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
           instructions ? `Teacher's instructions: ${ctx.masker.mask(instructions)}` : '',
           title ? `Title: ${ctx.masker.mask(title)}` : '',
           curriculum,
@@ -177,7 +184,8 @@ export const TEST_TOOLS = {
       if (!checked.ok) throw new Error(`The questions did not come out right (${checked.problems.slice(0, 3).join(' ')}). Please try again.`);
       const test = checked.test;
       // On a re-test, an item's skill is written as the teacher's skill (the learner log groups them).
-      if (focus.length) for (const it of test.items) it.skill = focus.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
+      const given = focus.length ? focus : lessonFocus;
+      if (given.length) for (const it of test.items) it.skill = given.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
       const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
       const answerKey = test.items.map((it) => it.answer);
 
