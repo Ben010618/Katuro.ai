@@ -15,13 +15,20 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const MAX_SKILLS = 8;
 const COMPETENCY_ROW = /learning\s+competenc|competenc(y|ies)\s*\/\s*objectives|mga\s+kasanayan/i;
 const OBJECTIVE_HEAD = /^(?:[ivx]+\.\s*)?(?:objectives?|layunin|learning\s+objectives?|learning\s+competenc(?:y|ies)(?:\s*\/\s*objectives)?)\s*:?\s*$/i;
-const NEXT_HEAD = /^(?:[ivx]+\.\s*)?(?:content|nilalaman|subject\s+matter|learning\s+resources|procedures?|pamamaraan)\b/i;
-// "(S7MT-Ia-1)", "S7MT-Ia-1", "[EN7LC-I-a-1]": a competency code, kept out of a skill's label.
-const CODE = /[([]?\b[A-Z]{1,4}\d{1,2}[A-Z]{0,4}-[IVX0-9]+[a-z]?(?:-[a-z0-9.]+)*\b[)\]]?/g;
+// The part after the objectives: "II. Content", "Content:", "Subject Matter" (a whole heading, not "Content Standard: …").
+const NEXT_HEAD = /^(?:(?:ii|iii|iv|v|vi|vii)\.\s+\S|(?:content|nilalaman|subject\s+matter|learning\s+resources|procedures?|pamamaraan)\s*:?\s*$)/i;
+// Sections inside the objectives: "A. Content Standards", "C. Learning Competency (code)", "D. Objectives".
+const STANDARD = /^(?:[a-e]\.\s*)?(?:content|performance)\s+standards?\b/i;
+const COMPETENCY = /^(?:[a-e]\.\s*)?(?:most\s+essential\s+)?learning\s+competenc(?:y|ies)(?:\s*\/\s*objectives)?\b/i;
+const OBJECTIVES = /^(?:[a-e]\.\s*)?(?:specific\s+|learning\s+)?(?:objectives?|layunin)\b/i;
+// "(S7MT-Ia-1)", "S7MT-Ic-d-2", "[EN7LC-I-a-1]": a competency code (at least two dashes), kept out of a skill's label.
+const CODE = /[([]?\b[A-Z]{1,6}\d{1,2}[A-Z]{0,6}(?:-[A-Za-z0-9.]+){2,}\b[)\]]?/g;
+// A list marker: "-", "•", "1.", "2)", "a.", "(b)". Not the "2D" of "2D shapes" or the "3" of "3 states of matter".
+const MARKER = /^(?:[-•*]|\(?\d{1,2}[.)]|\(?[a-z][.)])\s+/i;
 
-/** A short skill label from a competency line: no code, no "Day 1:", at most 120 characters. */
+/** A short skill label from a competency line: no list marker, no "Monday:", no code, at most 120 characters. */
 export function skillLabel(line) {
-  return clean(String(line).replace(CODE, ' ').replace(/^(?:monday|tuesday|wednesday|thursday|friday|day\s*\d+)\s*[:-]\s*/i, '').replace(/^[-•*\d.)\s]+/, '').replace(/\s+([.,;:])/g, '$1').replace(/[.;:,]+$/, '')).slice(0, 120);
+  return clean(clean(line).replace(MARKER, '').replace(/^(?:monday|tuesday|wednesday|thursday|friday|day\s*\d+)\s*[:-]\s*/i, '').replace(CODE, ' ').replace(/\s+([.,;:])/g, '$1').replace(/[.;:,]+$/, '')).slice(0, 120);
 }
 
 const unique = (list) => [...new Map(list.map(skillLabel).filter((x) => x.length > 3).map((x) => [x.toLowerCase(), x])).values()];
@@ -36,21 +43,44 @@ function fromTable(rows) {
   return { competencies: unique(lines.map((l) => l[0])), objectives: unique(lines.flatMap((l) => l.slice(1))) };
 }
 
-/** From plain lines: those under an "Objectives" / "Learning Competency" heading, up to the next part. */
+/**
+ * From plain lines (a DLP): under "I. Objectives" up to the next part. The content and performance
+ * standards are left out; the lines of "Learning Competency" are the competencies; the rest are objectives.
+ */
 function fromLines(lines) {
   const start = lines.findIndex((l) => OBJECTIVE_HEAD.test(clean(l)));
   if (start < 0) return null;
-  const out = [];
+  const competencies = [];
+  const objectives = [];
+  let part = COMPETENCY.test(clean(lines[start])) ? 'competency' : 'objective';
+  const add = (text) => {
+    const t = clean(text);
+    if (!t) return;
+    // A lead-in ("At the end of the lesson, learners can:") starts the objectives.
+    if (/:\s*$/.test(t)) {
+      if (part === 'competency') part = 'objective';
+      return;
+    }
+    if (part === 'competency') competencies.push(t);
+    else if (part === 'objective') objectives.push(t);
+  };
   for (const l of lines.slice(start + 1)) {
     const t = clean(l);
     if (!t) continue;
     if (NEXT_HEAD.test(t)) break;
-    if (/^(?:a|b)\.\s*(?:content|performance)\s+standards?/i.test(t) || /:\s*$/.test(t)) continue; // a standard, or a lead-in ("learners can:")
-    out.push(t);
-    if (out.length >= 12) break;
+    // A section heading, maybe with its text after a colon ("Learning Competency: Distinguish …").
+    const section = STANDARD.test(t) ? 'standard' : COMPETENCY.test(t) ? 'competency' : OBJECTIVES.test(t) ? 'objective' : null;
+    if (section) {
+      part = section;
+      const after = t.includes(':') ? t.slice(t.indexOf(':') + 1) : '';
+      if (after) add(after);
+      continue;
+    }
+    add(t);
+    if (competencies.length + objectives.length >= 16) break;
   }
-  const items = unique(out);
-  return items.length ? { competencies: [], objectives: items } : null;
+  const found = { competencies: unique(competencies), objectives: unique(objectives) };
+  return found.competencies.length || found.objectives.length ? found : null;
 }
 
 /** The lesson in a DocumentSpec KaTuro just wrote (DLL or DLP). → lesson or null */
@@ -106,7 +136,17 @@ export async function findLesson({ lessonPath = '', deps, ctx }) {
   const handed = lessonFromDeps(deps);
   if (handed) return handed;
   if (!clean(lessonPath)) return null;
-  return lessonFromParsed(await ctx.readParsed(lessonPath), { path: lessonPath });
+  let parsed;
+  try {
+    parsed = await ctx.readParsed(lessonPath);
+  } catch {
+    const e = new Error(`I could not open the lesson plan "${String(lessonPath).split('/').pop()}". Which file is it?`);
+    e.code = 'NEEDS_INFO';
+    throw e;
+  }
+  // A lesson plan whose objectives KaTuro cannot find is still read as the source.
+  return lessonFromParsed(parsed, { path: lessonPath })
+    || { title: clean(String(lessonPath).split('/').pop().replace(/\.[^.]+$/, '')), subject: '', gradeLevel: '', path: lessonPath, competencies: [], objectives: [] };
 }
 
 /** The prompt lines that carry the lesson to the next agent. */

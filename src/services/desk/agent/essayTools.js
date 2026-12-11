@@ -15,6 +15,7 @@
 import { needsInfo, slug } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { visionPartsFor } from './visionPrep.js';
+import { runPool } from './pool.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const fileName = (p) => String(p).split('/').pop();
@@ -41,11 +42,17 @@ export function cleanRubric(raw) {
   return out.slice(0, 8);
 }
 
-/** The learner's name from the essay's file name: "Dela Cruz, Juan - Essay 1.docx" → "Dela Cruz, Juan". */
+// Words in an essay's file name that are not the learner's name ("Essay 1", "Final Output", "Sanaysay").
+const NOT_NAME = /\b(?:essays?|sanaysay|outputs?|activity|final|copy|draft|answers?|sagot|no\.?|number|\d+)\b/gi;
+
+/**
+ * The learner's name from the essay's file name: "Dela Cruz, Juan - Essay 1.docx", "Essay - Juan Dela Cruz.docx",
+ * "Sanaysay_Maria Santos.docx", "Juan Dela Cruz-Essay.docx" → the name only (a hyphenated name stays whole).
+ */
 export function learnerFromFile(path) {
-  const base = fileName(path).replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
-  const name = base.split(/\s+[-–]\s+/)[0].replace(/\b(essay|sanaysay|output|activity|final|copy)\b.*$/i, '');
-  return clean(name) || clean(base);
+  const base = fileName(path).replace(/\.[^.]+$/, '').replace(/_+/g, ' ');
+  const parts = base.split(/\s+[-–]\s+/).map((part) => clean(part.replace(NOT_NAME, ' ').replace(/\(\s*[^\p{L})]*\)/gu, ' ')).replace(/^[-–,\s]+|[-–,\s]+$/g, ''));
+  return parts.find((p) => /\p{L}{2,}/u.test(p)) || clean(base);
 }
 
 /**
@@ -70,8 +77,9 @@ export function cleanEssayScores(raw, rubric) {
 }
 
 /** The essays to check: the paths given, or the readable files directly inside the folder. */
-function essayPaths({ paths, folder }, ctx) {
-  const list = (Array.isArray(paths) && paths.length ? paths : folder ? ctx.listFiles(folder) : []).filter((p) => ESSAY_FILE.test(p));
+function essayPaths({ paths, folder, rubricPath }, ctx) {
+  // The rubric is not an essay, even when it sits in the essays' folder.
+  const list = (Array.isArray(paths) && paths.length ? paths : folder ? ctx.listFiles(folder) : []).filter((p) => ESSAY_FILE.test(p) && p !== rubricPath);
   if (!list.length) throw needsInfo('Which essays should I check? Tick the essay files (Word, PDF or photos, one per learner, named after the learner) or name their folder.');
   if (list.length > MAX_ESSAYS) throw needsInfo(`That is ${list.length} essays. I can check up to ${MAX_ESSAYS} at a time; pick a smaller set or a subfolder.`);
   return list;
@@ -127,29 +135,26 @@ export const ESSAY_TOOLS = {
     description: "The Test Checker: check learners' essays (Word, PDF, text, or photos/scans of handwritten essays; one file per learner, named after the learner) against a rubric: a SUGGESTED score per criterion with a short reason, the total and short feedback, in an Excel sheet for the teacher to read and change. Nothing is recorded. criteria = the rubric the teacher said ([{name, points}]), or rubricPath = a rubric file; neither = a common rubric (Content 10, Organization 5, Language 5). question = the essay question when said.",
     args: '{ "paths"?: [string], "folder"?: string, "rubricPath"?: string, "criteria"?: [{ "name": string, "points": number, "description"?: string }], "question"?: string, "gradeLevel"?: string, "title"?: string }',
     async run({ paths = [], folder = '', rubricPath = '', criteria = [], question = '', gradeLevel = '', title = '' } = {}, ctx, report) {
-      const files = essayPaths({ paths, folder }, ctx);
+      const files = essayPaths({ paths, folder, rubricPath }, ctx);
       const { rubric, source } = await chooseRubric({ criteria, rubricPath }, ctx, report);
       const learners = files.map(learnerFromFile);
       ctx.masker?.addNames?.(learners); // their names in the essays go to the AI as codes
 
-      const results = new Array(files.length);
-      let next = 0;
       let done = 0;
-      const worker = async () => {
-        while (next < files.length) {
-          const i = next++;
-          try {
-            results[i] = await scoreEssay(files[i], { rubric, question, gradeLevel }, ctx);
-          } catch (err) {
-            if (err?.code === 'AI_UNAVAILABLE') throw err;
-            results[i] = { ...cleanEssayScores({}, rubric), flags: [`not checked: ${err?.message || err}`] };
-          }
-          done += 1;
-          report(`Checked ${done} of ${files.length} essays…`);
-        }
-      };
       report(`Checking ${files.length} essay(s) with ${source}…`);
-      await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+      // One essay that cannot be read is flagged; the AI being unavailable stops them all.
+      const results = await runPool(files, 3, async (path) => {
+        let r;
+        try {
+          r = await scoreEssay(path, { rubric, question, gradeLevel }, ctx);
+        } catch (err) {
+          if (err?.code === 'AI_UNAVAILABLE') throw err;
+          r = { ...cleanEssayScores({}, rubric), flags: [`not checked: ${err?.message || err}`] };
+        }
+        done += 1;
+        report(`Checked ${done} of ${files.length} essays…`);
+        return r;
+      });
 
       const max = rubric.reduce((a, c) => a + c.points, 0);
       const sheetTitle = clean(title) || 'Essay scores';

@@ -154,7 +154,7 @@ Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/Des
   and timing, added to the deck pptxgenjs writes.
 - **Essays** (`check_essays`, the Test Checker): one file per learner (Word, PDF, text or a photo of
   handwriting, named after the learner), a rubric (the criteria said, a rubric file, or Content 10 /
-  Organization 5 / Language 5). The AI scores each criterion with a reason on the masked text; code
+  Organization 5 / Language 5). The AI scores each criterion with a reason, on the masked text of a typed essay (a photo or scan goes as an image, as photos of answer sheets do); code
   keeps each score within its points (halves allowed) and adds the totals. An Excel sheet of
   SUGGESTED scores, reasons and feedback; nothing is recorded.
 

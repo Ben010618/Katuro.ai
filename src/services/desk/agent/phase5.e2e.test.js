@@ -76,6 +76,13 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
     expect(lessonFromDeps({ t1: { data: { lesson } } })).toBe(lesson);
     expect(lessonFromDeps({ t1: { summary: 'x' } })).toBeNull();
     expect(skillLabel('Monday: (EN7LC-I-a-1) Listen for important points.')).toBe('Listen for important points');
+    // List markers go; numbers that belong to the skill stay; a code needs two dashes.
+    expect(skillLabel('2D and 3D shapes')).toBe('2D and 3D shapes');
+    expect(skillLabel('3 states of matter')).toBe('3 states of matter');
+    expect(skillLabel('- Monday: Describe heat')).toBe('Describe heat');
+    expect(skillLabel('a. describe a mixture;')).toBe('describe a mixture');
+    expect(skillLabel('Identify CO2-I emissions')).toBe('Identify CO2-I emissions');
+    expect(skillLabel('Separate mixtures M7NS-Ia-1')).toBe('Separate mixtures');
   });
 
   it('reads the objectives of a lesson plan file: a DLL table, or the lines under "Objectives"', () => {
@@ -84,6 +91,15 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
     const dlp = lessonFromParsed({ text: 'Detailed Lesson Plan\nI. Objectives\nAt the end of the lesson, learners can:\n1. describe a food chain;\n2. draw a food web.\nII. Content\nEcosystems' }, { path: 'Lessons/DLP Food Chains.docx' });
     expect(dlp).toMatchObject({ title: 'DLP Food Chains', competencies: [], objectives: ['describe a food chain', 'draw a food web'] });
     expect(lessonFromParsed({ text: 'no lesson here' })).toBeNull();
+    // The DepEd DLP layout: standards left out, the competency as the competency, lettered objectives.
+    const deped = lessonFromParsed({ text: [
+      'I. Objectives', 'A. Content Standards', 'The learners demonstrate an understanding of mixtures.', 'B. Performance Standards', 'The learners shall be able to present a report.',
+      'C. Learning Competencies/Objectives', 'Distinguish mixtures from substances (S7MT-Ic-d-2)', 'D. Objectives', 'a. describe a mixture;', 'b. give examples of mixtures.', 'II. Content', 'Mixtures',
+    ].join('\n') });
+    expect(deped).toMatchObject({ competencies: ['Distinguish mixtures from substances'], objectives: ['describe a mixture', 'give examples of mixtures'] });
+    const inline = lessonFromParsed({ text: 'I. Objectives\nContent Standard: The learners demonstrate an understanding of heat.\nLearning Competency: Explain how heat moves (S7LT-IIIh-i-11)\nAt the end of the lesson, learners can:\n1. describe conduction;\nII. Content: Heat' });
+    expect(inline).toMatchObject({ competencies: ['Explain how heat moves'], objectives: ['describe conduction'] });
+    expect(lessonSkills(inline)).toEqual(['Explain how heat moves']);
   });
 
   it('the Test Maker tags every item with the lesson\'s competencies (from the lesson plan file)', async () => {
@@ -169,6 +185,8 @@ describe('the Test Checker suggests essay scores', () => {
       .toEqual([{ name: 'Content', points: 10, description: '' }, { name: 'Grammar', points: 5, description: '' }]);
     expect(learnerFromFile('Essays/Dela Cruz, Juan P. - Essay 1.docx')).toBe('Dela Cruz, Juan P.');
     expect(learnerFromFile('Essays/Santos_Maria essay.jpg')).toBe('Santos Maria');
+    expect(['Essay - Juan Dela Cruz.docx', 'Sanaysay_Maria Santos.docx', 'Final Output - Ana Reyes.docx', 'Juan Dela Cruz-Essay.docx', 'Ana-Marie Cruz.docx', 'Reyes, Ben T. (Essay No. 2).pdf'].map(learnerFromFile))
+      .toEqual(['Juan Dela Cruz', 'Maria Santos', 'Ana Reyes', 'Juan Dela Cruz', 'Ana-Marie Cruz', 'Reyes, Ben T.']);
     const r = cleanEssayScores({ scores: [{ criterion: 'content and ideas', score: 12, reason: 'Clear.' }, { criterion: 'Organization', score: 3.3 }], feedback: 'Good start.' }, DEFAULT_RUBRIC);
     expect(r.scores.map((s) => s.score)).toEqual([10, 3.5, null]);
     expect(r.total).toBeNull();
@@ -180,6 +198,7 @@ describe('the Test Checker suggests essay scores', () => {
     const ws = createVirtualWorkspace('KaTuro');
     ws.handle.saveVirtualFile('Essays/Dela Cruz, Juan P. - Essay.txt', 'My name is Dela Cruz, Juan P. Mixtures are everywhere: salt water, air and soil are mixtures because their parts keep their own properties.');
     ws.handle.saveVirtualFile('Essays/Santos, Maria L. - Essay.txt', 'Mixture is two thing mix. Like halo-halo it have many thing inside and you can see them.');
+    ws.handle.saveVirtualFile('Essays/Rubric.txt', 'Content - 10 points. Language - 5 points.'); // in the folder, not an essay
     ws.files = ws.handle.getFiles();
     const prompts = [];
     callGeminiProxy.mockImplementation(async (req) => {
@@ -187,7 +206,7 @@ describe('the Test Checker suggests essay scores', () => {
       prompts.push(p);
       return { text: JSON.stringify({ scores: [{ criterion: 'Content', score: p.includes('halo-halo') ? 6 : 9, reason: 'Uses examples.' }, { criterion: 'Language', score: p.includes('halo-halo') ? 2 : 5, reason: 'Grammar.' }], feedback: 'Nice examples. Check your grammar.' }) };
     });
-    const res = await turn(ws, [{ id: 't1', tool: 'check_essays', label: 'Essays', args: { folder: 'Essays', criteria: [{ name: 'Content', points: 10 }, { name: 'Language', points: 5 }], question: 'What is a mixture?' } }]);
+    const res = await turn(ws, [{ id: 't1', tool: 'check_essays', label: 'Essays', args: { folder: 'Essays', rubricPath: 'Essays/Rubric.txt', criteria: [{ name: 'Content', points: 10 }, { name: 'Language', points: 5 }], question: 'What is a mixture?' } }]);
     expect(res.content, res.content).toMatch(/Checked 2 essay\(s\) with your criteria; average 11 of 15/);
     expect(res.content).toMatch(/SUGGESTED scores/);
     expect(res.content).toMatch(/Nothing was recorded/);
@@ -195,5 +214,26 @@ describe('the Test Checker suggests essay scores', () => {
     const sheet = res.artifacts.find((a) => a.type === 'sheet');
     expect(sheet.spec.sheets[0].rows.map((r) => r.slice(0, 4))).toEqual([['Dela Cruz, Juan P.', 9, 5, 14], ['Santos, Maria L.', 6, 2, 8]]);
     expect(agentOfTool('check_essays')?.id).toBe('test-checker');
+  });
+});
+
+describe('the shared pool', () => {
+  it('keeps the order, runs a few at a time, and stops starting jobs after one fails', async () => {
+    const { runPool } = await import('./pool');
+    let running = 0;
+    let most = 0;
+    const out = await runPool([1, 2, 3, 4, 5], 2, async (x) => { running += 1; most = Math.max(most, running); await new Promise((r) => setTimeout(r, 5)); running -= 1; return x * 10; });
+    expect(out).toEqual([10, 20, 30, 40, 50]);
+    expect(most).toBe(2);
+    const started = [];
+    await expect(runPool([1, 2, 3, 4, 5], 1, async (x) => { started.push(x); if (x === 2) throw new Error('AI off'); })).rejects.toThrow('AI off');
+    expect(started).toEqual([1, 2]);
+  });
+
+  it('a lesson plan that cannot be opened is asked about, not a raw error', async () => {
+    const { findLesson } = await import('../agents/lessonHandoff');
+    await expect(findLesson({ lessonPath: 'Lessons/Missing.docx', ctx: { readParsed: async () => { throw new Error('File not found'); } } })).rejects.toMatchObject({ code: 'NEEDS_INFO' });
+    const plain = await findLesson({ lessonPath: 'Lessons/Notes.docx', ctx: { readParsed: async () => ({ text: 'just notes' }) } });
+    expect(plain).toMatchObject({ title: 'Notes', path: 'Lessons/Notes.docx', competencies: [], objectives: [] });
   });
 });

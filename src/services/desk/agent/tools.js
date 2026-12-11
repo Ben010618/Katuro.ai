@@ -30,6 +30,7 @@ import { GROUNDING_RULES, verifySpec } from './grounding.js';
 import { buildConsolidatedSpec } from './consolidate.js';
 import { base64ToBytes } from '../../../utils/bytes.js';
 import * as Org from './organizeFolder.js';
+import { runPool } from './pool.js';
 import { lessonFromSpec, findLesson, lessonBrief } from '../agents/lessonHandoff.js';
 
 /** A DLL/DLP just written: its lesson for the next agents, and the next steps in the reply. */
@@ -533,7 +534,8 @@ export const TOOLS = {
     label: 'Make slides',
     description: 'The PowerPoint Maker: create a PowerPoint (.pptx) lesson presentation, optionally from workspace files. From a lesson plan (DLL/DLP): lessonPath = that file (or make it depend on the write_document task that writes the lesson); the slides follow its objectives and parts in order. animation: "fade" (default: slides fade in), "bullets" (also each bullet appears on a click, when the teacher asks for animation or one by one) or "none".',
     args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "lessonPath"?: string, "slideCount"?: number, "gradeLevel"?: string, "subject"?: string, "animation"?: "fade"|"bullets"|"none" }',
-    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation = 'fade' }, ctx, report, deps) {
+    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation: asked = 'fade' }, ctx, report, deps) {
+      const animation = ['fade', 'bullets', 'none'].includes(asked) ? asked : 'fade';
       const lesson = await findLesson({ lessonPath, deps, ctx });
       // The lesson plan itself is read too (a file this turn just wrote is read from the disk).
       const paths = [...new Set([...sourcePaths, ...(lesson?.path ? [lesson.path] : [])])];
@@ -542,7 +544,7 @@ export const TOOLS = {
       report('Writing the slides…');
       const raw = await ctx.llm({
         system: `You create clear, engaging DepEd classroom slide decks (MATATAG-aligned). Short bullets (max 6 per slide, max 12 words each), age-appropriate language, include an activity slide, a generalization slide and a short check-for-understanding slide.\n${GROUNDING_RULES}`,
-        prompt: `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (these objectives, in learner-friendly words), then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each.\n` : ''}About ${numberOr(slideCount, 10)} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`,
+        prompt: `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (the lesson's objectives, in learner-friendly words), then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each.\n` : ''}About ${numberOr(slideCount, 10)} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`,
         parts: visionParts,
         json: true,
         maxTokens: 8192,
@@ -601,19 +603,14 @@ export const TOOLS = {
       const photos = parsed.filter((x) => x.d?.needsVision && x.d.vision);
       const photoTables = new Map();
       if (photos.length) report(`Reading ${photos.length} photo(s)/scan(s)…`);
-      let nextPhoto = 0;
-      const worker = async () => {
-        while (nextPhoto < photos.length) {
-          const { p } = photos[nextPhoto++];
-          try {
-            const t = await extractTableWithAI(p, ctx, 'the main table (every row and column, including learner names and scores)');
-            photoTables.set(p, ctx.masker.unmask(t));
-          } catch (err) {
-            photoTables.set(p, { error: err?.message || 'could not be read' });
-          }
+      await runPool(photos, 3, async ({ p }) => {
+        try {
+          const t = await extractTableWithAI(p, ctx, 'the main table (every row and column, including learner names and scores)');
+          photoTables.set(p, ctx.masker.unmask(t));
+        } catch (err) {
+          photoTables.set(p, { error: err?.message || 'could not be read' });
         }
-      };
-      await Promise.all(Array.from({ length: Math.min(3, photos.length) }, worker));
+      });
 
       const entries = parsed.map(({ p, d, error }) => {
         if (error || !d) return { path: p, skipped: `Could not be read: ${error?.message || 'unknown error'}` };

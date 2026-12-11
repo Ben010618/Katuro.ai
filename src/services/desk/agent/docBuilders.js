@@ -10,6 +10,7 @@
  */
 
 import { normalizeDocumentSpec } from '../docSpec.js';
+import { runPool } from './pool.js';
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const PROCEDURES = [
@@ -63,23 +64,8 @@ export function apportion(total, weights) {
   return parts;
 }
 
-/** Runs async jobs with a concurrency cap; one retry per failed job. */
-async function parallel(items, limit, job) {
-  const out = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      try {
-        out[i] = await job(items[i], i);
-      } catch {
-        out[i] = await job(items[i], i); // one retry; a second failure propagates
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
+/** Runs async jobs with a concurrency cap; one retry per failed job (a second failure stops the pool). */
+const parallel = (items, limit, job) => runPool(items, limit, (x, i) => job(x, i).catch(() => job(x, i)));
 
 // ─────────────────────────── DLL ───────────────────────────
 
