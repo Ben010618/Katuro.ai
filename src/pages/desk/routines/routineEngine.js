@@ -143,6 +143,7 @@ function deskDeps({ user, profile, workspaceId }) {
       const result = await work;
       const s = useDeskStore.getState();
       if (result.artifacts?.length) s.addArtifacts(result.artifacts);
+      s.logAgentActivity(result.steps);
       if (result.createdFiles?.length || result.changedFiles) await s.refreshFiles();
       const steps = (result.steps || []).filter((st) => st.id !== 'plan');
       const needsInfo = /\*\*Needs your input\*\*/.test(result.content || '');

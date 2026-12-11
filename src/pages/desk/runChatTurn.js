@@ -81,6 +81,7 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
       s.setActiveArtifact(result.artifacts[0]);
       onOpenCanvas?.();
     }
+    s.logAgentActivity(result.steps);
     if (result.createdFiles.length || result.changedFiles) await s.refreshFiles();
 
     const failed = result.steps?.some((st) => st.status === 'error');

@@ -1,6 +1,6 @@
 # KaTuroDesk Agents — the teacher's admin team (Plan)
 
-Status: **plan, Phases 1 and 2 built.** Written 2026-12-10 from the teacher's workflow diagram
+Status: **plan, Phases 1 to 4 built.** Written 2026-12-10 from the teacher's workflow diagram
 ("Learning Materials Development and Assessment Workflow").
 
 ## 1. The idea
@@ -123,6 +123,22 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
    Nothing is added until the teacher says yes; then `add_memo_dates` adds the list the teacher saw
    (or the numbers picked) through the calendar's own `add_calendar_event` (no repeats).
 
+## 7c. The Dashboard (Phase 4)
+
+The **Dashboard** button in the top bar opens one screen, worked out by code on this computer
+(nothing is sent anywhere):
+
+- **What needs you**: files in the Inbox (click: the Doc Processing Head sorts them), approvals
+  waiting (Routines waiting for "Ask me first", a chat plan waiting for "Proceed"), learners below
+  75% on a skill in all classes, and the teacher's calendar entries of the next 7 days.
+- **Classes**: each class with a learner log: its mastery by skill (weakest first, a 75% mark on
+  each bar), the learners who need help and on which skills, and "Make the intervention plan".
+- **Your team this week**: each agent's jobs in the last 7 days (and how many did not finish) and
+  its last job. Kept in `agentActivity` (deskStore, saved on this computer): `{ at, tool, ok }`
+  per finished agent step of a chat turn or a routine card, the newest 300; no file or learner names.
+
+Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/DeskDashboard.jsx`.
+
 ## 7. Phases
 
 | Phase | What | Status |
@@ -130,7 +146,7 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
 | 1 | Team roster (who owns which tool), agent badge in the chat steps, skill tags on tests, learner log (pure code) | **Built** |
 | 2 | The loop: Test Checker → Test Encoder → Intervention Teacher. Recording a test writes the learner log; skills in the test report; the Intervention Teacher's `plan_intervention`; the Test Maker's re-test on chosen skills for chosen learners | **Built** |
 | 3 | the Doc Processing Head's Inbox and DepEd memo → calendar | **Built** |
-| 4 | Dashboard | |
+| 4 | Dashboard | **Built** |
 | 5 | Lesson Plan Maker → PowerPoint Maker → Test Maker hand-offs; slide animations; essay rubric checking | |
 
 Every phase ends with the review gate (reviewer agent loop until clean).

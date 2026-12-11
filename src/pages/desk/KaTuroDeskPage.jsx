@@ -18,6 +18,7 @@ import {
   Workflow,
   X,
   Bot,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import DeskFolderPanel from './DeskFolderPanel';
@@ -47,6 +48,8 @@ import { useRoutineScheduler } from './routines/routineEngine';
 import { useRoutineStore, routinesFor } from '../../store/routineStore';
 // The Routines window (and its Builder) loads only when the teacher opens it.
 const RoutinesModal = lazy(() => import('./routines/RoutinesModal'));
+// The Dashboard (learner logs, the team's week) loads only when the teacher opens it.
+const DeskDashboard = lazy(() => import('./agents/DeskDashboard'));
 import { setTalkContext } from './talkController';
 import { startWakeController } from './wakeController';
 import { prepareVoice } from '../../services/desk/voice/piperVoice';
@@ -109,6 +112,7 @@ export default function KaTuroDeskPage() {
   const [showClasses, setShowClasses] = useState(false);
   const [showTests, setShowTests] = useState(false);
   const [showRoutines, setShowRoutines] = useState(false);
+  const [showDashboard, setShowDashboard] = useState(false);
   // The KaTuro team screen: the first thing KaTuroDesk shows (unless turned off); the tour waits for it.
   const [showTeam, setShowTeam] = useState(startIntroDue);
   const [teamSeen, setTeamSeen] = useState(() => !startIntroDue());
@@ -320,6 +324,17 @@ export default function KaTuroDeskPage() {
       <TeachingAssistant user={user} profile={profile} onOpenClasses={() => setShowClasses(true)} />
       <MyClassesModal open={showClasses} onClose={() => setShowClasses(false)} />
       <TestsModal open={showTests} onClose={() => setShowTests(false)} onOpenCanvas={openCanvas} />
+      {showDashboard && (
+        <Suspense fallback={null}>
+          <DeskDashboard
+            onClose={() => setShowDashboard(false)}
+            onOpenRoutines={() => setShowRoutines(true)}
+            onOpenCalendar={() => setShowCalendar(true)}
+            onOpenCanvas={openCanvas}
+            routinesWaiting={routinesWaiting}
+          />
+        </Suspense>
+      )}
       {showRoutines && (
         <Suspense fallback={null}>
           <RoutinesModal open onClose={() => setShowRoutines(false)} user={user} profile={profile} />
@@ -395,6 +410,16 @@ export default function KaTuroDeskPage() {
           >
             <CalendarDays size={14} />
             <span className={navLabel}>{calendarLabel}</span>
+          </button>
+
+          <button
+            data-tour="dashboard"
+            onClick={() => setShowDashboard(true)}
+            title="Dashboard: each class's skills and who needs help, what is waiting for you, and what your team did this week"
+            className="flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-[#25352a] text-[#a4baa9] hover:text-white border border-transparent hover:border-[#2d3e33] transition"
+          >
+            <LayoutDashboard size={14} />
+            <span className={navLabel}>Dashboard</span>
           </button>
 
           <button

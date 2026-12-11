@@ -69,6 +69,11 @@ export const WHATS_NEW = [
     version: '1.29.0',
     steps: [
       {
+        target: 'dashboard',
+        title: 'New: your Dashboard',
+        body: 'One look at your week: Inbox files, what waits for your OK, each class\'s mastery by skill with the learners below 75%, your coming deadlines, and what each of your seven agents did.',
+      },
+      {
         target: 'team',
         title: 'New: your KaTuro team',
         body: 'Seven agents now share your admin work, from lesson plans to class records. Each step in the chat shows who is doing it. Open "My team" to meet them.',

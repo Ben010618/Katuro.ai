@@ -15,6 +15,7 @@ import {
 } from '../services/localFileSystem';
 
 import { createFileIndex } from '../services/desk/index/fileIndex';
+import { activityFromSteps, withActivity } from '../services/desk/agents/dashboard';
 import { setDefaultPaper as applyDefaultPaper, PAPER_SIZES } from '../services/desk/docSpec';
 
 /** The saved default paper, applied to the document engine as the store loads. */
@@ -84,6 +85,8 @@ export const useDeskStore = create(
 
       // Calendar (top bar → Calendar): the teacher's own schedules, notes and alarms.
       calendarEvents: [],
+      // What the agents did (Dashboard): { at, tool, ok } only, no file or learner names.
+      agentActivity: [],
 
       // The teacher's e-signature (PNG data URL). Saved only on this computer, never uploaded.
       eSignature: null,
@@ -341,6 +344,12 @@ export const useDeskStore = create(
         }));
       },
 
+      /** A finished turn's agent steps into the Dashboard's activity log. */
+      logAgentActivity: (steps) => {
+        const entries = activityFromSteps(steps);
+        if (entries.length) set((state) => ({ agentActivity: withActivity(state.agentActivity, entries) }));
+      },
+
       /** Patch one message by id (e.g. mark a plan as approved). */
       updateMessage: (id, patch) => set((state) => ({
         messages: state.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
@@ -480,6 +489,7 @@ export const useDeskStore = create(
         taskbarBadge: state.taskbarBadge,
         messageSound: state.messageSound,
         calendarEvents: state.calendarEvents,
+        agentActivity: state.agentActivity,
         scheduledTasks: state.scheduledTasks,
         eSignature: state.eSignature,
         myClasses: state.myClasses,
