@@ -197,6 +197,11 @@ describe('the Test Checker suggests essay scores', () => {
     expect(batch.map((b) => b.name)).toEqual(['Juan Dela Cruz', 'Maria Santos']);
     const titled = learnersOf(['Essay 1 - My Family - Juan Dela Cruz.docx', 'Essay 1 - My Family - Ana Reyes.docx']);
     expect(titled.map((b) => b.name)).toEqual(['Juan Dela Cruz', 'Ana Reyes']);
+    // One learner's essays: the shared part IS the name; it is the label and it is masked.
+    const same = learnersOf(['Juan Dela Cruz - Pre-test.docx', 'Juan Dela Cruz - Post-test.docx']);
+    expect(same.map((b) => b.name)).toEqual(['Juan Dela Cruz', 'Juan Dela Cruz']);
+    expect(same[0].parts).toContain('Juan Dela Cruz');
+    expect(batch[0].parts).toEqual(['Jose Rizal', 'Juan Dela Cruz']);
     // One file alone: whichever part is the name, all of them are masked.
     expect(learnersOf(['Jose Rizal - Juan Dela Cruz.docx'])[0].parts).toEqual(['Jose Rizal', 'Juan Dela Cruz']);
     const r = cleanEssayScores({ scores: [{ criterion: 'content and ideas', score: 12, reason: 'Clear.' }, { criterion: 'Organization', score: 3.3 }], feedback: 'Good start.' }, DEFAULT_RUBRIC);

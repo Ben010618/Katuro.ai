@@ -67,8 +67,11 @@ export function learnersOf(paths) {
   const shared = paths.length > 1 ? new Set(all[0].map((p) => p.toLowerCase()).filter((p) => all.every((parts) => parts.some((x) => x.toLowerCase() === p)))) : new Set();
   return paths.map((path, i) => {
     const own = all[i].filter((p) => !shared.has(p.toLowerCase()));
-    const parts = own.length ? own : all[i];
-    return { name: pickName(parts) || clean(fileName(path).replace(/\.[^.]+$/, '')), parts };
+    // The label comes from the file's own parts when one looks like a name; else from all of them
+    // (one learner's essays: "Juan Dela Cruz - Pre-test", "Juan Dela Cruz - Post-test").
+    const nameLike = own.filter((p) => p.includes(',') || nameWords(p) >= 2);
+    const name = pickName(nameLike.length ? nameLike : all[i]) || clean(fileName(path).replace(/\.[^.]+$/, ''));
+    return { name, parts: all[i] }; // every part, shared ones too, goes to the masker
   });
 }
 
