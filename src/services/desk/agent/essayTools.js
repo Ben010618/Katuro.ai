@@ -42,22 +42,38 @@ export function cleanRubric(raw) {
   return out.slice(0, 8);
 }
 
-// Words in an essay's file name that are not the learner's name ("Essay 1", "Final Output", "Sanaysay").
-const NOT_NAME = /\b(?:essays?|sanaysay|outputs?|activity|final|copy|draft|answers?|sagot|no|number|grade|gr|baitang|section|seksyon|sec|g\d{1,2}|\d+)\b\.?/gi;
+// Words in an essay's file name that are not the learner's name ("Essay 1", "Final Output", "Grade 7", "No. 2").
+// "No", "Gr", "G", "Sec" only before a number, so a name like "Noel Sec Cruz" stays whole.
+const NOT_NAME = /\b(?:essays?|sanaysay|outputs?|activity|final|copy|draft|answers?|sagot|number|grade|baitang|section|seksyon)\b\.?|\b(?:no|gr|g|sec)\.?\s*\d{1,3}\b|\b\d+\b/gi;
+const nameWords = (p) => p.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
 
-/**
- * The learner's name from the essay's file name: "Dela Cruz, Juan - Essay 1.docx", "Essay - Juan Dela Cruz.docx",
- * "Sanaysay_Maria Santos.docx", "Juan Dela Cruz-Essay.docx" → the name only (a hyphenated name stays whole).
- */
-export function learnerFromFile(path) {
+/** The parts of an essay's file name that may be the learner's name (split at " - ", without "Essay 1", "Grade 7"…). */
+export function nameParts(path) {
   const base = fileName(path).replace(/\.[^.]+$/, '').replace(/_+/g, ' ');
-  const parts = base.split(/\s+[-–]\s+/)
+  return base.split(/\s+[-–]\s+/)
     .map((part) => clean(part.replace(NOT_NAME, ' ').replace(/\(\s*[^\p{L})]*\)/gu, ' ').replace(/(^|\s)\.(?=\s|$)/g, ' ')).replace(/^[-–,.\s]+|[-–,\s]+$/g, ''))
     .filter((p) => /\p{L}{2,}/u.test(p));
-  // The part that looks like a name: "Dela Cruz, Juan", or two words or more; not a section ("Rizal - Juan Dela Cruz").
-  const words = (p) => p.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
-  return parts.find((p) => p.includes(',')) || parts.find((p) => words(p) >= 2) || parts[0] || clean(base);
 }
+
+/** The row label among a file's name parts: "Dela Cruz, Juan", else the part with the most words (a name over a one-word section). */
+const pickName = (parts) => parts.find((p) => p.includes(',')) || [...parts].sort((a, b) => nameWords(b) - nameWords(a))[0];
+
+/**
+ * Each essay's learner from the file names of the whole batch: the parts every file shares (a section,
+ * a title) are dropped first. → [{ name, parts }]; every part goes to the masker, so a wrong guess never leaks a name.
+ */
+export function learnersOf(paths) {
+  const all = paths.map(nameParts);
+  const shared = paths.length > 1 ? new Set(all[0].map((p) => p.toLowerCase()).filter((p) => all.every((parts) => parts.some((x) => x.toLowerCase() === p)))) : new Set();
+  return paths.map((path, i) => {
+    const own = all[i].filter((p) => !shared.has(p.toLowerCase()));
+    const parts = own.length ? own : all[i];
+    return { name: pickName(parts) || clean(fileName(path).replace(/\.[^.]+$/, '')), parts };
+  });
+}
+
+/** One essay's learner (a batch of one): "Dela Cruz, Juan - Essay 1.docx", "Essay - Juan Dela Cruz.docx" → the name. */
+export const learnerFromFile = (path) => learnersOf([path])[0].name;
 
 /**
  * The AI's scores, checked: one score per criterion, a multiple of 0.5 from 0 to its points; a missing
@@ -141,8 +157,10 @@ export const ESSAY_TOOLS = {
     async run({ paths = [], folder = '', rubricPath = '', criteria = [], question = '', gradeLevel = '', title = '' } = {}, ctx, report) {
       const files = essayPaths({ paths, folder, rubricPath }, ctx);
       const { rubric, source } = await chooseRubric({ criteria, rubricPath }, ctx, report);
-      const learners = files.map(learnerFromFile);
-      ctx.masker?.addNames?.(learners); // their names in the essays go to the AI as codes
+      const who = learnersOf(files);
+      const learners = who.map((w) => w.name);
+      // Every part of the file names that may be a name is masked (a wrong guess costs a word, never a name).
+      ctx.masker?.addNames?.([...new Set(who.flatMap((w) => [w.name, ...w.parts]))]);
 
       let done = 0;
       report(`Checking ${files.length} essay(s) with ${source}…`);

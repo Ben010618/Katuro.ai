@@ -16,7 +16,7 @@ import { WEIGHT_PRESETS } from '../depedGrading';
 import { QUIZ_FILE } from '../bubble/quiz';
 import { lessonFromSpec, lessonFromParsed, lessonSkills, lessonFromDeps, skillLabel } from '../agents/lessonHandoff';
 import { withMotion, bulletShapes } from '../generators/slideMotion';
-import { cleanRubric, learnerFromFile, cleanEssayScores, DEFAULT_RUBRIC } from './essayTools';
+import { cleanRubric, learnerFromFile, learnersOf, cleanEssayScores, DEFAULT_RUBRIC } from './essayTools';
 import { agentOfTool } from '../agents/roster';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
@@ -191,6 +191,14 @@ describe('the Test Checker suggests essay scores', () => {
     expect(['Essay - Juan Dela Cruz.docx', 'Sanaysay_Maria Santos.docx', 'Final Output - Ana Reyes.docx', 'Juan Dela Cruz-Essay.docx', 'Ana-Marie Cruz.docx', 'Reyes, Ben T. (Essay No. 2).pdf',
       'Juan Dela Cruz Essay No. 2.docx', 'Grade 7 - Juan Dela Cruz.docx', 'Rizal - Juan Dela Cruz.docx', 'G7 Rizal - Santos, Maria L. - Essay.docx'].map(learnerFromFile))
       .toEqual(['Juan Dela Cruz', 'Maria Santos', 'Ana Reyes', 'Juan Dela Cruz', 'Ana-Marie Cruz', 'Reyes, Ben T.', 'Juan Dela Cruz', 'Juan Dela Cruz', 'Juan Dela Cruz', 'Santos, Maria L.']);
+    expect(learnerFromFile('Noel Sec Cruz.docx')).toBe('Noel Sec Cruz');
+    // A batch: the parts every file shares (a two-word section, a title) are dropped; every other part is masked.
+    const batch = learnersOf(['Jose Rizal - Juan Dela Cruz.docx', 'Jose Rizal - Maria Santos.docx']);
+    expect(batch.map((b) => b.name)).toEqual(['Juan Dela Cruz', 'Maria Santos']);
+    const titled = learnersOf(['Essay 1 - My Family - Juan Dela Cruz.docx', 'Essay 1 - My Family - Ana Reyes.docx']);
+    expect(titled.map((b) => b.name)).toEqual(['Juan Dela Cruz', 'Ana Reyes']);
+    // One file alone: whichever part is the name, all of them are masked.
+    expect(learnersOf(['Jose Rizal - Juan Dela Cruz.docx'])[0].parts).toEqual(['Jose Rizal', 'Juan Dela Cruz']);
     const r = cleanEssayScores({ scores: [{ criterion: 'content and ideas', score: 12, reason: 'Clear.' }, { criterion: 'Organization', score: 3.3 }], feedback: 'Good start.' }, DEFAULT_RUBRIC);
     expect(r.scores.map((s) => s.score)).toEqual([10, 3.5, null]);
     expect(r.total).toBeNull();
