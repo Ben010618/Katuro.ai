@@ -11,20 +11,25 @@
  * Intervention Teacher) follow the lesson's own skills.
  */
 
+import { needsInfo } from '../agent/needsInfo.js';
+
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const MAX_SKILLS = 8;
 const COMPETENCY_ROW = /learning\s+competenc|competenc(y|ies)\s*\/\s*objectives|mga\s+kasanayan/i;
 const OBJECTIVE_HEAD = /^(?:[ivx]+\.\s*)?(?:objectives?|layunin|learning\s+objectives?|learning\s+competenc(?:y|ies)(?:\s*\/\s*objectives)?)\s*:?\s*$/i;
 // The part after the objectives: "II. Content", "Content:", "Subject Matter" (a whole heading, not "Content Standard: …").
-const NEXT_HEAD = /^(?:(?:ii|iii|iv|v|vi|vii)\.\s+\S|(?:content|nilalaman|subject\s+matter|learning\s+resources|procedures?|pamamaraan)\s*:?\s*$)/i;
+// Roman numerals in capitals only: "i. describe…", "ii. separate…" are objectives, not the next part.
+const NEXT_PART = /^(?:II|III|IV|V|VI|VII)\.\s+\S/;
+const NEXT_WORD = /^(?:content|nilalaman|subject\s+matter|learning\s+resources|procedures?|pamamaraan)\s*:?\s*$/i;
+const NEXT_HEAD = { test: (t) => NEXT_PART.test(t) || NEXT_WORD.test(t) };
 // Sections inside the objectives: "A. Content Standards", "C. Learning Competency (code)", "D. Objectives".
 const STANDARD = /^(?:[a-e]\.\s*)?(?:content|performance)\s+standards?\b/i;
 const COMPETENCY = /^(?:[a-e]\.\s*)?(?:most\s+essential\s+)?learning\s+competenc(?:y|ies)(?:\s*\/\s*objectives)?\b/i;
 const OBJECTIVES = /^(?:[a-e]\.\s*)?(?:specific\s+|learning\s+)?(?:objectives?|layunin)\b/i;
 // "(S7MT-Ia-1)", "S7MT-Ic-d-2", "[EN7LC-I-a-1]": a competency code (at least two dashes), kept out of a skill's label.
 const CODE = /[([]?\b[A-Z]{1,6}\d{1,2}[A-Z]{0,6}(?:-[A-Za-z0-9.]+){2,}\b[)\]]?/g;
-// A list marker: "-", "•", "1.", "2)", "a.", "(b)". Not the "2D" of "2D shapes" or the "3" of "3 states of matter".
-const MARKER = /^(?:[-•*]|\(?\d{1,2}[.)]|\(?[a-z][.)])\s+/i;
+// A list marker: "-", "•", "1.", "2)", "a.", "(b)", "iii.". Not the "2D" of "2D shapes" or the "3" of "3 states of matter".
+const MARKER = /^(?:[-•*]|\(?\d{1,2}[.)]|\(?(?:[a-z]|ii|iii|iv|vi|vii|viii|ix)[.)])\s+/i;
 
 /** A short skill label from a competency line: no list marker, no "Monday:", no code, at most 120 characters. */
 export function skillLabel(line) {
@@ -140,9 +145,7 @@ export async function findLesson({ lessonPath = '', deps, ctx }) {
   try {
     parsed = await ctx.readParsed(lessonPath);
   } catch {
-    const e = new Error(`I could not open the lesson plan "${String(lessonPath).split('/').pop()}". Which file is it?`);
-    e.code = 'NEEDS_INFO';
-    throw e;
+    throw needsInfo(`I could not open the lesson plan "${String(lessonPath).split('/').pop()}". Which file is it?`);
   }
   // A lesson plan whose objectives KaTuro cannot find is still read as the source.
   return lessonFromParsed(parsed, { path: lessonPath })

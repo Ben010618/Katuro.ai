@@ -31,6 +31,7 @@ import { buildConsolidatedSpec } from './consolidate.js';
 import { base64ToBytes } from '../../../utils/bytes.js';
 import * as Org from './organizeFolder.js';
 import { runPool } from './pool.js';
+import { needsInfo } from './needsInfo.js';
 import { lessonFromSpec, findLesson, lessonBrief } from '../agents/lessonHandoff.js';
 
 /** A DLL/DLP just written: its lesson for the next agents, and the next steps in the reply. */
@@ -256,11 +257,7 @@ function allowedTextFor(ctx, ...parts) {
   return [ctx.teacher.facts, ...parts.map((p) => ctx.masker.unmask(String(p || '')))].join('\n');
 }
 
-export function needsInfo(question) {
-  const e = new Error(question);
-  e.code = 'NEEDS_INFO';
-  return e;
-}
+export { needsInfo };
 
 function numberOr(v, fallback) {
   const n = Number(v);

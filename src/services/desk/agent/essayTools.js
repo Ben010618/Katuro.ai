@@ -43,7 +43,7 @@ export function cleanRubric(raw) {
 }
 
 // Words in an essay's file name that are not the learner's name ("Essay 1", "Final Output", "Sanaysay").
-const NOT_NAME = /\b(?:essays?|sanaysay|outputs?|activity|final|copy|draft|answers?|sagot|no\.?|number|\d+)\b/gi;
+const NOT_NAME = /\b(?:essays?|sanaysay|outputs?|activity|final|copy|draft|answers?|sagot|no|number|grade|gr|baitang|section|seksyon|sec|g\d{1,2}|\d+)\b\.?/gi;
 
 /**
  * The learner's name from the essay's file name: "Dela Cruz, Juan - Essay 1.docx", "Essay - Juan Dela Cruz.docx",
@@ -51,8 +51,12 @@ const NOT_NAME = /\b(?:essays?|sanaysay|outputs?|activity|final|copy|draft|answe
  */
 export function learnerFromFile(path) {
   const base = fileName(path).replace(/\.[^.]+$/, '').replace(/_+/g, ' ');
-  const parts = base.split(/\s+[-–]\s+/).map((part) => clean(part.replace(NOT_NAME, ' ').replace(/\(\s*[^\p{L})]*\)/gu, ' ')).replace(/^[-–,\s]+|[-–,\s]+$/g, ''));
-  return parts.find((p) => /\p{L}{2,}/u.test(p)) || clean(base);
+  const parts = base.split(/\s+[-–]\s+/)
+    .map((part) => clean(part.replace(NOT_NAME, ' ').replace(/\(\s*[^\p{L})]*\)/gu, ' ').replace(/(^|\s)\.(?=\s|$)/g, ' ')).replace(/^[-–,.\s]+|[-–,\s]+$/g, ''))
+    .filter((p) => /\p{L}{2,}/u.test(p));
+  // The part that looks like a name: "Dela Cruz, Juan", or two words or more; not a section ("Rizal - Juan Dela Cruz").
+  const words = (p) => p.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
+  return parts.find((p) => p.includes(',')) || parts.find((p) => words(p) >= 2) || parts[0] || clean(base);
 }
 
 /**

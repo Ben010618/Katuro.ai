@@ -100,6 +100,9 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
     const inline = lessonFromParsed({ text: 'I. Objectives\nContent Standard: The learners demonstrate an understanding of heat.\nLearning Competency: Explain how heat moves (S7LT-IIIh-i-11)\nAt the end of the lesson, learners can:\n1. describe conduction;\nII. Content: Heat' });
     expect(inline).toMatchObject({ competencies: ['Explain how heat moves'], objectives: ['describe conduction'] });
     expect(lessonSkills(inline)).toEqual(['Explain how heat moves']);
+    // Lower-case roman numerals are objectives, not the next part.
+    expect(lessonFromParsed({ text: 'I. Objectives\nLearners can:\ni. describe a mixture\nii. separate a mixture\niii. value clean water\nII. Content\nMixtures' }).objectives)
+      .toEqual(['describe a mixture', 'separate a mixture', 'value clean water']);
   });
 
   it('the Test Maker tags every item with the lesson\'s competencies (from the lesson plan file)', async () => {
@@ -185,8 +188,9 @@ describe('the Test Checker suggests essay scores', () => {
       .toEqual([{ name: 'Content', points: 10, description: '' }, { name: 'Grammar', points: 5, description: '' }]);
     expect(learnerFromFile('Essays/Dela Cruz, Juan P. - Essay 1.docx')).toBe('Dela Cruz, Juan P.');
     expect(learnerFromFile('Essays/Santos_Maria essay.jpg')).toBe('Santos Maria');
-    expect(['Essay - Juan Dela Cruz.docx', 'Sanaysay_Maria Santos.docx', 'Final Output - Ana Reyes.docx', 'Juan Dela Cruz-Essay.docx', 'Ana-Marie Cruz.docx', 'Reyes, Ben T. (Essay No. 2).pdf'].map(learnerFromFile))
-      .toEqual(['Juan Dela Cruz', 'Maria Santos', 'Ana Reyes', 'Juan Dela Cruz', 'Ana-Marie Cruz', 'Reyes, Ben T.']);
+    expect(['Essay - Juan Dela Cruz.docx', 'Sanaysay_Maria Santos.docx', 'Final Output - Ana Reyes.docx', 'Juan Dela Cruz-Essay.docx', 'Ana-Marie Cruz.docx', 'Reyes, Ben T. (Essay No. 2).pdf',
+      'Juan Dela Cruz Essay No. 2.docx', 'Grade 7 - Juan Dela Cruz.docx', 'Rizal - Juan Dela Cruz.docx', 'G7 Rizal - Santos, Maria L. - Essay.docx'].map(learnerFromFile))
+      .toEqual(['Juan Dela Cruz', 'Maria Santos', 'Ana Reyes', 'Juan Dela Cruz', 'Ana-Marie Cruz', 'Reyes, Ben T.', 'Juan Dela Cruz', 'Juan Dela Cruz', 'Juan Dela Cruz', 'Santos, Maria L.']);
     const r = cleanEssayScores({ scores: [{ criterion: 'content and ideas', score: 12, reason: 'Clear.' }, { criterion: 'Organization', score: 3.3 }], feedback: 'Good start.' }, DEFAULT_RUBRIC);
     expect(r.scores.map((s) => s.score)).toEqual([10, 3.5, null]);
     expect(r.total).toBeNull();
