@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { checkRoutine, cleanRoutine, describeRoutine, exportRoutineText, importRoutineText } from './routine.js';
 import { advanceRun, createRun, decideRun, runSummary } from './runRoutine.js';
-import { cleanCondition, conditionMet, learnersBelow, suggestConditions } from './conditions.js';
+import { cleanCondition, conditionMet, conditionProblem, learnersBelow, suggestConditions } from './conditions.js';
 
 /** A row of cards; `when` = { index: condition } on the wire INTO that card. */
 function chain(items, when = {}) {
@@ -54,6 +54,12 @@ describe('KaturoBot Automation: conditions on wires', () => {
     expect(cleanCondition({ kind: 'minFiles', min: '900' })).toEqual({ kind: 'minFiles', min: 200 });
     expect(cleanCondition({ kind: 'days', days: [1, 1, 9, 'x'] })).toEqual({ kind: 'days', days: [1] });
     expect(cleanCondition({ kind: 'runCode', code: 'alert(1)' })).toBeNull();
+    // Empty stays empty, and the board asks for it instead of quietly saving "1 file" or "Mondays".
+    expect(cleanCondition({ kind: 'minFiles', min: '' })).toEqual({ kind: 'minFiles', min: null });
+    expect(cleanCondition({ kind: 'days', days: [] })).toEqual({ kind: 'days', days: [] });
+    expect(conditionProblem({ kind: 'days', days: [] }, 'do.fileInbox')).toMatch(/at least one day/);
+    expect(conditionProblem({ kind: 'minFiles', min: null }, 'get.folder')).toMatch(/number/);
+    expect(conditionProblem({ kind: 'days', days: [1] }, 'do.fileInbox')).toBe('');
     const r = chain([['when.manual'], ['do.intervention', { recordPath: REC }], ['do.test', { recordPath: REC, column: 'WW4', topic: 'Mixtures' }]], { 2: { kind: 'someoneBelow', extra: 'x' } });
     expect(r.wires[1]).toEqual({ from: 'c1', to: 'c2', when: { kind: 'someoneBelow' } });
     expect(importRoutineText(exportRoutineText(r)).routine.wires[1].when).toEqual({ kind: 'someoneBelow' });

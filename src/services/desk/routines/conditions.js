@@ -68,7 +68,7 @@ export const CONDITIONS = [
     kind: 'mentions',
     label: { en: 'Only when the result says these words', fil: 'Kapag sinasabi ng resulta ang mga salitang ito' },
     short: { en: 'says', fil: 'sinasabi' },
-    fields: [{ key: 'text', kind: 'text', max: 60, default: '', label: { en: 'Words', fil: 'Mga salita' } }],
+    fields: [{ key: 'text', kind: 'text', max: 60, default: '', label: { en: 'Words (looked for in the short result)', fil: 'Mga salita (hahanapin sa maikling resulta)' } }],
     fits: (fromType) => cardDef(fromType)?.kind === 'do',
     met: ({ step, cond }) => Boolean(cond.text) && String(step?.summary || '').toLowerCase().includes(String(cond.text).toLowerCase()),
   },
@@ -86,11 +86,12 @@ export function cleanCondition(raw) {
   for (const f of def.fields || []) {
     const v = raw[f.key];
     if (f.kind === 'number') {
-      const n = Math.round(Number(v));
-      out[f.key] = Number.isFinite(n) ? Math.max(f.min, Math.min(f.max, n)) : f.default;
+      // An empty box stays empty (null), so the board asks for a number instead of quietly using 1.
+      const n = v === '' || v == null ? NaN : Math.round(Number(v));
+      out[f.key] = Number.isFinite(n) ? Math.max(f.min, Math.min(f.max, n)) : null;
     } else if (f.kind === 'days') {
       const days = Array.isArray(v) ? [...new Set(v.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
-      out[f.key] = days.length ? days : f.default;
+      out[f.key] = days; // none picked stays none, and the board asks for a day
     } else {
       out[f.key] = clip(v, f.max || 60);
     }
@@ -136,6 +137,8 @@ export function conditionProblem(cond, fromType, lang = 'en') {
   const def = conditionDef(cond?.kind);
   if (!def) return '';
   if (def.kind === 'mentions' && !cond.text) return lang === 'fil' ? 'isulat ang mga salitang hahanapin sa resulta' : 'type the words to look for in the result';
+  if (def.kind === 'days' && !(Array.isArray(cond.days) && cond.days.length)) return lang === 'fil' ? 'pumili ng kahit isang araw' : 'pick at least one day';
+  if (def.kind === 'minFiles' && !(Number(cond.min) >= 1)) return lang === 'fil' ? 'mag-type ng bilang (1 o higit pa)' : 'type a number (1 or more)';
   if (def.fits(fromType)) return '';
   const card = say(cardDef(fromType)?.label, lang) || '?';
   return lang === 'fil'
