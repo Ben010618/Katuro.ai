@@ -1,5 +1,5 @@
 /**
- * templates.js — ready-made routines for the DepEd school year (Routines › Ready-made).
+ * templates.js — ready-made routines for the DepEd school year (KaturoBot Automation › Wiring Board › Ready-made).
  *
  * "Use this" makes the teacher's own copy, switched off. Files and folders are left for the
  * teacher to choose (KaTuro never guesses which file is the SF2 or which record is the class);

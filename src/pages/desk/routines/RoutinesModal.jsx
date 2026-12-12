@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Play, Pencil, Trash2, Upload, Download, Hand, Check, Wand2, Languages, Copy, Home, Bot } from 'lucide-react';
 import { useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { useRoutineStore, routinesFor } from '../../../store/routineStore';
@@ -81,6 +81,16 @@ export default function RoutinesModal({ open, onClose, onBack, initialTab = 'min
   const lists = useMemo(() => folderLists(workspace?.files || []), [workspace]);
   const [openedAt] = useState(() => Date.now()); // "on for 2+ weeks" is counted from when this window opened
   const going = useMemo(() => pilotText(pilotSummary(mine, history, meta, openedAt, lang), lang), [mine, history, meta, openedAt, lang]);
+
+  // Escape closes the board like the robot team screen (the Builder, when open, handles its own keys).
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; });
+  useEffect(() => {
+    if (!open || editing) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current?.(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, editing]);
 
   if (!open) return null;
   const setLang = (l) => { setLangState(l); saveLang(l); };

@@ -1,5 +1,5 @@
 /**
- * pilot.js — how routines are used on this computer (Routines › History › "How it is going").
+ * pilot.js — how routines are used on this computer (KaturoBot Automation › Wiring Board › History › "How it is going").
  * For the teacher, and for a pilot (docs/ROUTINES_PILOT.md): counts only, no learner names,
  * no file names, nothing sent anywhere; the teacher can copy the text to share it.
  *

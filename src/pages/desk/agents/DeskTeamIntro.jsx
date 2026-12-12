@@ -121,11 +121,11 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
 
             {onOpenBoard ? (
               <div className="kt-team-in mt-4 flex flex-wrap items-center justify-center gap-2" style={{ animationDelay: '0.2s' }}>
-                <button type="button" onClick={() => onOpenBoard('mine')} className="kt-team-go group inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold">
+                <button type="button" onClick={() => { if (!closing) onOpenBoard('mine'); }} className="kt-team-go group inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold">
                   <Workflow size={16} /> Open Wiring Board
                 </button>
                 {waiting > 0 ? (
-                  <button type="button" onClick={() => onOpenBoard('inbox')} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-400 text-amber-950 hover:bg-amber-300">
+                  <button type="button" onClick={() => { if (!closing) onOpenBoard('inbox'); }} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-400 text-amber-950 hover:bg-amber-300">
                     <Hand size={15} /> {waiting} waiting for your OK
                   </button>
                 ) : null}
@@ -175,7 +175,7 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
                 checked={atStart}
                 onChange={(e) => { setAtStart(e.target.checked); setTeamIntroOn(e.target.checked); }}
               />
-              Show my team when KaTuroDesk opens
+              Show my robots when KaTuroDesk opens
             </label>
             <button
               ref={startRef}
