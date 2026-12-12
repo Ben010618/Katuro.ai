@@ -10,9 +10,12 @@
  * settings and the folder's file and folder names are sent (as for every KaTuroDesk request);
  * no file contents.
  */
-import { CARDS, MAX_CARDS } from './catalog.js';
+import { CARDS, MAX_CARDS, cardDef } from './catalog.js';
 import { agentOfCard } from '../agents/roster.js';
 import { checkRoutine, cleanRoutine } from './routine.js';
+
+// A place's Wi-Fi name stays on this computer: the AI sees this instead, and the name is put back.
+const KEPT = '(kept on this computer)';
 
 const MAX_LIST = 150;
 const RELEVANT = /\.(xlsx|xlsm|xls|csv|tsv|docx|pdf|txt)$/i;
@@ -26,7 +29,7 @@ function catalogForAI() {
       if (f.kind === 'number' || f.kind === 'offset') return `${f.key}: whole number ${f.min}..${f.max}`;
       if (f.kind === 'time') return `${f.key}: "HH:MM"`;
       if (f.kind === 'date') return `${f.key}: "YYYY-MM-DD"`;
-      if (f.kind === 'wifi') return `${f.key}: the Wi-Fi name the teacher says (else "")`;
+      if (f.kind === 'wifi') return `${f.key}: the Wi-Fi name the teacher says, else keep ${JSON.stringify(KEPT)} as it is (else "")`;
       if (f.kind === 'file') return `${f.key}: a file path from FILES${f.records ? ' (in Records)' : ''}`;
       if (f.kind === 'folder') return `${f.key}: a folder path from FOLDERS`;
       return `${f.key}: short text`;
@@ -51,9 +54,26 @@ Rules:
 Reply with JSON only: {"name": string, "cards": [{"id": "c1", "type": string, "settings": object}], "wires": [{"from": "c1", "to": "c2", "when"?: object}], "message": string (one or two short sentences for the teacher, in their language)}`;
 
 /** The prompt: what the teacher said, the current routine (when changing it), files and folders. */
+const wifiKeys = (type) => (cardDef(type)?.fields || []).filter((f) => f.kind === 'wifi').map((f) => f.key);
+const hideWifi = (card) => {
+  const keys = wifiKeys(card.type);
+  if (!keys.length) return card.settings;
+  return { ...card.settings, ...Object.fromEntries(keys.filter((k) => card.settings?.[k]).map((k) => [k, KEPT])) };
+};
+/** The reply's cards with the hidden Wi-Fi names put back (same card, else the same kind of card). */
+function restoreWifi(cards, current) {
+  const before = current?.cards || [];
+  return cards.map((c) => {
+    const keys = c && typeof c === 'object' ? wifiKeys(c.type) : [];
+    if (!keys.some((k) => c.settings?.[k] === KEPT)) return c;
+    const old = before.find((b) => b.id === c.id && b.type === c.type) || before.find((b) => b.type === c.type);
+    return { ...c, settings: { ...c.settings, ...Object.fromEntries(keys.filter((k) => c.settings[k] === KEPT).map((k) => [k, old?.settings?.[k] || ''])) } };
+  });
+}
+
 export function talkPrompt(text, current, { files = [], folders = [] } = {}) {
   const list = (arr) => arr.slice(0, MAX_LIST).map((p) => `- ${p}`).join('\n') || '(none)';
-  const now = current?.cards?.length > 1 ? `\nCURRENT ROUTINE (change it as asked; keep what they did not ask to change):\n${JSON.stringify({ name: current.name, cards: current.cards.map(({ id, type, settings }) => ({ id, type, settings })), wires: current.wires })}\n` : '';
+  const now = current?.cards?.length > 1 ? `\nCURRENT ROUTINE (change it as asked; keep what they did not ask to change):\n${JSON.stringify({ name: current.name, cards: current.cards.map((c) => ({ id: c.id, type: c.type, settings: hideWifi(c) })), wires: current.wires })}\n` : '';
   return `TEACHER: ${String(text).slice(0, 400)}\n${now}\nFILES:\n${list(files.filter((p) => RELEVANT.test(p)))}\n\nFOLDERS:\n${list(folders)}`;
 }
 
@@ -65,7 +85,7 @@ export async function talkToRoutine(text, current, ask, ctx = {}) {
   if (!String(text || '').trim()) throw new Error('Say what the routine should do.');
   const reply = await ask(TALK_SYSTEM, talkPrompt(text, current, ctx));
   if (!reply || typeof reply !== 'object' || !Array.isArray(reply.cards)) throw new Error('KaTuro could not draw that routine. Try saying it another way, or build it from the cards.');
-  const { routine, dropped } = cleanRoutine({ ...reply, id: current?.id, enabled: false });
+  const { routine, dropped } = cleanRoutine({ ...reply, cards: restoreWifi(reply.cards, current), id: current?.id, enabled: false });
   if (!routine.cards.length) throw new Error('KaTuro could not draw that routine. Try saying it another way, or build it from the cards.');
   const problems = checkRoutine(routine);
   const parts = [String(reply.message || '').slice(0, 300)];

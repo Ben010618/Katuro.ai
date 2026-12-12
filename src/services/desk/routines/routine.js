@@ -31,6 +31,12 @@ const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const cleanText = (v, max = MAX_TEXT) => String(v ?? '').replace(CONTROL, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const realDate = (raw) => {
+  if (!DATE.test(String(raw))) return false;
+  const [y, m, d] = String(raw).split('-').map(Number);
+  const t = new Date(y, m - 1, d);
+  return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d;
+};
 
 /**
  * A path inside the open folder, or '' when it is not one: no "..", no drive or root, no
@@ -82,7 +88,8 @@ function cleanSetting(field, raw) {
     case 'time':
       return TIME.test(String(raw)) ? { value: String(raw) } : { value: fallback, problem: 'is not a time (HH:MM)' };
     case 'date':
-      return DATE.test(String(raw)) && !Number.isNaN(Date.parse(String(raw))) ? { value: String(raw) } : { value: fallback, problem: 'is not a date' };
+      // A real day only: "2026-02-31" matches the pattern but is not on any calendar.
+      return realDate(raw) ? { value: String(raw) } : { value: fallback, problem: 'is not a date' };
     case 'wifi':
       return { value: cleanText(raw, 64) };
     case 'file': {

@@ -65,12 +65,16 @@ export function depedDates(event, activities = SCHOOL_ACTIVITIES) {
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
+/** A day (month from 0) at "HH:MM" local time, in ms, or null when the time is not one. */
+const at = (y, mo, d, time) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(time || ''));
+  return m ? new Date(y, mo, d, Number(m[1]), Number(m[2]), 0, 0).getTime() : null;
+};
+
 /** The moment a DepEd When card fires for one date (its offset and time applied), in ms. */
 export function depedFireAt(date, settings) {
   const day = parseDay(date);
-  const m = /^(\d{2}):(\d{2})$/.exec(String(settings?.time || ''));
-  if (!day || !m) return null;
-  return new Date(day.y, day.mo, day.d + (Number(settings.offsetDays) || 0), Number(m[1]), Number(m[2]), 0, 0).getTime();
+  return day ? at(day.y, day.mo, day.d + (Number(settings?.offsetDays) || 0), settings?.time) : null;
 }
 
 /** The schedule.js form of a schedule When card. */
@@ -85,10 +89,6 @@ export function scheduleOf(settings, enabledAt) {
 }
 
 const dayKey = (ms) => toDateInput(new Date(ms));
-const at = (y, mo, d, time) => {
-  const m = /^(\d{2}):(\d{2})$/.exec(String(time || ''));
-  return m ? new Date(y, mo, d, Number(m[1]), Number(m[2]), 0, 0).getTime() : null;
-};
 
 /** The moments a date When card fires (once: one; every year: that day each year), with a key. */
 function dateMoments(settings, fromMs, toMs) {
@@ -100,10 +100,26 @@ function dateMoments(settings, fromMs, toMs) {
   }
   const out = [];
   for (let y = new Date(fromMs).getFullYear(); y <= new Date(toMs).getFullYear(); y++) {
+    // A yearly 29 February runs only in leap years (never on 1 March under the wrong key).
+    if (new Date(y, day.mo, day.d).getMonth() !== day.mo) continue;
     const t = at(y, day.mo, day.d, settings.time);
     if (t) out.push({ key: `date:${y}-${settings.date.slice(5)}`, at: t });
   }
   return out;
+}
+
+/**
+ * True when a place routine could run now if this computer is on its Wi-Fi: a chosen day, not
+ * before its time, and not run yet today. The engine asks Windows for the Wi-Fi only then.
+ */
+export function placeWaiting(routine, meta = {}, now = Date.now()) {
+  const card = whenCard(routine);
+  if (card?.type !== 'when.place' || !routine.enabled) return false;
+  const s = card.settings || {};
+  const today = new Date(now);
+  if ((meta.fired || []).includes(`place:${dayKey(now)}`) || !(s.days || []).includes(today.getDay())) return false;
+  const from = at(today.getFullYear(), today.getMonth(), today.getDate(), s.after || '00:00');
+  return !(from && now < from);
 }
 
 /** True when this computer is on the place's Wi-Fi (names compared without letter case or spaces around). */
@@ -204,15 +220,10 @@ export function dueNow(routine, meta = {}, { now = Date.now(), flatFiles = [], w
 
   if (card.type === 'when.place') {
     // wifi: the Wi-Fi names this computer is on now, or null when Windows did not say (nothing is decided).
-    if (!Array.isArray(wifi)) return null;
-    const today = new Date(now);
-    const key = `place:${dayKey(now)}`;
-    const fired = new Set(meta.fired || []);
-    if (fired.has(key) || !(s.days || []).includes(today.getDay())) return null;
-    const from = at(today.getFullYear(), today.getMonth(), today.getDate(), s.after || '00:00');
-    if (from && now < from) return null;
-    if (!onPlaceWifi(s, wifi)) return null;
-    return { trigger: { kind: 'place', at: now, title: String(s.wifi).slice(0, 64) }, meta: { ...meta, lastFireAt: now, fired: [...fired, key].slice(-200) } };
+    if (!Array.isArray(wifi) || !placeWaiting(routine, meta, now) || !onPlaceWifi(s, wifi)) return null;
+    // The title names no Wi-Fi: run history and summaries never carry the place's network name.
+    const fired = meta.fired || [];
+    return { trigger: { kind: 'place', at: now, title: 'the place you chose' }, meta: { ...meta, lastFireAt: now, fired: [...fired, `place:${dayKey(now)}`].slice(-200) } };
   }
 
   if (card.type === 'when.deped') {

@@ -15,8 +15,7 @@ import { runDeskAgentTurn } from '../../../services/deskAgentAI';
 import { flattenFileTree, findEntryByPath, readDirectoryRecursively } from '../../../services/localFileSystem';
 import { SYSTEM_DIRS } from '../../../services/desk/systemFolders';
 import { advanceRun, createRun, decideRun, runSummary } from '../../../services/desk/routines/runRoutine';
-import { dueNow, markSeen, watchedFolder } from '../../../services/desk/routines/triggers';
-import { whenCard } from '../../../services/desk/routines/routine';
+import { dueNow, markSeen, placeWaiting, watchedFolder } from '../../../services/desk/routines/triggers';
 import { beginBackgroundWork, endBackgroundWork, notify, summarize } from '../deskScheduler';
 import { withTimeout } from '../../../utils/withTimeout';
 
@@ -293,7 +292,8 @@ export function useRoutineScheduler({ user, profile }) {
             }
             if (!files) continue; // the folder is not there right now: nothing is decided
           }
-          const place = whenCard(r)?.type === 'when.place' ? await wifiNow() : null;
+          // Windows is asked for the Wi-Fi only when a place routine could run now (not every check).
+          const place = placeWaiting(r, useRoutineStore.getState().meta[r.id] || {}, Date.now()) ? await wifiNow() : null;
           const due = dueNow(r, useRoutineStore.getState().meta[r.id] || {}, { now: Date.now(), flatFiles: files, wifi: place });
           if (!due) continue;
           if (!due.trigger) {

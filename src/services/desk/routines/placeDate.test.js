@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import { checkRoutine, cleanRoutine } from './routine.js';
-import { dueNow, nextFireAt, onPlaceWifi } from './triggers.js';
+import { dueNow, nextFireAt, onPlaceWifi, placeWaiting } from './triggers.js';
+import { talkPrompt, talkToRoutine } from './talk.js';
 
 const require = createRequire(import.meta.url);
 const { parseSsids } = require('../../../../electron/wifiName.cjs');
@@ -56,11 +57,46 @@ There is 1 interface on the system:
     expect(dueNow(r, meta, { now: monday(5, 30), wifi: ['DepEd School WiFi'] })).toBeNull(); // too early
     expect(dueNow(r, meta, { now: monday(7), wifi: null })).toBeNull(); // Windows did not say: nothing decided
     const due = dueNow(r, meta, { now: monday(7), wifi: ['deped school wifi '] });
-    expect(due.trigger).toMatchObject({ kind: 'place', title: 'DepEd School WiFi' });
+    expect(due.trigger).toMatchObject({ kind: 'place', title: 'the place you chose' });
     expect(dueNow(r, due.meta, { now: monday(13), wifi: ['DepEd School WiFi'] })).toBeNull(); // once a day
     expect(dueNow(r, due.meta, { now: t(2026, 12, 15, 7), wifi: ['DepEd School WiFi'] })).not.toBeNull(); // the next day
     expect(dueNow(r, meta, { now: t(2026, 12, 13, 9), wifi: ['DepEd School WiFi'] })).toBeNull(); // a Sunday
     expect(onPlaceWifi({ wifi: '' }, ['x'])).toBe(false);
     expect(checkRoutine(routineWith('when.place', { wifi: '' })).map((p) => p.text).join(' ')).toMatch(/Wi-Fi name is needed/);
+  });
+});
+
+describe('review fixes: privacy, real dates, leap days, fewer Wi-Fi checks', () => {
+  const place = (extra = {}) => ({ id: 'r1', enabled: true, cards: [{ id: 'w', type: 'when.place', settings: { wifi: 'DepEd-Calauan-School', days: [0, 1, 2, 3, 4, 5, 6], after: '06:00', ...extra } }, { id: 'n', type: 'save.notify', settings: {} }], wires: [{ from: 'w', to: 'n' }] });
+
+  it('never puts the Wi-Fi name in the prompt, and puts it back from the reply', async () => {
+    const current = place();
+    expect(talkPrompt('also tell me', current)).not.toContain('DepEd-Calauan-School');
+    const ask = async (_sys, prompt) => JSON.parse(prompt.match(/CURRENT ROUTINE[^\n]*\n(.*)\n/)[1]);
+    const { routine } = await talkToRoutine('keep it', current, ask);
+    expect(routine.cards.find((c) => c.type === 'when.place').settings.wifi).toBe('DepEd-Calauan-School');
+  });
+
+  it('turns away dates that are not on the calendar', () => {
+    const { routine } = cleanRoutine({ cards: [{ id: 'd', type: 'when.date', settings: { date: '2026-02-31', time: '07:00' } }], wires: [] });
+    expect(routine.cards[0].settings.date).not.toBe('2026-02-31');
+  });
+
+  it('runs a yearly 29 February only in leap years', () => {
+    const r = { id: 'y', enabled: true, cards: [{ id: 'd', type: 'when.date', settings: { date: '2028-02-29', time: '07:00', repeat: 'yearly' } }], wires: [] };
+    const next = nextFireAt(r, { enabledAt: new Date(2027, 5, 1).getTime() }, new Date(2027, 5, 1).getTime());
+    expect(new Date(next).getFullYear()).toBe(2028);
+    expect(nextFireAt(r, { enabledAt: 1 }, new Date(2028, 2, 1).getTime())).toBeNull(); // not 1 March 2029
+  });
+
+  it('asks for the Wi-Fi only when the place routine could run, and names no network in the run', () => {
+    const r = place();
+    const morning = new Date(2026, 5, 1, 5, 0).getTime();
+    const later = new Date(2026, 5, 1, 9, 0).getTime();
+    expect(placeWaiting(r, {}, morning)).toBe(false);
+    expect(placeWaiting(r, {}, later)).toBe(true);
+    const due = dueNow(r, { enabledAt: 1 }, { now: later, wifi: ['DepEd-Calauan-School'] });
+    expect(due.trigger.title).not.toContain('DepEd');
+    expect(placeWaiting(r, due.meta, later + 60000)).toBe(false);
   });
 });
