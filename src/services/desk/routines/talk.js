@@ -11,6 +11,7 @@
  * no file contents.
  */
 import { CARDS, MAX_CARDS } from './catalog.js';
+import { agentOfCard } from '../agents/roster.js';
 import { checkRoutine, cleanRoutine } from './routine.js';
 
 const MAX_LIST = 150;
@@ -28,12 +29,13 @@ function catalogForAI() {
       if (f.kind === 'folder') return `${f.key}: a folder path from FOLDERS`;
       return `${f.key}: short text`;
     }).join('; ');
-    return `- ${c.type} [${c.kind}] takes ${c.accepts.length ? c.accepts.join('/') : 'nothing'} gives ${c.gives || 'nothing'}${c.changesRecords ? ' CHANGES A RECORD (needs ask.approve before it)' : ''} — ${c.label.en}: ${c.help.en}${fields ? ` Settings: ${fields}` : ''}`;
+    const robot = agentOfCard(c.type);
+    return `- ${c.type} [${c.kind}${robot ? `, robot: ${robot.name.en}` : ''}] takes ${c.accepts.length ? c.accepts.join('/') : 'nothing'} gives ${c.gives || 'nothing'}${c.changesRecords ? ' CHANGES A RECORD (needs ask.approve before it)' : ''} — ${c.label.en}: ${c.help.en}${fields ? ` Settings: ${fields}` : ''}`;
   }).join('\n');
 }
 
 export const TALK_SYSTEM = `You build KaTuro Routines for a Filipino DepEd teacher from what they say (English, Filipino or Taglish).
-A routine is a row of cards wired left to right. Use ONLY these cards and settings:
+A routine is a row of cards wired left to right. Each "do" card is a job of one of the teacher's robots (the teacher may name the robot: "Test Checker then Test Encoder"). Use ONLY these cards and settings:
 ${catalogForAI()}
 
 Rules:

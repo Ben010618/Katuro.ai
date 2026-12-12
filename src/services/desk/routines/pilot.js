@@ -25,6 +25,9 @@ export const MANUAL_MINUTES = {
   'do.submissionPack': 20,
   'do.fileInbox': 10,
   'do.dll': 45,
+  'do.slides': 60,
+  'do.test': 90,
+  'do.intervention': 45,
 };
 
 /**

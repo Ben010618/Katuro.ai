@@ -18,7 +18,7 @@
  * }
  */
 
-import { cardDef, say } from './catalog.js';
+import { cardDef, lessonOf, say } from './catalog.js';
 import { checkRoutine, cleanRoutine, clip, downstreamOf, newId, parentOf, runOrder } from './routine.js';
 import { withTimeout } from '../../../utils/withTimeout.js';
 
@@ -161,6 +161,9 @@ async function runCard(card, def, input, run, deps) {
       for (const f of def.fields || []) {
         if (f.kind === 'file' && s[f.key] && !deps.fileExists(s[f.key])) return { status: 'error', summary: `"${s[f.key]}" is not in your KaTuro folder any more. Choose it again on "${say(def.label)}".` };
       }
+      // A robot that needs a lesson plan, a topic or a class record from somewhere says so instead of guessing.
+      const missing = def.ready ? def.ready(s, input) : '';
+      if (missing) return { status: 'needs_info', summary: missing };
       const tasks = def.toTasks(s, input).map((t, i) => ({ id: t.id || `t${i + 1}`, tool: t.tool, args: t.args, dependsOn: t.dependsOn || [], label: say(def.label) }));
       const outputFolder = saveFolderAfter(run.routine, card.id);
       const res = await withTimeout(deps.runTasks(tasks, { label: say(def.label), outputFolder }), CARD_TIMEOUT_MS, 'This card took too long and was stopped.');
@@ -173,6 +176,9 @@ async function runCard(card, def, input, run, deps) {
       if (def.passThrough) output = input;
       else if (def.outputPaths) output = { plug: def.gives, paths: def.outputPaths(s).filter(Boolean) };
       else output = { plug: def.gives, paths: files.filter((p) => (def.keep ? def.keep.test(p) : true)) };
+      // The lesson plan goes on with the documents, so every robot after it can still follow it.
+      const lesson = output?.plug === 'docs' ? lessonOf(input) : '';
+      if (lesson && !output.lesson) output = { ...output, lesson };
       return { status: 'done', summary: res.summary, files, output };
     }
 

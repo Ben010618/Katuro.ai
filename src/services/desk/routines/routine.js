@@ -335,6 +335,10 @@ export function checkRoutine(routine, lang = 'en') {
     if (from && !fits(plug, def)) {
       const { want, gives } = plugWords(def, plug, lang);
       add(`${name(c)} needs ${want}, but ${name(from)} gives ${gives}.`, c.id);
+    } else if (def.needs) {
+      // A robot that works from what comes in OR from its own settings (a topic, a class record).
+      const need = def.needs(c.settings || {}, plug);
+      if (need) add(`${name(c)}: ${say(need, lang)}.`, c.id);
     }
   }
 

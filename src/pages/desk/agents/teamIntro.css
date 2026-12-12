@@ -33,7 +33,8 @@
 .kt-team .kt-team-go:focus-visible { box-shadow: 0 0 0 2px #070d1a, 0 0 0 4px #6ee7b7; }
 
 /* The app's UI font for the headings too (a clean, modern look). */
-.kt-team :is(h1, h2, h3) { font-family: var(--kt-font-ui); }
+.kt-team :is(h1, h2, h3),
+.kt-rules :is(h1, h2, h3) { font-family: var(--kt-font-ui); }
 
 /* A faint moving grid behind everything. */
 .kt-team-grid {

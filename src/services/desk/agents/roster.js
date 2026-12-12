@@ -37,7 +37,7 @@ export const AGENTS = [
     icon: 'Presentation',
     color: '#16a34a',
     tools: ['make_slides', 'edit_slides', 'slides_handout'],
-    cards: [],
+    cards: ['do.slides'],
   },
   {
     id: 'test-maker',
@@ -46,7 +46,7 @@ export const AGENTS = [
     icon: 'ClipboardList',
     color: '#c026d3',
     tools: ['make_test', 'bubble_quiz'],
-    cards: [],
+    cards: ['do.test'],
   },
   {
     id: 'test-checker',
@@ -77,7 +77,7 @@ export const AGENTS = [
     icon: 'HeartHandshake',
     color: '#e11d48',
     tools: ['plan_intervention', 'make_remedial_package', 'check_attendance'],
-    cards: ['do.attendance'],
+    cards: ['do.intervention', 'do.attendance'],
   },
 ];
 

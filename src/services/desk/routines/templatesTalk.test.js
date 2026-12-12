@@ -42,7 +42,7 @@ describe('talk to build', () => {
   const folders = ['Records', 'Lessons/Tests/G7/Quiz 1/Photos'];
 
   it('the AI is told the cards, the rules and only the file names (no contents)', () => {
-    expect(TALK_SYSTEM).toMatch(/do\.attendance \[do\] takes sheet gives docs/);
+    expect(TALK_SYSTEM).toMatch(/do\.attendance \[do, robot: Intervention Teacher\] takes sheet gives docs/);
     expect(TALK_SYSTEM).toMatch(/do\.typeScores .*CHANGES A RECORD/);
     expect(TALK_SYSTEM).toMatch(/Never invent a path/);
     const p = talkPrompt('every friday check attendance', null, { files, folders });

@@ -7,6 +7,7 @@ import { graphlib, layout } from '@dagrejs/dagre';
 import { cardDef, say } from '../../../services/desk/routines/catalog';
 import { cleanSettings, downstreamOf, fits, newCard, plugWords, plugsOf, runOrder, whenCard } from '../../../services/desk/routines/routine';
 import { DAY_NAMES } from '../../../services/desk/schedule/schedule';
+import { agentName, agentOfCard } from '../../../services/desk/agents/roster';
 
 export const FIL_DAYS = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'];
 export const CARD_W = 240;
@@ -145,6 +146,9 @@ export function cardLine(card, lang = 'en') {
     case 'do.reading': return [s.passageWords && `${s.passageWords} ${fil ? 'salita' : 'words'}`, s.questions && `${s.questions} ${fil ? 'tanong' : 'questions'}`, s.test].filter(Boolean).join(' · ');
     case 'do.classGrades': return [s.subject, s.gradeSection].filter(Boolean).join(' · ');
     case 'do.dll': return [s.subject, s.gradeLevel].filter(Boolean).join(' · ');
+    case 'do.slides': return s.topic || (fil ? 'Mula sa banghay-aralin bago nito' : 'From the lesson plan before it');
+    case 'do.test': return [base(s.recordPath) || (fil ? 'Pumili ng class record' : 'Pick the class record'), s.column].filter(Boolean).join(' · ');
+    case 'do.intervention': return s.recordPath ? base(s.recordPath) : (fil ? 'Ang class record bago nito' : 'The class record before it');
     case 'do.submissionPack': return s.title || '';
     case 'ask.approve': return s.note || (fil ? 'Hihintayin ang OK mo' : 'Waits for your OK');
     case 'save.folder': return s.folder ? base(s.folder) : (fil ? 'Pumili ng folder' : 'Pick a folder');
@@ -158,5 +162,6 @@ export function cardSentence(card, lang = 'en') {
   const def = cardDef(card.type);
   if (!def) return '';
   const line = cardLine(card, lang);
-  return `${say(def.label, lang)}${line ? `: ${line}` : ''}. ${say(def.help, lang)}`;
+  const robot = agentOfCard(card.type);
+  return `${robot ? `${agentName(robot, lang)}: ` : ''}${say(def.label, lang)}${line ? `: ${line}` : ''}. ${say(def.help, lang)}`;
 }

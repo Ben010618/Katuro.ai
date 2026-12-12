@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, MarkerType, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { X, Save, Play, LayoutList, Network, Wand2, Volume2, ArrowDown, ArrowLeft, Home, Languages, Check, Plus } from 'lucide-react';
+import { X, Save, Play, LayoutList, Network, Wand2, Volume2, ArrowDown, ArrowLeft, Home, Languages, Check, Plus, SlidersHorizontal } from 'lucide-react';
 import { KIND_STYLE, cardDef, say } from '../../../services/desk/routines/catalog';
 import { checkRoutine, describeRoutine, runOrder, shelf } from '../../../services/desk/routines/routine';
 import CardNode from './CardNode';
 import CardSettings from './CardSettings';
-import { KIND_COLOR, CARD_TEXT_2, T, cardColors, iconColors, primaryBtn as primary, textColor, speak, stopSpeaking } from './cardStyle';
+import { KIND_COLOR, CARD_TEXT_2, T, cardColors, iconColors, primaryBtn as primary, robotColors, textColor, speak, stopSpeaking } from './cardStyle';
 import CardIcon from './CardIcon';
 import { useMinWidth } from '../useDeskWindow';
+import { AGENTS, agentName, agentOfCard } from '../../../services/desk/agents/roster';
+import AgentAvatar from '../agents/AgentAvatar';
+import AgentRulesPanel from '../agents/AgentRulesPanel';
+import '../agents/teamIntro.css';
 import { addCard, arrange, canConnect, cardLine, cardSentence, connect, disconnect, removeCard, setSettings, CARD_W, CARD_H } from './routineLayout';
 
 const nodeTypes = { card: CardNode };
@@ -20,12 +24,58 @@ const btn = 'inline-flex items-center gap-1 rounded-lg border border-gray-300 bg
 // Words beside a toolbar icon: hidden in a narrow window (the button's title still says it).
 const word = 'hidden md:inline';
 
-/** The card shelf: tap to add after the chosen card, or drag onto the canvas. */
-function Shelf({ lang, onAdd }) {
+/** One card on the shelf: tap to add after the chosen card, or drag onto the canvas. */
+function ShelfCard({ c, kind, lang, onAdd, robot = null }) {
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, c.type); e.dataTransfer.effectAllowed = 'move'; }}
+      onClick={() => onAdd(c.type)}
+      title={say(c.help, lang)}
+      className="flex w-full items-center gap-2 rounded-xl border-2 px-2 py-1.5 text-left hover:brightness-95"
+      style={robot ? robotColors(robot.color).card : cardColors(kind)}
+    >
+      {robot ? null : <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg" style={iconColors(kind)}><CardIcon name={c.icon} size={16} /></span>}
+      <span className="text-[11px] font-semibold leading-tight" style={robot ? robotColors(robot.color).text : textColor(kind)}>{say(c.label, lang)}</span>
+    </button>
+  );
+}
+
+/** The robots and their jobs (the green cards), each robot with its face and a Rules button. */
+function RobotShelf({ lang, onAdd, onRules }) {
+  return (
+    <section>
+      <h3 className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700">
+        <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: KIND_COLOR.do.icon }} aria-hidden="true" />
+        {T(lang, 'Robots', 'Mga robot')}
+      </h3>
+      <div className="space-y-2">
+        {AGENTS.map((robot) => (
+          <div key={robot.id} className="rounded-xl border border-gray-200 bg-white p-1.5">
+            <div className="mb-1 flex items-center gap-1.5">
+              <AgentAvatar agent={robot} size={26} />
+              <span className="min-w-0 flex-1 truncate text-[11px] font-bold text-gray-800">{agentName(robot, lang)}</span>
+              <button type="button" onClick={() => onRules(robot)} className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10px] font-semibold text-gray-600 hover:bg-gray-100" title={T(lang, `${agentName(robot, lang)}'s rules`, `Rules ng ${agentName(robot, lang)}`)}>
+                <SlidersHorizontal size={10} aria-hidden="true" /> Rules
+              </button>
+            </div>
+            <div className="space-y-1">
+              {robot.cards.map((type) => cardDef(type)).filter(Boolean).map((c) => <ShelfCard key={c.type} c={c} kind="do" lang={lang} onAdd={onAdd} robot={robot} />)}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The card shelf: triggers (When), what to read (Get), the robots, Ask me first and Save / send. */
+function Shelf({ lang, onAdd, onRules }) {
   const groups = shelf();
   return (
     <div className="space-y-3 p-3">
-      {Object.entries(groups).map(([kind, cards]) => (
+      {Object.entries(groups).map(([kind, cards]) => (kind === 'do' ? <RobotShelf key={kind} lang={lang} onAdd={onAdd} onRules={onRules} /> : (
         <section key={kind}>
           {/* The heading text follows the theme (readable in dark mode); the color square names the kind. */}
           <h3 className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700">
@@ -33,26 +83,10 @@ function Shelf({ lang, onAdd }) {
             {say(KIND_STYLE[kind].label, lang)}
           </h3>
           <div className="space-y-1">
-            {cards.map((c) => {
-              return (
-                <button
-                  key={c.type}
-                  type="button"
-                  draggable
-                  onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, c.type); e.dataTransfer.effectAllowed = 'move'; }}
-                  onClick={() => onAdd(c.type)}
-                  title={say(c.help, lang)}
-                  className="flex w-full items-center gap-2 rounded-xl border-2 px-2 py-1.5 text-left hover:brightness-95"
-                  style={cardColors(kind)}
-                >
-                  <span className="flex h-7 w-7 flex-none items-center justify-center rounded-lg" style={iconColors(kind)}><CardIcon name={c.icon} size={16} /></span>
-                  <span className="text-[11px] font-semibold leading-tight" style={textColor(kind)}>{say(c.label, lang)}</span>
-                </button>
-              );
-            })}
+            {cards.map((c) => <ShelfCard key={c.type} c={c} kind={kind} lang={lang} onAdd={onAdd} />)}
           </div>
         </section>
-      ))}
+      )))}
     </div>
   );
 }
@@ -64,11 +98,12 @@ function ListView({ draft, lang, selectedId, onSelect, statuses }) {
   const loose = draft.cards.filter((c) => !joined.has(c.id));
   const row = (c) => {
     const def = cardDef(c.type);
+    const robot = agentOfCard(c.type);
     return (
-      <button key={c.id} type="button" onClick={() => onSelect(c.id)} className={`flex w-full max-w-md items-center gap-3 rounded-2xl border-2 p-3 text-left ${selectedId === c.id ? 'ring-4 ring-emerald-400/60' : ''}`} style={cardColors(def.kind)}>
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl" style={iconColors(def.kind)}><CardIcon name={def.icon} size={22} /></span>
+      <button key={c.id} type="button" onClick={() => onSelect(c.id)} className={`flex w-full max-w-md items-center gap-3 rounded-2xl border-2 p-3 text-left ${selectedId === c.id ? 'ring-4 ring-emerald-400/60' : ''}`} style={robot ? robotColors(robot.color).card : cardColors(def.kind)}>
+        {robot ? <AgentAvatar agent={robot} size={40} /> : <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl" style={iconColors(def.kind)}><CardIcon name={def.icon} size={22} /></span>}
         <span className="min-w-0">
-          <span className="block text-[13px] font-semibold" style={textColor(def.kind)}>{say(def.label, lang)}</span>
+          <span className="block text-[13px] font-semibold" style={robot ? robotColors(robot.color).text : textColor(def.kind)}>{robot ? `${agentName(robot, lang)}: ` : ''}{say(def.label, lang)}</span>
           <span className="block truncate text-[11px]" style={{ color: CARD_TEXT_2 }}>{cardLine(c, lang)}</span>
         </span>
         {statuses[c.id] ? <Check size={18} className="ml-auto" style={{ color: KIND_COLOR.do.text }} aria-label="done" /> : null}
@@ -106,6 +141,15 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
   const [talkText, setTalkText] = useState('');
   const [talkBusy, setTalkBusy] = useState(false);
   const flow = useReactFlow();
+  // A robot's rules, opened from its card or the shelf (the same rules everywhere: KaturoBot Automation).
+  const [rulesFor, setRulesFor] = useState(null);
+  const openRules = useCallback((robot) => setRulesFor(robot), []);
+  useEffect(() => {
+    if (!rulesFor) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setRulesFor(null); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [rulesFor]);
   // The canvas follows the Desk's theme (its dots and zoom buttons).
   const [dark] = useState(() => typeof document !== 'undefined' && document.querySelector('.kt-neu')?.getAttribute('data-neu') === 'dark');
 
@@ -152,12 +196,13 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
     height: CARD_H,
     measured: { width: CARD_W, height: CARD_H },
     selected: c.id === selectedId,
-    data: { def: cardDef(c.type), line: cardLine(c, lang), lang, problem: problemsByCard.get(c.id)?.[0] || '', status: tryStatuses[c.id] || null },
-  })), [draft.cards, selectedId, lang, problemsByCard, tryStatuses]);
+    data: { def: cardDef(c.type), line: cardLine(c, lang), lang, problem: problemsByCard.get(c.id)?.[0] || '', status: tryStatuses[c.id] || null, robot: agentOfCard(c.type), onRules: openRules },
+  })), [draft.cards, selectedId, lang, problemsByCard, tryStatuses, openRules]);
 
   const edges = useMemo(() => draft.wires.map((w) => {
     const from = draft.cards.find((c) => c.id === w.from);
-    const color = (KIND_COLOR[cardDef(from?.type)?.kind] || KIND_COLOR.do).edge;
+    // A wire out of a robot has the robot's color: you see whose work flows along it.
+    const color = agentOfCard(from?.type)?.color || (KIND_COLOR[cardDef(from?.type)?.kind] || KIND_COLOR.do).edge;
     const id = `${w.from}>${w.to}`;
     return { id, source: w.from, target: w.to, type: 'smoothstep', selected: id === selectedEdge, animated: Boolean(trying), style: { stroke: color, strokeWidth: id === selectedEdge ? 5 : 3 }, markerEnd: { type: MarkerType.ArrowClosed, color } };
   }), [draft.wires, draft.cards, selectedEdge, trying]);
@@ -263,7 +308,7 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
   };
 
   return (
-    <div className="kt-layer z-[60] flex flex-col bg-white" role="dialog" aria-modal="true" aria-label={T(lang, 'Routine Builder', 'Routine Builder')}>
+    <div className="kt-layer z-[60] flex flex-col bg-white" role="dialog" aria-modal="true" aria-label={T(lang, 'Wiring Board: routine', 'Wiring Board: routine')}>
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2">
         <input value={draft.name} maxLength={80} onChange={(e) => update({ ...draft, name: e.target.value })} aria-label={T(lang, 'Routine name', 'Pangalan ng routine')} className="min-w-[12rem] flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-sm font-semibold text-gray-900" />
         {shelfFits ? null : (
@@ -291,7 +336,7 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
       <div className="relative flex min-h-0 flex-1">
         {showShelf ? (
           <aside className={`w-56 flex-none overflow-y-auto border-r border-gray-200 bg-gray-50 ${shelfFits ? '' : 'absolute inset-y-0 left-0 z-20 shadow-xl'}`} aria-label={T(lang, 'Cards you can add', 'Mga card na puwedeng idagdag')}>
-            <Shelf lang={lang} onAdd={(t) => { add(t); if (!shelfFits) setShelfOpen(false); }} />
+            <Shelf lang={lang} onAdd={(t) => { add(t); if (!shelfFits) setShelfOpen(false); }} onRules={openRules} />
           </aside>
         ) : null}
         <main className="relative min-w-0 flex-1" onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={(e) => { onDrop(e); setShelfOpen(false); }}>
@@ -346,10 +391,17 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
             problems={selected ? problemsByCard.get(selected.id) || [] : []}
             onChange={(patch) => update(setSettings(draft, selected.id, patch))}
             onRemove={() => { update(removeCard(draft, selected.id)); setSelectedId(null); }}
+            onRules={openRules}
           />
         </aside>
         ) : null}
       </div>
+
+      {rulesFor ? (
+        <div className="absolute inset-0 z-30">
+          <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={() => setRulesFor(null)} />
+        </div>
+      ) : null}
 
       <div className={`border-t px-4 py-2 text-[11px] ${problems.length ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`} role="status">
         {problems.length ? (

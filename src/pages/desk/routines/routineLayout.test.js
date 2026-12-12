@@ -72,6 +72,6 @@ describe('Routine Builder rules', () => {
     expect(checkRoutine(r).map((p) => p.text)).toEqual(expect.arrayContaining(['"Find frequent absences": Days in a row must be from 2 to 10.']));
     r = setSettings(r, att.id, { minConsecutive: '4' });
     expect(cardLine(r.cards.find((c) => c.id === att.id))).toBe('4+ days in a row');
-    expect(cardSentence(r.cards.find((c) => c.id === att.id), 'fil')).toMatch(/^Hanapin ang madalas lumiban: 4\+ araw na sunod-sunod\. /);
+    expect(cardSentence(r.cards.find((c) => c.id === att.id), 'fil')).toMatch(/^Guro sa Interbensyon: Hanapin ang madalas lumiban: 4\+ araw na sunod-sunod\. /);
   });
 });

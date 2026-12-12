@@ -6,12 +6,14 @@ import {
   Play, CalendarClock, CalendarDays, FolderInput, Sheet, BookOpenCheck, FolderOpen,
   UserX, BarChart3, Calculator, FileBadge, BookOpen, ScanLine, PencilLine,
   Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Workflow, Inbox,
+  Presentation, ClipboardList, HeartHandshake,
 } from 'lucide-react';
 
 const ICONS = {
   Play, CalendarClock, CalendarDays, FolderInput, Sheet, BookOpenCheck, FolderOpen,
   UserX, BarChart3, Calculator, FileBadge, BookOpen, ScanLine, PencilLine,
   Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Inbox,
+  Presentation, ClipboardList, HeartHandshake,
 };
 export const iconFor = (name) => ICONS[name] || Workflow;
 
@@ -37,6 +39,12 @@ export const cardColors = (kind) => ({ background: kc(kind).bg, borderColor: kc(
 export const iconColors = (kind) => ({ background: kc(kind).icon, color: '#ffffff' });
 export const chipColors = (kind) => ({ background: kc(kind).chip, color: kc(kind).chipText });
 export const textColor = (kind) => ({ color: kc(kind).text });
+/** A robot's job card: white with a wash of the robot's own color, its name chip in that color. */
+export const robotColors = (hex) => ({
+  card: { background: `linear-gradient(${hex}14, ${hex}14), #ffffff`, borderColor: hex },
+  chip: { background: `${hex}1f`, color: hex },
+  text: { color: '#111827' },
+});
 
 /** A run step's light: color + words. */
 export const STATUS_LIGHT = {

@@ -1,8 +1,10 @@
-import { Trash2, Volume2 } from 'lucide-react';
+import { Trash2, Volume2, SlidersHorizontal } from 'lucide-react';
 import { KIND_STYLE, say } from '../../../services/desk/routines/catalog';
 import { fieldShown } from '../../../services/desk/routines/routine';
 import { DAY_NAMES } from '../../../services/desk/schedule/schedule';
-import { chipColors, iconColors, speak } from './cardStyle';
+import { chipColors, iconColors, robotColors, speak } from './cardStyle';
+import { agentName, agentOfCard } from '../../../services/desk/agents/roster';
+import AgentAvatar from '../agents/AgentAvatar';
 import CardIcon from './CardIcon';
 import { cardSentence, FIL_DAYS } from './routineLayout';
 
@@ -74,21 +76,29 @@ function Field({ field, value, onChange, lang, files, folders }) {
 }
 
 /** The right-hand panel: the chosen card's settings, its problems, read aloud, remove. */
-export default function CardSettings({ card, def, lang, files, folders, problems, onChange, onRemove }) {
+export default function CardSettings({ card, def, lang, files, folders, problems, onChange, onRemove, onRules }) {
   if (!card || !def) {
     return <p className="p-4 text-xs text-gray-500">{lang === 'fil' ? 'Pumili ng card para makita ang mga setting nito.' : 'Choose a card to see its settings.'}</p>;
   }
+  const robot = agentOfCard(card.type);
   return (
     <div className="space-y-3 p-4">
       <div className="flex items-start gap-2">
-        <div className="flex h-10 w-10 flex-none items-center justify-center rounded-xl" style={iconColors(def.kind)}><CardIcon name={def.icon} size={22} /></div>
+        {robot ? <AgentAvatar agent={robot} size={40} /> : <div className="flex h-10 w-10 flex-none items-center justify-center rounded-xl" style={iconColors(def.kind)}><CardIcon name={def.icon} size={22} /></div>}
         <div className="min-w-0 flex-1">
-          <span className="inline-block rounded-full px-1.5 py-px text-[10px] font-bold uppercase" style={chipColors(def.kind)}>{say(KIND_STYLE[def.kind].label, lang)}</span>
+          <span className="inline-block rounded-full px-1.5 py-px text-[10px] font-bold uppercase" style={robot ? robotColors(robot.color).chip : chipColors(def.kind)}>{robot ? agentName(robot, lang) : say(KIND_STYLE[def.kind].label, lang)}</span>
           <h3 className="text-sm font-bold leading-tight text-gray-900">{say(def.label, lang)}</h3>
         </div>
         <button type="button" onClick={() => speak(cardSentence(card, lang), lang)} title={lang === 'fil' ? 'Basahin nang malakas' : 'Read aloud'} aria-label={lang === 'fil' ? 'Basahin nang malakas' : 'Read aloud'} className="rounded-lg p-1.5 text-gray-600 hover:bg-gray-100"><Volume2 size={16} /></button>
       </div>
       <p className="text-[11px] leading-snug text-gray-600">{say(def.help, lang)}</p>
+      {robot && onRules ? (
+        <button type="button" onClick={() => onRules(robot)} className="flex w-full items-center gap-2 rounded-lg border-2 px-2 py-1.5 text-left text-[11px] font-semibold hover:brightness-95" style={robotColors(robot.color).card}>
+          <SlidersHorizontal size={13} style={{ color: robot.color }} aria-hidden="true" />
+          <span className="flex-1 text-gray-800">{lang === 'fil' ? `Rules ng ${agentName(robot, lang)}` : `${agentName(robot, lang)}'s rules`}</span>
+          <span className="text-[10px] font-normal text-gray-600">{lang === 'fil' ? 'pareho sa lahat ng routine' : 'the same in every routine'}</span>
+        </button>
+      ) : null}
       {def.fields.filter((f) => fieldShown(f, card.settings)).map((f) => (
         <Field key={f.key} field={f} value={card.settings?.[f.key]} lang={lang} files={files} folders={folders} onChange={(v) => onChange({ [f.key]: v })} />
       ))}

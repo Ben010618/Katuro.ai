@@ -76,6 +76,12 @@ const WEIGHT_CHOICES = [
 /** One input path (first file of the plug) and all of them. */
 const one = (input) => input?.paths?.[0] || '';
 const all = (input) => (input?.paths || []).slice(0, 40);
+/**
+ * The lesson plan the robots before this one worked from, or ''. It travels down the wire
+ * (Lesson Plan Maker → PowerPoint Maker → Test Maker: the test still follows the lesson plan).
+ */
+export const lessonOf = (input) => (input?.plug === 'docs' ? input.lesson || (input.paths || []).find((p) => /\.docx$/i.test(p)) || '' : '');
+const lessonIn = lessonOf;
 /** A folder plug: either { folder } (a folder) or new files (paths). */
 const folderArgs = (input) => (input?.folder ? { folder: input.folder } : { paths: all(input) });
 const clean = (v) => String(v ?? '').trim();
@@ -315,6 +321,47 @@ export const CARDS = [
       F.text('topic', 'Topic or lessons', 'Paksa o aralin', { required: true }),
     ],
     toTasks: (s) => [{ tool: 'write_document', args: { docType: 'dll', title: `Daily Lesson Log – ${clean(s.subject)} ${clean(s.gradeLevel)}`.trim(), instructions: `Daily Lesson Log for ${clean(s.subject)}, ${clean(s.gradeLevel)}: ${clean(s.topic)}`, subject: clean(s.subject), gradeLevel: clean(s.gradeLevel) } }],
+  },
+  {
+    // The PowerPoint Maker: after the Lesson Plan Maker it follows that lesson plan; alone it needs a topic.
+    type: 'do.slides', kind: 'do', icon: 'Presentation', accepts: ['start', 'docs'], gives: 'docs', keep: /\.(pptx|pdf)$/i,
+    label: { en: 'Make slides', fil: 'Gumawa ng slides' },
+    help: { en: 'A PowerPoint for the lesson, with teacher notes. Joined after the Lesson Plan Maker, the slides follow that lesson plan\'s objectives and parts. Its rules (number of slides, animation, handout) come from the robot.', fil: 'PowerPoint para sa aralin, may notes para sa guro. Kapag kasunod ng Lesson Plan Maker, sinusundan ng slides ang mga layunin at bahagi ng banghay-aralin. Ang rules nito (ilang slide, animation, handout) ay mula sa robot.' },
+    fields: [
+      F.text('topic', 'Topic (not needed after a lesson plan)', 'Paksa (hindi kailangan kung may banghay-aralin bago nito)'),
+      F.text('subject', 'Subject', 'Asignatura'),
+      F.text('gradeLevel', 'Grade', 'Baitang'),
+    ],
+    needs: (s, plug) => (!clean(s.topic) && plug !== 'docs' ? { en: 'type the topic, or join it after a robot that makes documents (the Lesson Plan Maker)', fil: 'i-type ang paksa, o ikabit ito pagkatapos ng robot na gumagawa ng dokumento (ang Lesson Plan Maker)' } : null),
+    toTasks: (s, input) => [{ tool: 'make_slides', args: opt({ topic: clean(s.topic), subject: clean(s.subject), gradeLevel: clean(s.gradeLevel), lessonPath: lessonIn(input) }) }],
+    ready: (s, input) => (clean(s.topic) || lessonIn(input) ? '' : 'There was no lesson plan from the card before it, and no topic. Type the topic on "Make slides".'),
+  },
+  {
+    // The Test Maker: a test with bubble sheets for one class (its parts and TOS come from the robot's rules).
+    type: 'do.test', kind: 'do', icon: 'ClipboardList', accepts: ['start', 'docs'], gives: 'docs', keep: DOCS,
+    label: { en: 'Make a test', fil: 'Gumawa ng test' },
+    help: { en: 'A test paper, answer key and bubble sheets with each learner\'s name for one class. Joined after the Lesson Plan Maker, every item checks a skill from that lesson. The test parts and the TOS come from the robot\'s rules.', fil: 'Test paper, answer key at bubble sheet na may pangalan ng bawat mag-aaral para sa isang klase. Kapag kasunod ng Lesson Plan Maker, bawat item ay sumusukat sa kasanayan mula sa aralin. Ang mga bahagi ng test at TOS ay mula sa rules ng robot.' },
+    fields: [
+      F.file('recordPath', 'Class record (the class taking the test)', 'Class record (ang klaseng kukuha ng test)', RECORD, { required: true, records: true }),
+      F.text('column', 'Where the scores go (e.g. Written Work 3)', 'Saan ilalagay ang iskor (hal. Written Work 3)', { required: true }),
+      F.text('topic', 'Topic (not needed after a lesson plan)', 'Paksa (hindi kailangan kung may banghay-aralin bago nito)'),
+      F.number('items', 'Multiple choice items (empty: the robot\'s rules)', 'Bilang ng multiple choice (walang laman: ayon sa rules ng robot)', 1, 100),
+    ],
+    needs: (s, plug) => (!clean(s.topic) && plug !== 'docs' ? { en: 'type the topic, or join it after a robot that makes documents (the Lesson Plan Maker)', fil: 'i-type ang paksa, o ikabit ito pagkatapos ng robot na gumagawa ng dokumento (ang Lesson Plan Maker)' } : null),
+    toTasks: (s, input) => [{ tool: 'make_test', args: opt({ recordPath: clean(s.recordPath), column: clean(s.column), topic: clean(s.topic), items: s.items, lessonPath: lessonIn(input) }) }],
+    ready: (s, input) => (clean(s.topic) || lessonIn(input) ? '' : 'There was no lesson plan from the card before it, and no topic. Type the topic on "Make a test".'),
+  },
+  {
+    // The Intervention Teacher: after scores are typed into a class record, or on a schedule for a chosen class.
+    type: 'do.intervention', kind: 'do', icon: 'HeartHandshake', accepts: ['start', 'record'], gives: 'docs', keep: DOCS,
+    label: { en: 'Plan the intervention', fil: 'Planuhin ang interbensyon' },
+    help: { en: 'Finds the learners below 75% on a skill in the tests recorded so far and writes an Intervention Plan (Interventions folder). Joined after "Type scores into my class record", it uses that class.', fil: 'Hinahanap ang mga mag-aaral na mababa sa 75% sa isang kasanayan sa mga naitalang test at sumusulat ng Intervention Plan (folder na Interventions). Kapag kasunod ng "I-type ang iskor sa class record ko", ang klaseng iyon ang gagamitin.' },
+    fields: [
+      F.file('recordPath', 'Class record (not needed after typing scores)', 'Class record (hindi kailangan kung kasunod ng pag-type ng iskor)', RECORD, { records: true }),
+    ],
+    needs: (s, plug) => (!clean(s.recordPath) && plug !== 'record' ? { en: 'choose the class record, or join it after "Type scores into my class record"', fil: 'pumili ng class record, o ikabit ito pagkatapos ng "I-type ang iskor sa class record ko"' } : null),
+    toTasks: (s, input) => [{ tool: 'plan_intervention', args: opt({ recordPath: clean(s.recordPath) || (input?.plug === 'record' ? one(input) : '') }) }],
+    ready: (s, input) => (clean(s.recordPath) || (input?.plug === 'record' && one(input)) ? '' : 'There was no class record from the card before it. Choose the class record on "Plan the intervention".'),
   },
 
   // ── Ask ───────────────────────────────────────────────
