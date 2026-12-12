@@ -6,10 +6,12 @@
  */
 
 const LETTERS = 'ABCDEFGHIJ'.split('');
-const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const stripLetter = (s) => clean(s).replace(/^\(?[A-Ja-j][.)]\s+/, '');
+export const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+/** "B. Gold" / "(b) Gold" → "Gold" */
+export const stripLetter = (s) => clean(s).replace(/^\(?[A-Ja-j][.)]\s+/, '');
 const LEVELS = ['easy', 'average', 'difficult'];
-const level = (v) => {
+/** An item's level for the TOS: easy, average or difficult ("hard" is difficult; anything else average). */
+export const level = (v) => {
   const t = clean(v).toLowerCase();
   if (LEVELS.includes(t)) return t;
   return /hard|difficult/.test(t) ? 'difficult' : /easy/.test(t) ? 'easy' : 'average';
@@ -221,6 +223,16 @@ export function itemRanges(nums) {
   return out.join(', ');
 }
 
+/** Whole-number shares of 100 that add up to 100 (largest remainder): [1, 1, 1] → [34, 33, 33]. */
+export function sharesOf(counts) {
+  const total = counts.reduce((a, b) => a + b, 0) || 1;
+  const exact = counts.map((c) => (c * 100) / total);
+  const out = exact.map(Math.floor);
+  const order = exact.map((x, i) => [x - Math.floor(x), i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; k < 100 - out.reduce((a, b) => a + b, 0); k += 1) out[order[k % order.length][1]] += 1;
+  return out;
+}
+
 /**
  * The Table of Specifications, by code from the items: each skill, its number of items and
  * share, how many are easy / average / difficult, and where they are. → { columns, rows }
@@ -238,10 +250,11 @@ export function buildTos(test) {
   }
   const total = all.length;
   const count = (items, lv) => String(items.filter((it) => it.level === lv).length);
-  const rows = [...groups.values()].map(({ skill, items }) => {
+  const percents = sharesOf([...groups.values()].map((g) => g.items.length));
+  const rows = [...groups.values()].map(({ skill, items }, gi) => {
     const nums = items.map((it) => it.n).filter((x) => typeof x === 'number');
     const essays = items.map((it) => it.n).filter((x) => typeof x === 'string');
-    return [skill, String(items.length), `${Math.round((items.length / total) * 100)}%`, count(items, 'easy'), count(items, 'average'), count(items, 'difficult'), [itemRanges(nums), ...essays].filter(Boolean).join(', ')];
+    return [skill, String(items.length), `${percents[gi]}%`, count(items, 'easy'), count(items, 'average'), count(items, 'difficult'), [itemRanges(nums), ...essays].filter(Boolean).join(', ')];
   });
   rows.push(['Total', String(total), '100%', count(all, 'easy'), count(all, 'average'), count(all, 'difficult'), '']);
   return { columns: ['Competency / skill', 'No. of items', '%', 'Easy', 'Average', 'Difficult', 'Item numbers'], rows };

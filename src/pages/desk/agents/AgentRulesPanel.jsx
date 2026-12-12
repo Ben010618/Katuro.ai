@@ -25,11 +25,19 @@ function Toggle({ on, onChange, label }) {
 }
 
 function Stepper({ rule, value, onChange }) {
-  const set = (v) => onChange(cleanValue(rule, v));
+  // What is typed stays as typed ("1" on the way to "15"); it is checked when the box is left.
+  const [text, setText] = useState(null);
+  const set = (v) => { setText(null); onChange(cleanValue(rule, v)); };
   return (
     <span className="kt-rule-stepper" role="group" aria-label={rule.label}>
       <button type="button" aria-label="Less" onClick={() => set(value - 1)} disabled={value <= rule.min}><Minus size={13} /></button>
-      <input type="number" inputMode="numeric" min={rule.min} max={rule.max} value={value} aria-label={rule.label} onChange={(e) => set(e.target.value)} />
+      <input
+        type="number" inputMode="numeric" min={rule.min} max={rule.max} aria-label={rule.label}
+        value={text ?? value}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => { if (text !== null) set(text === '' ? value : text); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      />
       <button type="button" aria-label="More" onClick={() => set(value + 1)} disabled={value >= rule.max}><Plus size={13} /></button>
     </span>
   );
@@ -124,6 +132,9 @@ export default function AgentRulesPanel({ agent, onClose }) {
     return '';
   };
   const shown = (rule) => !forClass || rule.perClass;
+  // The bubble sheet holds up to 100 items (multiple choice, true or false, matching), for all classes and each class.
+  const sheetTotal = (cid) => ['mcItems', 'tfItems', 'matchItems'].reduce((n, k) => n + Number((cid && byClass[cid]?.[k] !== undefined ? byClass[cid][k] : values[k]) || 0), 0);
+  const tooMany = agent.id === 'test-maker' ? [ALL, ...Object.keys(byClass)].find((cid) => sheetTotal(cid) > 100) : undefined;
 
   return (
     <div className="kt-rules-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -166,9 +177,14 @@ export default function AgentRulesPanel({ agent, onClose }) {
         <footer className="kt-rules-foot">
           <button type="button" className="kt-rules-ghost" onClick={defaults}><RotateCcw size={13} /> {forClass ? 'Same as all classes' : 'Back to defaults'}</button>
           <span className="flex-1" />
+          {tooMany !== undefined && (
+            <span className="kt-rules-warn" role="alert">
+              {tooMany ? `${classLabel(classes.find((x) => x.id === tooMany) || { subject: 'One class' })}: ` : ''}over 100 bubble-sheet items ({sheetTotal(tooMany)}).
+            </span>
+          )}
           {saved && <span className="text-[12px] kt-team-accent flex items-center gap-1" role="status"><Check size={13} /> Saved</span>}
           <button type="button" className="kt-rules-ghost" onClick={onClose}>Close</button>
-          <button type="button" className="kt-team-go rounded-xl px-4 py-2 text-[13px] font-bold" onClick={save}>Save rules</button>
+          <button type="button" className="kt-team-go rounded-xl px-4 py-2 text-[13px] font-bold disabled:opacity-50" onClick={save} disabled={tooMany !== undefined}>Save rules</button>
         </footer>
       </aside>
     </div>

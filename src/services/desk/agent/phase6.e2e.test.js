@@ -17,7 +17,9 @@ import {
   AGENT_RULES, resolveRules, rulesReady, hasEditableRules, cleanValue, classOf, weekLabel, lessonPlaces,
   applyAgentRules, weekLessonPath, rulesBrief,
 } from '../agents/agentRules';
-import { partCounts, checkParts, bubbleParts, paperBlocks, keyBlocks, buildTos, essayRubric, itemRanges, objectiveCount } from './testParts';
+import { partCounts, checkParts, bubbleParts, paperBlocks, keyBlocks, buildTos, essayRubric, itemRanges, objectiveCount, sharesOf, level } from './testParts';
+import { validateTestJson } from './testTools';
+import { trapTab } from '../../../pages/desk/focusTrap';
 import { AGENTS } from '../agents/roster';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
@@ -91,6 +93,12 @@ describe("each robot's rules", () => {
     expect(lessonPlaces({ subject: 'Science', grade: '7' }, '2040-01-10')).toEqual({
       classFolder: 'Lessons/Science 7', weekFolder: 'Lessons/Science 7/Week of 2040-01-09', materials: 'Lessons/Science 7/Materials',
     });
+    // KaTuro's own file names ("_" for spaces) are found too.
+    expect(weekLessonPath(['Lessons/Science 7/W/DLL_Science_7_Week_3.docx'], 'Lessons/Science 7/W')).toBe('Lessons/Science 7/W/DLL_Science_7_Week_3.docx');
+    expect(weekLessonPath(['Lessons/Science 7/W/Detailed_Lesson_Plan_in_Science_7.docx'], 'Lessons/Science 7/W')).toBe('Lessons/Science 7/W/Detailed_Lesson_Plan_in_Science_7.docx');
+    // One class in My classes: another section never gets its own rules.
+    expect(classOf({ subject: 'Science', gradeLevel: 'Grade 7', section: 'Mabini' }, [classes[0]])).toEqual({ subject: 'Science', grade: '7' });
+    expect(classOf({ subject: 'Science', gradeLevel: 'Grade 7' }, [classes[0]])).toEqual({ subject: 'Science', grade: '7', id: 'a' });
     expect(weekLessonPath(['Lessons/Science 7/W/DLL - Science 7.docx', 'Lessons/Science 7/W/Slides.pptx', 'Lessons/Science 7/W/Test - X/T.docx', 'Lessons/Science 7/W/Notes.docx'], 'Lessons/Science 7/W'))
       .toBe('Lessons/Science 7/W/DLL - Science 7.docx');
   });
@@ -114,8 +122,11 @@ describe("each robot's rules", () => {
     expect(applyAgentRules('write_document', { docType: 'letter', instructions: 'x' }, env).args).toEqual({ docType: 'letter', instructions: 'x' });
 
     const test = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', items: 15 }, { stored: { 'test-maker': { values: { tfItems: 10, saveTo: 'tests' } } }, today: '2040-01-10', home: true });
-    expect(test.args).toMatchObject({ items: 15, choices: 4, tfItems: 10, matchItems: 0, tos: true });
+    expect(test.args).toMatchObject({ items: 15, choices: 4, tfItems: 0, matchItems: 0, tos: true });
     expect(test.args.testsFolder).toBeUndefined();
+    // Naming one part means only that part: "a 15-item true or false quiz".
+    const tfOnly = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', tfItems: 15 }, { stored: { 'test-maker': { values: { mcItems: 20, essayItems: 2 } } }, today: '2040-01-10', home: true });
+    expect(tfOnly.args).toMatchObject({ items: 0, tfItems: 15, matchItems: 0, idItems: 0, essayItems: 0 });
     expect(rulesBrief({ 'test-maker': { values: { tfItems: 10 } }, powerpoint: { values: { handout: true } } }, {}))
       .toMatch(/20 multiple choice \(A to D\), 10 true or false.*Table of Specifications/s);
   });
@@ -166,6 +177,37 @@ describe("the Test Maker's parts", () => {
     expect(tos.rows.find((r) => r[0] === 'Mixtures')).toEqual(['Mixtures', '5', '63%', '2', '2', '1', '1, 3-4, 7, E1']);
     expect(tos.rows.at(-1).slice(0, 3)).toEqual(['Total', '8', '100%']);
     expect(itemRanges([1, 2, 3, 5, 7, 8])).toBe('1-3, 5, 7-8');
+    // Shares add up to 100; one level reader for every part ("hard" is difficult).
+    expect(sharesOf([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(buildTos({ mc: [1, 2, 3].map((i) => ({ skill: `S${i}`, level: 'easy' })), tf: [], match: { items: [] }, id: [], essay: [] }).rows.slice(0, 3).map((r) => r[2])).toEqual(['34%', '33%', '33%']);
+    expect(level('Hard')).toBe('difficult');
+    expect(validateTestJson({ items: [{ question: 'Q', choices: ['a', 'b', 'c', 'd'], answer: 'A', level: 'hard' }] }, { items: 1, choices: 4 }).test.items[0].level).toBe('difficult');
+  });
+
+  it('over 100 bubble-sheet items: asks before any AI call', async () => {
+    useDeskStore.setState({ agentRules: { 'test-maker': { values: { mcItems: 90, tfItems: 20 }, saved: true } } });
+    const ws = await home();
+    const res = await turn(ws, [{ id: 't1', tool: 'make_test', label: 'Test', args: { recordPath: RECORD, topic: 'Mixtures', column: 'Written Work 2' } }]);
+    expect(res.content).toMatch(/holds up to 100 items.*110/s);
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+  });
+
+  it('the keyboard skips the controls behind an open panel, and reaches its class picker', () => {
+    const doc = { activeElement: null };
+    vi.stubGlobal('document', doc);
+    const el = (id, inert = false) => ({ id, closest: (sel) => (sel === '[inert]' && inert ? {} : null), focus() { doc.activeElement = this; } });
+    const items = [el('card', true), el('x'), el('cls'), el('save')];
+    const container = { querySelectorAll: (sel) => (sel.includes('select:not([disabled])') ? items : items.filter((x) => x.id !== 'cls')) };
+    const tab = (shiftKey = false) => trapTab({ key: 'Tab', shiftKey, preventDefault() {} }, container);
+    items[1].focus();
+    tab();
+    expect(doc.activeElement.id).toBe('cls');
+    items[3].focus();
+    tab();
+    expect(doc.activeElement.id).toBe('x');
+    tab(true);
+    expect(doc.activeElement.id).toBe('save');
+    vi.unstubAllGlobals();
   });
 
   it('end to end: the default rules put the test, key, TOS and parts sheets in the class\'s week folder', async () => {

@@ -556,14 +556,19 @@ export const TOOLS = {
       const artifacts = [{ type: 'slides', title: spec.title, subtitle: file.name, spec, files: [file], editable: false }];
       // The PowerPoint Maker's rule "also make a printable handout": 3 slides per page, lines for notes.
       let handoutLine = '';
+      const warnings = [...(checkedSlides.warnings || [])];
       if (handout === true) {
-        const made = await TOOLS.slides_handout.run({ path: file.path, perPage: 3 }, ctx, report);
-        artifacts.push(...made.artifacts);
-        handoutLine = ` and its handout (${made.artifacts[0].files[0].name})`;
+        try {
+          const made = await TOOLS.slides_handout.run({ path: file.path, perPage: 3 }, ctx, report);
+          artifacts.push(...made.artifacts);
+          handoutLine = ` and its handout (${made.artifacts[0].files[0].name})`;
+        } catch (err) {
+          warnings.push(`The handout could not be made (${err?.message || 'unknown error'}); ask "make a handout of ${file.name}" to try again.`);
+        }
       }
       return {
         summary: `Created ${file.name} (${spec.slides.length} slides${moving})${handoutLine}${lesson ? `, following ${lesson.title}` : ''}`,
-        warnings: checkedSlides.warnings,
+        warnings,
         artifacts,
       };
     },

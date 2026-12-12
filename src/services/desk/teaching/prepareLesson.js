@@ -6,15 +6,13 @@
 import { runDeskAgentTurn } from '../../deskAgentAI.js';
 import { flattenFileTree } from '../../localFileSystem.js';
 import { searchFile, termPattern } from '../agent/fileSearch.js';
-import { className, lessonFor, addDays, weekday } from './teachingDay.js';
+import { className, lessonFor, addDays, weekday, mondayOf, gradeNo } from './teachingDay.js';
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const gradeNo = (g) => String(g || '').replace(/^Grade\s*/i, '');
 const shortTopic = (t) => String(t || '').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 7).join(' ');
 const STOP = new Set(['the', 'and', 'with', 'from', 'their', 'that', 'this', 'into', 'based', 'some', 'using', 'such', 'other', 'learners', 'describe', 'identify', 'explain', 'demonstrate', 'understanding', 'different']);
 
-/** The Monday of a date's week. */
-export const mondayOf = (iso) => addDays(iso, -((weekday(iso) + 6) % 7));
+export { mondayOf };
 
 /** Where a lesson's files go. */
 export function lessonFolder(job) {

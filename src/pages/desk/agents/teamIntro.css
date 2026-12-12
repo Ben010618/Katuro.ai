@@ -127,6 +127,7 @@ button.kt-agent { width: 100%; text-align: left; cursor: pointer; font: inherit;
 }
 .kt-rules-class select { padding: 5px 8px; font-size: 12.5px; max-width: 100%; }
 .kt-rules-class select option { color: #0b1220; }
+.kt-rules-warn { font-size: 12px; color: #fde68a; }
 .kt-rules-note { margin: 8px 18px 0; font-size: 11.5px; color: #fde68a; }
 .kt-rules-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: grid; gap: 16px; align-content: start; }
 .kt-rule-list { display: grid; gap: 6px; }

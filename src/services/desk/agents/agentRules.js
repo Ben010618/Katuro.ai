@@ -8,6 +8,7 @@
  */
 import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
 import { LESSONS_DIR } from '../records/classRecords.js';
+import { mondayOf, gradeNo } from '../teaching/teachingDay.js';
 
 /** The two save places of the makers. */
 const SAVE_WEEK = ['week', 'The class and week folder (Lessons › Math 7 › Term 2 Week 3)'];
@@ -167,18 +168,7 @@ export const rulesReady = (agentId, stored = {}) => !hasEditableRules(agentId) |
 
 // ── The class and week folders ─────────────────────────────
 
-const gradeNo = (g) => String(g || '').replace(/^\s*(grade|baitang|g)\s*/i, '').trim();
 const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
-const addDays = (iso, n) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return t.toISOString().slice(0, 10);
-};
-const mondayOf = (iso) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return addDays(iso, -((day + 6) % 7));
-};
 
 /**
  * The class a job is for, from its subject and grade (or a class record's), matched to My classes
@@ -194,7 +184,8 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
   const grades = new Set(hits.map((c) => gradeNo(c.grade)));
   if (hits.length && grades.size === 1) {
     const sec = String(section || '').trim().toLowerCase();
-    const one = hits.length === 1 ? hits[0] : sec ? hits.find((c) => String(c.section || '').trim().toLowerCase() === sec) : null;
+    // A section given must be the class's own section (another section never gets this class's rules).
+    const one = sec ? hits.find((c) => String(c.section || '').trim().toLowerCase() === sec) : hits.length === 1 ? hits[0] : null;
     return { subject: hits[0].subject.trim(), grade: gradeNo(hits[0].grade), ...(one ? { id: one.id } : {}) };
   }
   return g ? { subject: String(subject).trim(), grade: g } : null;
@@ -224,7 +215,8 @@ export function weekLessonPath(files = [], weekFolder = '') {
   const plans = files
     .map((f) => (typeof f === 'string' ? f : f.path))
     .filter((p) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
-    .filter((p) => /\b(dll|dlp|lesson plan|lesson log|banghay)\b/i.test(p.split('/').pop()));
+    // KaTuro's own file names use "_" for spaces (DLL_Science_7_Week_3.docx).
+    .filter((p) => /\b(dll|dlp|lesson plan|lesson log|banghay)\b/i.test(p.split('/').pop().replace(/[_-]+/g, ' ')));
   return plans.sort().pop() || '';
 }
 
@@ -275,9 +267,12 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     const rec = recordClass(args.recordPath);
     const cls = classOf(rec || args, classes);
     const r = resolveRules('test-maker', stored, { teaching, classId: cls?.id || null });
-    if (!has(args.items)) out.items = r.mcItems;
+    // The parts: the teacher's when any is named ("a 15-item true or false quiz" is only that), else the rules'.
+    const COUNTS = { items: 'mcItems', tfItems: 'tfItems', matchItems: 'matchItems', idItems: 'idItems', essayItems: 'essayItems' };
+    const named = Object.keys(COUNTS).some((k) => has(args[k]));
+    for (const [arg, rule] of Object.entries(COUNTS)) if (!has(args[arg])) out[arg] = named ? 0 : r[rule];
     if (!has(args.choices)) out.choices = r.mcChoices;
-    for (const k of ['tfItems', 'matchItems', 'idItems', 'essayItems', 'essayPoints', 'mix', 'tos']) if (!has(args[k])) out[k] = r[k];
+    for (const k of ['essayPoints', 'mix', 'tos']) if (!has(args[k])) out[k] = r[k];
     const places = placesFor(cls);
     if (places && r.saveTo === 'week' && !has(args.testsFolder)) { out.testsFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
     if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.weekFolder;

@@ -526,6 +526,7 @@ export async function runDeskAgentTurn({
   /**
    * A task's arguments with its robot's rules filled in (My team), its week's lesson plan
    * (slides and tests) and a few files of the class's Materials folder (lesson plans, slides).
+   * → { args, weekFolder? }
    */
   async function withAgentRules(task) {
     const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
@@ -537,14 +538,13 @@ export async function runDeskAgentTurn({
     if (ruled.materials) {
       try {
         const { pickMaterials } = await import('../teaching/prepareLesson.js');
-        const words = [args.topic, args.title, args.instructions].filter(Boolean).join(' ');
+        // The job's own words (not the rule lines added to its instructions).
+        const words = [task.args?.topic, task.args?.title, task.args?.instructions].filter(Boolean).join(' ');
         const picked = await pickMaterials(ruled.materials, { text: words }, workspace, ctx.readParsed);
         if (picked.length) args.sourcePaths = picked;
       } catch { /* the job goes on without them */ }
     }
-    // KaTuro prepares the class's Materials folder next to its week folders.
-    if (ruled.weekFolder) await ctx.makeDir(`${ruled.weekFolder.replace(/\/[^/]+$/, '')}/Materials`).catch(() => {});
-    return args;
+    return { args, weekFolder: ruled.weekFolder };
   }
 
   // ── 2. Run tasks (parallel where independent) ─────────────
@@ -557,14 +557,17 @@ export async function runDeskAgentTurn({
       tasks,
       async (task, deps, report) => {
         const tool = TOOLS[task.tool];
-        const args = await withAgentRules(task);
+        const { args, weekFolder } = await withAgentRules(task);
         const folder = typeof args.outputFolder === 'string'
           ? args.outputFolder.replace(/^\/+|\/+$/g, '')
           : home && outputPlace(task.tool) !== outputFolder ? outputPlace(task.tool) : null;
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         const taskCtx = folder ? { ...ctx, saveOutput: (n, b, f, own) => ctx.saveOutput(n, b, f, own || folder), getOutputFolder: () => folder } : ctx;
-        return tool.run(args, taskCtx, report, deps);
+        const result = await tool.run(args, taskCtx, report, deps);
+        // KaTuro prepares the class's Materials folder next to its week folders (once a file was saved there).
+        if (weekFolder) await ctx.makeDir(`${weekFolder.replace(/\/[^/]+$/, '')}/Materials`).catch(() => {});
+        return result;
       },
       {
         concurrency: TASK_CONCURRENCY,

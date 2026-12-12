@@ -482,7 +482,7 @@ export const useDeskStore = create(
         // Settings added in later versions get their defaults.
         teachingSettings: { ...DEFAULT_TEACHING_SETTINGS, ...(persisted?.teachingSettings || {}) },
         teachingLog: { noClass: [], noClassFor: {}, repeat: {}, ...(persisted?.teachingLog || {}) },
-        agentRules: persisted?.agentRules && typeof persisted.agentRules === 'object' ? persisted.agentRules : {},
+        agentRules: persisted?.agentRules && typeof persisted.agentRules === 'object' && !Array.isArray(persisted.agentRules) ? persisted.agentRules : {},
         defaultPaper: applyPersistedPaper(persisted?.defaultPaper),
         speechSettings: { natural: true, replies: false, volume: 0.9, wake: false, wakeCustom: [], localVoices: {}, ...(persisted?.speechSettings || {}) },
       }),

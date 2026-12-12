@@ -20,11 +20,10 @@ import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
 import { readPlan } from './interventionTools.js';
 import { findLesson, lessonSkills, lessonBrief } from '../agents/lessonHandoff.js';
-import { partCounts, objectiveCount, hasParts, checkParts, partsPrompt, objectiveItems, bubbleParts, paperBlocks, keyBlocks, buildTos } from './testParts.js';
+import { clean, stripLetter, level, partCounts, objectiveCount, hasParts, checkParts, partsPrompt, objectiveItems, bubbleParts, paperBlocks, keyBlocks, buildTos } from './testParts.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
-const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const stripLetter = (s) => clean(s).replace(/^\(?[A-Ea-e][.)]\s+/, '');
+
 
 /**
  * The AI's test, checked: N items, each with a question, `choices` distinct non-empty choices
@@ -53,8 +52,7 @@ export function validateTestJson(raw, { items, choices }) {
       if (j >= 0) answer = letters[j];
     }
     if (!answer || !letters.includes(answer)) problems.push(`Item ${n}: the answer must be one of ${letters.join(', ')}.`);
-    const lv = clean(it?.level).toLowerCase();
-    return { question, choices: opts, answer, skill: clean(it?.skill).slice(0, 120), level: ['easy', 'difficult'].includes(lv) ? lv : 'average' };
+    return { question, choices: opts, answer, skill: clean(it?.skill).slice(0, 120), level: level(it?.level) };
   });
   if (problems.length) return { ok: false, problems };
   return { ok: true, test: { title: clean(raw?.title), directions: clean(raw?.directions), items: out } };
@@ -139,6 +137,11 @@ export const TEST_TOOLS = {
       const n = counts.mc;
       const k = counts.choices;
       const total = objectiveCount(counts);
+      // The bubble sheet's limits, checked before the AI writes anything (100 items; one A4 sheet).
+      const sheetParts = bubbleParts(counts);
+      const { sheetLayout } = await import('../bubble/layout.js');
+      const fit = sheetLayout({ paper: 'a4', perPage: 1, items: total, choices: k, parts: sheetParts });
+      if (total > 100 || !fit.ok) throw needsInfo(`A bubble sheet holds up to 100 items on one A4 page; this test has ${total} (${describeParts(counts)}). Use fewer items, or change the Test Maker's rules (My team → Test Maker).`);
 
       // 2. The class record: its learners (for the sheets) and the column the scores go to.
       report(`Reading ${recordPath.split('/').pop()}…`);
@@ -218,7 +221,6 @@ export const TEST_TOOLS = {
       if (given.length) for (const it of [...objective, ...test.id, ...test.essay]) it.skill = given.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
       const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
       const answerKey = objective.map((it) => it.answer);
-      const sheetParts = bubbleParts(counts);
 
       // 4. The folder: Lessons/Tests/<class>/<title> in the KaTuro folder, a free name.
       const B = await import('../bubble/quiz.js');

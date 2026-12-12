@@ -30,6 +30,10 @@ export { isoDay, toMin, addDays, clock };
 /** The time of a day's minute, as epoch ms (local time). */
 export const at = (iso, min) => { const [y, mo, d] = iso.split('-').map(Number); return new Date(y, mo - 1, d, Math.floor(min / 60), min % 60).getTime(); };
 export const weekday = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12).getDay(); };
+/** The Monday of a date's week. */
+export const mondayOf = (iso) => addDays(iso, -((weekday(iso) + 6) % 7));
+/** "Grade 7" / "G7" / "Baitang 7" → "7" */
+export const gradeNo = (g) => String(g || '').replace(/^\s*(grade|baitang|g)\s*/i, '').trim();
 /** "Science 7 – Rizal" */
 export const className = (c) => `${c.subject} ${String(c.grade || '').replace(/^Grade\s*/i, '')}${c.section ? ` – ${c.section}` : ''}`.replace(/\s+/g, ' ').trim();
 
