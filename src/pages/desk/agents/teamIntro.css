@@ -108,6 +108,7 @@ button.kt-agent { width: 100%; text-align: left; cursor: pointer; font: inherit;
 }
 .kt-agent-state.is-ready { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
 .kt-agent-state.is-new { color: #fde68a; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.08); }
+.kt-agent-power { display: inline-flex; align-items: center; gap: 3px; margin: 6px 0 0 6px; font-size: 10px; font-weight: 600; color: #94a3b8; }
 
 /* The robot's rules: a panel that slides in from the right (full width in a narrow window). */
 .kt-rules-scrim { position: absolute; inset: 0; z-index: 5; background: rgba(3, 7, 18, 0.55); display: flex; justify-content: flex-end; animation: ktTeamFade 0.2s ease both; }

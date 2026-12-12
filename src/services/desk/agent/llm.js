@@ -184,7 +184,7 @@ export async function callDeskLLM({
   maxTokens = 4096,
   temperature = 0.4,
   kind = 'task', // 'plan' | 'task'
-  tier, // 'fast' (flash-lite, small JSON jobs) | 'standard'; planner defaults to fast
+  tier, // 'fast' (flash-lite) | 'standard' | 'power' (PowerPoint Maker; the server uses its standard model for it); planner defaults to fast
   onText, // optional: receives the reply text as it streams in
 }) {
   const contents = buildContents({ system, history, prompt, parts });

@@ -38,6 +38,7 @@ export const AGENTS = [
     color: '#16a34a',
     tools: ['make_slides', 'edit_slides', 'slides_handout'],
     cards: ['do.slides'],
+    power: 'power', // the one robot given more AI power (see aiTierOf)
   },
   {
     id: 'test-maker',
@@ -100,6 +101,29 @@ export const agentOfTool = (tool) => byTool.get(tool) || null;
 /** The agent that owns a Routines card type ("do.itemAnalysis"), or null. */
 export const agentOfCard = (type) => byCard.get(type) || null;
 export const agentById = (id) => byId.get(id) || null;
+
+/**
+ * AI power per robot (KaturoBot Automation). The PowerPoint Maker gets more power (tier 'power',
+ * a longer reply); every other robot works lite and fast (tier 'fast'). The assistant's own tools
+ * keep their usual model (null). The server treats any tier but 'fast' as its standard model.
+ */
+export const aiTierOf = (tool) => {
+  const agent = byTool.get(tool);
+  return agent ? agent.power || 'fast' : null;
+};
+
+const hasImages = (parts) => Array.isArray(parts) && parts.some((p) => p && (p.inlineData || p.inline_data || p.fileData));
+
+/**
+ * A robot's AI call options: its tier, unless the call picks its own. Photos (answer sheets, essays)
+ * stay on the standard model, because a wrong reading means a wrong score.
+ */
+export function robotLLMOptions(tool, opts = {}) {
+  const tier = aiTierOf(tool);
+  if (!tier || opts.tier) return opts;
+  if (tier === 'power') return { ...opts, tier, maxTokens: Math.max(opts.maxTokens || 4096, 8192) };
+  return hasImages(opts.parts) ? opts : { ...opts, tier };
+}
 
 /** The agent's name in the teacher's language: "Test Checker", or "Tagawasto ng Pagsusulit" in Filipino. */
 export const agentName = (agent, lang = 'en') => (agent ? agent.name[lang] || agent.name.en : '');

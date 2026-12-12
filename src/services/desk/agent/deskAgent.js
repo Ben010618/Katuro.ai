@@ -46,6 +46,7 @@ import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isKaturoHome } from '../records/classRecords.js';
 import { applyAgentRules, weekLessonPath, rulesBrief } from '../agents/agentRules.js';
+import { robotLLMOptions } from '../agents/roster.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
@@ -564,7 +565,9 @@ export async function runDeskAgentTurn({
           : home && outputPlace(task.tool) !== outputFolder ? outputPlace(task.tool) : null;
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
-        const taskCtx = folder ? { ...ctx, saveOutput: (n, b, f, own) => ctx.saveOutput(n, b, f, own || folder), getOutputFolder: () => folder } : ctx;
+        // Each robot's AI power: lite and fast, more power for the PowerPoint Maker (roster.aiTierOf).
+        const taskCtx = { ...ctx, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
+        if (folder) Object.assign(taskCtx, { saveOutput: (n, b, f, own) => ctx.saveOutput(n, b, f, own || folder), getOutputFolder: () => folder });
         const result = await tool.run(args, taskCtx, report, deps);
         // KaTuro prepares the class's Materials folder next to its week folders (once a file was saved there).
         if (weekFolder) await ctx.makeDir(`${weekFolder.replace(/\/[^/]+$/, '')}/Materials`).catch(() => {});

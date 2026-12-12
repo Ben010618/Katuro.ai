@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Workflow, Hand } from 'lucide-react';
+import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Workflow, Hand, Zap, Feather } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { rulesReady } from '../../../services/desk/agents/agentRules';
 import AgentRulesPanel from './AgentRulesPanel';
@@ -32,6 +32,9 @@ function AgentCard({ agent, order, ready, onOpen }) {
         <span className="block text-[12px] leading-snug kt-team-body mt-0.5">{agent.job}</span>
         <span className={`kt-agent-state ${ready ? 'is-ready' : 'is-new'}`}>
           {ready ? <CheckCircle2 size={11} /> : <SlidersHorizontal size={11} />} {ready ? 'Ready · Rules' : 'Set up rules'}
+        </span>
+        <span className="kt-agent-power" title={agent.power ? 'This robot gets more AI power for richer work.' : 'This robot uses a lite, fast AI to save time and your daily limit.'}>
+          {agent.power ? <Zap size={10} aria-hidden="true" /> : <Feather size={10} aria-hidden="true" />} {agent.power ? 'Extra AI power' : 'Lite & fast AI'}
         </span>
       </span>
     </button>
