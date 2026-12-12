@@ -78,7 +78,7 @@ function Field({ field, value, onChange, lang, files, folders }) {
 /** The right-hand panel: the chosen card's settings, its problems, read aloud, remove. */
 export default function CardSettings({ card, def, lang, files, folders, problems, onChange, onRemove, onRules }) {
   if (!card || !def) {
-    return <p className="p-4 text-xs text-gray-500">{lang === 'fil' ? 'Pumili ng card para makita ang mga setting nito.' : 'Choose a card to see its settings.'}</p>;
+    return <p className="p-4 text-xs text-gray-500">{lang === 'fil' ? 'Pumili ng card para makita ang mga setting nito, o i-click ang kawad para lagyan ng kondisyon.' : 'Choose a card to see its settings, or click a wire to give it a condition.'}</p>;
   }
   const robot = agentOfCard(card.type);
   return (

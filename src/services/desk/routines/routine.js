@@ -16,6 +16,7 @@
  */
 
 import { CARDS, MAX_CARDS, MAX_TEXT, cardDef, say, PLUG_LABEL } from './catalog.js';
+import { cleanCondition, conditionProblem, describeCondition, resultCardFor } from './conditions.js';
 
 const ROUTINE_VERSION = 1;
 const MAX_NAME = 80;
@@ -169,7 +170,9 @@ export function cleanRoutine(raw) {
       continue;
     }
     const key = `${w.from}>${w.to}`;
-    if (!seen.has(key)) wires.push({ from: w.from, to: w.to });
+    // A wire may carry a condition (KaturoBot Automation): the card after it runs only when it holds.
+    const when = cleanCondition(w.when);
+    if (!seen.has(key)) wires.push({ from: w.from, to: w.to, ...(when ? { when } : {}) });
     seen.add(key);
   }
   return {
@@ -359,6 +362,14 @@ export function checkRoutine(routine, lang = 'en') {
     for (const c of cards) if (!reached.has(c.id) && cardDef(c.type)?.kind !== 'when' && (incoming.get(c.id) || []).length) add(`${name(c)} is in a loop or not reached from the "When" card.`, c.id);
   }
 
+  // A condition on a wire must be one the card before it can answer (from its result).
+  for (const w of wires) {
+    if (!w.when || !byId.has(w.to)) continue;
+    const from = resultCardFor({ cards, wires }, w.from);
+    const why = conditionProblem(w.when, from?.type, lang);
+    if (why) add(`${name(byId.get(w.to))}: the condition on its wire: ${why}.`, w.to);
+  }
+
   // A routine that watches a folder must not save into it (its own files would start it again).
   const watch = String(cards.find((c) => c.type === 'when.newFiles')?.settings?.folder || '').toLowerCase();
   if (watch) {
@@ -397,7 +408,10 @@ export function checkRoutine(routine, lang = 'en') {
 export function describeRoutine(routine, lang = 'en') {
   const order = runOrder(routine);
   if (!order.length) return '';
-  return order.map((c) => say(cardDef(c.type)?.label, lang)).join(' → ');
+  return order.map((c, i) => {
+    const cond = i ? routine.wires.find((w) => w.to === c.id)?.when : null;
+    return `${cond ? `(${lang === 'fil' ? 'kung' : 'if'} ${describeCondition(cond, lang)}) ` : ''}${say(cardDef(c.type)?.label, lang)}`;
+  }).join(' → ');
 }
 
 /** The catalog grouped by kind, for the card shelf. */

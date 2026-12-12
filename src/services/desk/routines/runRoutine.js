@@ -19,6 +19,7 @@
  */
 
 import { cardDef, lessonOf, say } from './catalog.js';
+import { conditionDef, conditionMet, resultCardFor } from './conditions.js';
 import { checkRoutine, cleanRoutine, clip, downstreamOf, newId, parentOf, runOrder } from './routine.js';
 import { withTimeout } from '../../../utils/withTimeout.js';
 
@@ -91,6 +92,12 @@ export async function advanceRun(input, deps, onChange = () => {}) {
     const parent = parentOf(routine, card.id);
     const parentStep = parent ? run.steps[parent] : null;
 
+    // A branch whose wire condition did not hold is "not needed": skipped, never an error.
+    if (parent && parentStep?.notNeeded) {
+      run = setStep(run, card.id, { status: 'skipped', notNeeded: true, summary: 'Not needed: the card before it was not needed.' });
+      onChange(run);
+      continue;
+    }
     if (parent && (!parentStep || STOPPED.has(parentStep.status))) {
       run = setStep(run, card.id, { status: 'skipped', summary: 'Skipped because the card before it did not finish.' });
       onChange(run);
@@ -107,6 +114,15 @@ export async function advanceRun(input, deps, onChange = () => {}) {
     }
 
     const input = parent ? run.outputs[parent] || null : null;
+    const cond = parent ? routine.wires.find((w) => w.from === parent && w.to === card.id)?.when : null;
+    if (cond) {
+      const from = resultCardFor(routine, parent);
+      if (!conditionMet(cond, { step: from ? run.steps[from.id] : null, output: input, now: now() })) {
+        run = setStep(run, card.id, { status: 'skipped', notNeeded: true, summary: `Not needed: its wire says "${say(conditionDef(cond.kind)?.label)}", and that was not so this time.` });
+        onChange(run);
+        continue;
+      }
+    }
     run = setStep(run, card.id, { status: 'running', startedAt: now() });
     onChange(run);
 
@@ -249,6 +265,7 @@ export function runSummary(run, lang = 'en') {
   const bad = steps.find((x) => x.s.status === 'error' || x.s.status === 'needs_info');
   if (bad) return `"${run.routineName}" stopped at "${say(cardDef(bad.c.type)?.label, lang)}": ${String(bad.s.summary || 'it could not finish').replace(/[.\s]+$/, '')}.`;
   const rejected = count('rejected');
+  const notNeeded = steps.filter((x) => x.s.notNeeded).length;
   const files = steps.flatMap((x) => x.s.files || []);
-  return `"${run.routineName}" finished${rejected ? ' (you did not approve one step, so the steps after it were skipped)' : ''}${files.length ? `: ${files.length} file(s) made or updated` : ''}.`;
+  return `"${run.routineName}" finished${rejected ? ' (you did not approve one step, so the steps after it were skipped)' : ''}${notNeeded ? ` (${notNeeded} step(s) not needed: a wire's condition was not met)` : ''}${files.length ? `: ${files.length} file(s) made or updated` : ''}.`;
 }

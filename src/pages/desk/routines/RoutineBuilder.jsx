@@ -6,6 +6,8 @@ import { KIND_STYLE, cardDef, say } from '../../../services/desk/routines/catalo
 import { checkRoutine, describeRoutine, runOrder, shelf } from '../../../services/desk/routines/routine';
 import CardNode from './CardNode';
 import CardSettings from './CardSettings';
+import WireSettings from './WireSettings';
+import { describeCondition } from '../../../services/desk/routines/conditions';
 import { KIND_COLOR, CARD_TEXT_2, T, cardColors, iconColors, primaryBtn as primary, robotColors, textColor, speak, stopSpeaking } from './cardStyle';
 import CardIcon from './CardIcon';
 import { useMinWidth } from '../useDeskWindow';
@@ -14,7 +16,7 @@ import AgentAvatar from '../agents/AgentAvatar';
 import AgentRulesPanel from '../agents/AgentRulesPanel';
 import { trapTab } from '../focusTrap';
 import '../agents/teamIntro.css';
-import { addCard, arrange, canConnect, cardLine, cardSentence, connect, disconnect, removeCard, setSettings, CARD_W, CARD_H } from './routineLayout';
+import { addCard, arrange, canConnect, cardLine, cardSentence, connect, disconnect, removeCard, setSettings, setWireCondition, CARD_W, CARD_H } from './routineLayout';
 
 const nodeTypes = { card: CardNode };
 const DRAG_TYPE = 'application/katuro-card';
@@ -215,8 +217,15 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
     // A wire out of a robot has the robot's color: you see whose work flows along it.
     const color = agentOfCard(from?.type)?.color || (KIND_COLOR[cardDef(from?.type)?.kind] || KIND_COLOR.do).edge;
     const id = `${w.from}>${w.to}`;
-    return { id, source: w.from, target: w.to, type: 'smoothstep', selected: id === selectedEdge, animated: Boolean(trying), style: { stroke: color, strokeWidth: id === selectedEdge ? 5 : 3 }, markerEnd: { type: MarkerType.ArrowClosed, color } };
-  }), [draft.wires, draft.cards, selectedEdge, trying]);
+    // A wire with a condition is dashed and says it ("if someone below 75%"); click a wire to set one.
+    const cond = w.when ? `${lang === 'fil' ? 'kung' : 'if'} ${describeCondition(w.when, lang)}` : '';
+    return {
+      id, source: w.from, target: w.to, type: 'smoothstep', selected: id === selectedEdge, animated: Boolean(trying), interactionWidth: 24,
+      style: { stroke: color, strokeWidth: id === selectedEdge ? 5 : 3, ...(cond ? { strokeDasharray: '7 5' } : {}) },
+      markerEnd: { type: MarkerType.ArrowClosed, color },
+      ...(cond ? { label: cond, labelStyle: { fill: '#111827', fontSize: 11, fontWeight: 600 }, labelBgStyle: { fill: '#fffbeb', stroke: color, strokeWidth: 1 }, labelBgPadding: [6, 3], labelBgBorderRadius: 8 } : {}),
+    };
+  }), [draft.wires, draft.cards, selectedEdge, trying, lang]);
 
   const onNodesChange = useCallback((changes) => {
     let next = null;
@@ -239,7 +248,10 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
     // Several wires removed at once (multi-select + Delete) are all removed: fold into one change.
     let next = null;
     for (const ch of changes) {
-      if (ch.type === 'select') setSelectedEdge(ch.selected ? ch.id : null);
+      if (ch.type === 'select') {
+        setSelectedEdge(ch.selected ? ch.id : null);
+        if (ch.selected) setSelectedId(null); // the panel shows the wire
+      }
       if (ch.type === 'remove') {
         const [from, to] = ch.id.split('>');
         next = disconnect(next || draft, from, to);
@@ -284,12 +296,13 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
   }, [add, flow]);
 
   const selected = draft.cards.find((c) => c.id === selectedId) || null;
+  const selectedWire = selectedEdge ? draft.wires.find((w) => `${w.from}>${w.to}` === selectedEdge) || null : null;
   // Narrow window: the card shelf opens as a drawer, and a card's settings slide in over the canvas.
   const shelfFits = useMinWidth(1024);
   const settingsFit = useMinWidth(768);
   const [shelfOpen, setShelfOpen] = useState(false);
   const showShelf = shelfFits || shelfOpen;
-  const showSettings = settingsFit || Boolean(selected);
+  const showSettings = settingsFit || Boolean(selected) || Boolean(selectedWire);
   const leaveOk = () => !dirty || window.confirm(T(lang, 'Leave without saving your changes?', 'Umalis nang hindi sine-save ang mga binago?'));
   // Back to the list of routines, or straight back to the KaTuroDesk screen.
   const close = () => { if (leaveOk()) onClose(); };
@@ -390,9 +403,18 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
         <aside className={`w-72 flex-none overflow-y-auto border-l border-gray-200 ${settingsFit ? '' : 'absolute inset-y-0 right-0 z-20 max-w-[90%] bg-white shadow-xl'}`} aria-label={T(lang, 'Card settings', 'Mga setting ng card')}>
           {settingsFit ? null : (
             <div className="flex justify-end border-b border-gray-100 px-2 py-1">
-              <button type="button" onClick={() => setSelectedId(null)} className={btn}><Check size={13} /> {T(lang, 'Done', 'Tapos')}</button>
+              <button type="button" onClick={() => { setSelectedId(null); setSelectedEdge(null); }} className={btn}><Check size={13} /> {T(lang, 'Done', 'Tapos')}</button>
             </div>
           )}
+          {selectedWire ? (
+            <WireSettings
+              routine={draft}
+              wire={selectedWire}
+              lang={lang}
+              onChange={(cond) => update(setWireCondition(draft, selectedWire.from, selectedWire.to, cond))}
+              onRemove={() => { update(disconnect(draft, selectedWire.from, selectedWire.to)); setSelectedEdge(null); }}
+            />
+          ) : (
           <CardSettings
             card={selected}
             def={selected ? cardDef(selected.type) : null}
@@ -404,6 +426,7 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
             onRemove={() => { update(removeCard(draft, selected.id)); setSelectedId(null); }}
             onRules={openRules}
           />
+          )}
         </aside>
         ) : null}
       </div>

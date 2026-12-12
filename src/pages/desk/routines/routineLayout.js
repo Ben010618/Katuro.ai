@@ -8,6 +8,7 @@ import { cardDef, say } from '../../../services/desk/routines/catalog';
 import { cleanSettings, downstreamOf, fits, newCard, plugWords, plugsOf, runOrder, whenCard } from '../../../services/desk/routines/routine';
 import { DAY_NAMES } from '../../../services/desk/schedule/schedule';
 import { agentName, agentOfCard } from '../../../services/desk/agents/roster';
+import { cleanCondition } from '../../../services/desk/routines/conditions';
 
 export const FIL_DAYS = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'];
 export const CARD_W = 240;
@@ -19,7 +20,8 @@ export function arrange(routine) {
   g.setGraph({ rankdir: 'LR', nodesep: 36, ranksep: 70, marginx: 20, marginy: 20 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const c of routine.cards) g.setNode(c.id, { width: CARD_W, height: CARD_H });
-  for (const w of routine.wires) g.setEdge(w.from, w.to);
+  // A wire with a condition gets room for its label between the two cards.
+  for (const w of routine.wires) g.setEdge(w.from, w.to, w.when ? { width: 150, height: 22, labelpos: 'c' } : {});
   layout(g);
   return {
     ...routine,
@@ -50,6 +52,22 @@ export function canConnect(routine, from, to, lang = 'en') {
 export const connect = (routine, from, to) => (canConnect(routine, from, to).ok ? { ...routine, wires: [...routine.wires, { from, to }] } : routine);
 
 export const disconnect = (routine, from, to) => ({ ...routine, wires: routine.wires.filter((w) => !(w.from === from && w.to === to)) });
+
+/**
+ * A wire's condition (KaturoBot Automation): null = always. Typed words stay as typed while the
+ * teacher types (cleaned on save); everything else is cleaned now.
+ */
+export function setWireCondition(routine, from, to, cond) {
+  const clean = cond ? cleanCondition(cond) : null;
+  if (clean && typeof cond.text === 'string') clean.text = cond.text.slice(0, 60);
+  return {
+    ...routine,
+    wires: routine.wires.map((w) => {
+      if (w.from !== from || w.to !== to) return w;
+      return clean ? { from, to, when: clean } : { from, to };
+    }),
+  };
+}
 
 /**
  * Adds a card. It is joined after `afterId` (or the last card in running order) when it fits;

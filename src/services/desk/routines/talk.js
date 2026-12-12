@@ -45,7 +45,8 @@ Rules:
 4. Never invent numbers the teacher did not say (passage words, questions, columns): leave them "".
 5. At most ${MAX_CARDS} cards. Keep it as short as possible.
 6. If the teacher asks for something no card can do, build what you can and say what is missing in "message".
-Reply with JSON only: {"name": string, "cards": [{"id": "c1", "type": string, "settings": object}], "wires": [{"from": "c1", "to": "c2"}], "message": string (one or two short sentences for the teacher, in their language)}`;
+7. A wire may carry a condition when the teacher says "only when / only if / kung": {"kind": "someoneBelow"} (after do.itemAnalysis or do.intervention: some learners below 75%), {"kind": "allClear"} (after do.checkPapers: every paper read clearly), {"kind": "minFiles", "min": n}, {"kind": "days", "days": [0-6]}, {"kind": "mentions", "text": "words"}. Leave it out otherwise.
+Reply with JSON only: {"name": string, "cards": [{"id": "c1", "type": string, "settings": object}], "wires": [{"from": "c1", "to": "c2", "when"?: object}], "message": string (one or two short sentences for the teacher, in their language)}`;
 
 /** The prompt: what the teacher said, the current routine (when changing it), files and folders. */
 export function talkPrompt(text, current, { files = [], folders = [] } = {}) {
