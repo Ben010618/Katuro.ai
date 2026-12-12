@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('katuroDeskApi', {
   getBackground: () => ipcRenderer.invoke('app:getBackground'),
   setBackground: (settings) => ipcRenderer.invoke('app:setBackground', settings),
   notify: (title, body, target) => ipcRenderer.invoke('app:notify', title, body, target),
+  wifiNames: () => ipcRenderer.invoke('net:wifiNames'),
   setUnreadBadge: (count, pngDataUrl) => ipcRenderer.invoke('app:setUnreadBadge', count, pngDataUrl),
   alarm: (title, body, id) => ipcRenderer.invoke('app:alarm', title, body, id),
   onNotificationClick: (callback) => {

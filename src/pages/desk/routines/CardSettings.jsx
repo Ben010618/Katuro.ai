@@ -1,4 +1,5 @@
-import { Trash2, Volume2, SlidersHorizontal } from 'lucide-react';
+import { useState } from 'react';
+import { Trash2, Volume2, SlidersHorizontal, Wifi } from 'lucide-react';
 import { KIND_STYLE, say } from '../../../services/desk/routines/catalog';
 import { fieldShown } from '../../../services/desk/routines/routine';
 import { DAY_NAMES } from '../../../services/desk/schedule/schedule';
@@ -14,6 +15,25 @@ const shortPath = (p) => {
   const parts = String(p).split('/');
   return parts.length > 2 ? `${parts.at(-1)}  ·  ${parts.slice(0, -1).join(' › ')}` : parts.join(' › ');
 };
+
+/** A place's Wi-Fi name: typed, or the one this computer is on now (desktop app). */
+function WifiField({ name, value, onChange, lang }) {
+  const [note, setNote] = useState('');
+  const api = typeof window !== 'undefined' ? window.katuroDeskApi : null;
+  const useCurrent = async () => {
+    const res = await api?.wifiNames?.().catch(() => null);
+    if (res?.ok && res.names.length) { onChange(res.names[0]); setNote(''); } else {
+      setNote(lang === 'fil' ? 'Hindi makita ang Wi-Fi ngayon (naka-kable, o patayin-buhayin ang Location sa Windows Settings para sa mga app). I-type na lang ang pangalan.' : 'KaTuroDesk cannot see a Wi-Fi now (on a cable, or Windows Location for apps is off). Type the name instead.');
+    }
+  };
+  return (
+    <label className="block"><span className={label}>{name}</span>
+      <input type="text" maxLength={64} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={input} placeholder={lang === 'fil' ? 'hal. DepEd-School-WiFi' : 'e.g. DepEd-School-WiFi'} />
+      {api?.wifiNames ? <button type="button" onClick={useCurrent} className="mt-1 inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-[11px] font-semibold text-gray-700 hover:bg-gray-50"><Wifi size={12} aria-hidden="true" /> {lang === 'fil' ? 'Gamitin ang Wi-Fi ko ngayon' : 'Use the Wi-Fi I am on now'}</button> : null}
+      {note ? <span className="mt-0.5 block text-[10px] text-amber-800">{note}</span> : null}
+    </label>
+  );
+}
 
 /** One setting of a card (or of a wire's condition), as a simple control (never a code box). */
 export function Field({ field, value, onChange, lang, files, folders }) {
@@ -44,6 +64,10 @@ export function Field({ field, value, onChange, lang, files, folders }) {
     }
     case 'time':
       return <label className="block"><span className={label}>{name}</span><input type="time" value={value || ''} onChange={(e) => onChange(e.target.value)} className={input} /></label>;
+    case 'date':
+      return <label className="block"><span className={label}>{name}</span><input type="date" value={value || ''} onChange={(e) => onChange(e.target.value)} className={input} /></label>;
+    case 'wifi':
+      return <WifiField name={name} value={value} onChange={onChange} lang={lang} />;
     case 'number':
     case 'offset':
       return <label className="block"><span className={label}>{name}</span><input type="number" inputMode="numeric" min={field.min} max={field.max} step={1} value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={input} /></label>;

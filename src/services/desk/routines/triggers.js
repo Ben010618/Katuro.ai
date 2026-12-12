@@ -5,6 +5,8 @@
  *   when.manual    never by itself (the Play button)
  *   when.schedule  like a scheduled task (schedule.js): a missed time runs ONCE when KaTuroDesk opens
  *   when.deped     N days before/after a DepEd calendar date (DO 9, s. 2026), once per date
+ *   when.date      on a chosen date and time, once or every year (a missed one runs ONCE when KaTuroDesk opens)
+ *   when.place     once a day, the first time KaTuroDesk is on the place's Wi-Fi (chosen days, not before a time)
  *   when.newFiles  new files in a folder (photos from the phone, scans), once each, after they
  *                  stop changing (a photo still being copied is not read half-written)
  *
@@ -82,11 +84,44 @@ export function scheduleOf(settings, enabledAt) {
   };
 }
 
+const dayKey = (ms) => toDateInput(new Date(ms));
+const at = (y, mo, d, time) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(time || ''));
+  return m ? new Date(y, mo, d, Number(m[1]), Number(m[2]), 0, 0).getTime() : null;
+};
+
+/** The moments a date When card fires (once: one; every year: that day each year), with a key. */
+function dateMoments(settings, fromMs, toMs) {
+  const day = parseDay(settings?.date);
+  if (!day) return [];
+  if (settings.repeat !== 'yearly') {
+    const t = at(day.y, day.mo, day.d, settings.time);
+    return t ? [{ key: `date:${settings.date}`, at: t }] : [];
+  }
+  const out = [];
+  for (let y = new Date(fromMs).getFullYear(); y <= new Date(toMs).getFullYear(); y++) {
+    const t = at(y, day.mo, day.d, settings.time);
+    if (t) out.push({ key: `date:${y}-${settings.date.slice(5)}`, at: t });
+  }
+  return out;
+}
+
+/** True when this computer is on the place's Wi-Fi (names compared without letter case or spaces around). */
+export function onPlaceWifi(settings, wifiNames) {
+  const want = String(settings?.wifi || '').trim().toLowerCase();
+  return Boolean(want) && (wifiNames || []).some((n) => String(n).trim().toLowerCase() === want);
+}
+
 /** When the routine fires next (ms), or null (manual, new files, or nothing left). For the list. */
 export function nextFireAt(routine, meta = {}, now = Date.now()) {
   const card = whenCard(routine);
   if (!card || !routine.enabled) return null;
   if (card.type === 'when.schedule') return computeNextRun(scheduleOf(card.settings, meta.enabledAt), Math.max(now, meta.lastFireAt || 0));
+  if (card.type === 'when.date') {
+    const fired = new Set(meta.fired || []);
+    const next = dateMoments(card.settings, now, now + 400 * 86400000).find((d) => d.at > now && !fired.has(d.key));
+    return next ? next.at : null;
+  }
   if (card.type === 'when.deped') {
     const fired = new Set(meta.fired || []);
     const next = depedDates(card.settings.event)
@@ -148,7 +183,7 @@ export function markSeen(meta = {}, paths = []) {
  * Is the routine due now? → null, or { trigger, meta } where trigger = { kind, at, key?, files? }
  * and meta is the routine's updated meta (store it when the run starts).
  */
-export function dueNow(routine, meta = {}, { now = Date.now(), flatFiles = [] } = {}) {
+export function dueNow(routine, meta = {}, { now = Date.now(), flatFiles = [], wifi = null } = {}) {
   const card = whenCard(routine);
   if (!card || !routine.enabled || !meta.enabledAt) return null;
   const s = card.settings || {};
@@ -157,6 +192,27 @@ export function dueNow(routine, meta = {}, { now = Date.now(), flatFiles = [] } 
     const at = computeNextRun(scheduleOf(s, meta.enabledAt), Math.max(meta.lastFireAt || 0, meta.enabledAt));
     if (at === null || at > now) return null;
     return { trigger: { kind: 'schedule', at }, meta: { ...meta, lastFireAt: now } };
+  }
+
+  if (card.type === 'when.date') {
+    const fired = new Set(meta.fired || []);
+    const due = dateMoments(s, meta.enabledAt, now).filter((d) => d.at > meta.enabledAt && d.at <= now && !fired.has(d.key));
+    if (!due.length) return null;
+    const last = due[due.length - 1];
+    return { trigger: { kind: 'date', at: last.at, key: last.key }, meta: { ...meta, lastFireAt: now, fired: [...fired, ...due.map((d) => d.key)].slice(-200) } };
+  }
+
+  if (card.type === 'when.place') {
+    // wifi: the Wi-Fi names this computer is on now, or null when Windows did not say (nothing is decided).
+    if (!Array.isArray(wifi)) return null;
+    const today = new Date(now);
+    const key = `place:${dayKey(now)}`;
+    const fired = new Set(meta.fired || []);
+    if (fired.has(key) || !(s.days || []).includes(today.getDay())) return null;
+    const from = at(today.getFullYear(), today.getMonth(), today.getDate(), s.after || '00:00');
+    if (from && now < from) return null;
+    if (!onPlaceWifi(s, wifi)) return null;
+    return { trigger: { kind: 'place', at: now, title: String(s.wifi).slice(0, 64) }, meta: { ...meta, lastFireAt: now, fired: [...fired, key].slice(-200) } };
   }
 
   if (card.type === 'when.deped') {

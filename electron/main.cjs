@@ -923,6 +923,10 @@ ipcMain.handle('app:isPresenting', async () => {
 });
 
 ipcMain.handle('app:getVersion', async () => app.getVersion());
+
+// KaturoBot Automation: the Wi-Fi this computer is on (a routine's "When I'm at a place").
+const wifiName = require('./wifiName.cjs');
+ipcMain.handle('net:wifiNames', async () => wifiName.getWifiNames());
 // True when this start is KaTuroDesk's first on this computer (src/pages/desk/tour).
 let firstRun = false;
 ipcMain.handle('app:firstRun', async () => firstRun);

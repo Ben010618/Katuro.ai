@@ -6,14 +6,14 @@ import {
   Play, CalendarClock, CalendarDays, FolderInput, Sheet, BookOpenCheck, FolderOpen,
   UserX, BarChart3, Calculator, FileBadge, BookOpen, ScanLine, PencilLine,
   Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Workflow, Inbox,
-  Presentation, ClipboardList, HeartHandshake,
+  Presentation, ClipboardList, HeartHandshake, CalendarCheck, MapPin,
 } from 'lucide-react';
 
 const ICONS = {
   Play, CalendarClock, CalendarDays, FolderInput, Sheet, BookOpenCheck, FolderOpen,
   UserX, BarChart3, Calculator, FileBadge, BookOpen, ScanLine, PencilLine,
   Combine, ShieldCheck, FileDown, Package, NotebookPen, Hand, FolderDown, BellRing, Inbox,
-  Presentation, ClipboardList, HeartHandshake,
+  Presentation, ClipboardList, HeartHandshake, CalendarCheck, MapPin,
 };
 export const iconFor = (name) => ICONS[name] || Workflow;
 

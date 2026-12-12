@@ -16,6 +16,7 @@ import { flattenFileTree, findEntryByPath, readDirectoryRecursively } from '../.
 import { SYSTEM_DIRS } from '../../../services/desk/systemFolders';
 import { advanceRun, createRun, decideRun, runSummary } from '../../../services/desk/routines/runRoutine';
 import { dueNow, markSeen, watchedFolder } from '../../../services/desk/routines/triggers';
+import { whenCard } from '../../../services/desk/routines/routine';
 import { beginBackgroundWork, endBackgroundWork, notify, summarize } from '../deskScheduler';
 import { withTimeout } from '../../../utils/withTimeout';
 
@@ -266,6 +267,19 @@ export function useRoutineScheduler({ user, profile }) {
       ticking = true;
       try {
         const ws = currentWs();
+        // The Wi-Fi this computer is on, asked once per check and only when a routine waits for a place.
+        let wifi;
+        const wifiNow = async () => {
+          if (wifi === undefined) {
+            try {
+              const res = await window.katuroDeskApi?.wifiNames?.();
+              wifi = res?.ok ? res.names : null;
+            } catch {
+              wifi = null;
+            }
+          }
+          return wifi;
+        };
         for (const r of routinesFor(useRoutineStore.getState().routines, ws)) {
           // A routine waiting for the teacher's OK is not looked at (its new files wait their turn).
           if (!r.enabled || isWaiting(useRoutineStore.getState().runs, r.id)) continue;
@@ -279,7 +293,8 @@ export function useRoutineScheduler({ user, profile }) {
             }
             if (!files) continue; // the folder is not there right now: nothing is decided
           }
-          const due = dueNow(r, useRoutineStore.getState().meta[r.id] || {}, { now: Date.now(), flatFiles: files });
+          const place = whenCard(r)?.type === 'when.place' ? await wifiNow() : null;
+          const due = dueNow(r, useRoutineStore.getState().meta[r.id] || {}, { now: Date.now(), flatFiles: files, wifi: place });
           if (!due) continue;
           if (!due.trigger) {
             useRoutineStore.getState().setMeta(r.id, due.meta); // new files still settling

@@ -25,6 +25,8 @@ function catalogForAI() {
       if (f.kind === 'days') return `${f.key}: [0-6] (0 = Sunday)`;
       if (f.kind === 'number' || f.kind === 'offset') return `${f.key}: whole number ${f.min}..${f.max}`;
       if (f.kind === 'time') return `${f.key}: "HH:MM"`;
+      if (f.kind === 'date') return `${f.key}: "YYYY-MM-DD"`;
+      if (f.kind === 'wifi') return `${f.key}: the Wi-Fi name the teacher says (else "")`;
       if (f.kind === 'file') return `${f.key}: a file path from FILES${f.records ? ' (in Records)' : ''}`;
       if (f.kind === 'folder') return `${f.key}: a folder path from FOLDERS`;
       return `${f.key}: short text`;

@@ -41,7 +41,7 @@ describe('the card catalog', () => {
   it('no card can run a program, call the internet, or run typed code', () => {
     const tools = CARDS.filter((x) => x.kind === 'do').flatMap((c) => c.toTasks({}, { paths: ['a.xlsx'] }).map((t) => t.tool));
     for (const t of tools) expect(t).not.toMatch(/exec|shell|command|http|fetch|webhook|script|eval|run_code|^code/i);
-    for (const c of CARDS) for (const f of c.fields) expect(['text', 'number', 'choice', 'days', 'time', 'file', 'folder', 'offset']).toContain(f.kind);
+    for (const c of CARDS) for (const f of c.fields) expect(['text', 'number', 'choice', 'days', 'time', 'date', 'wifi', 'file', 'folder', 'offset']).toContain(f.kind);
   });
 });
 

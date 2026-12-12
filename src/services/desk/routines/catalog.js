@@ -135,6 +135,30 @@ export const CARDS = [
     ],
   },
   {
+    type: 'when.date', kind: 'when', icon: 'CalendarCheck', accepts: [], gives: 'start',
+    label: { en: 'On a date', fil: 'Sa isang petsa' },
+    help: { en: 'On a day you choose, at a time: once, or every year on that day (a deadline, a school event, the first day of classes).', fil: 'Sa araw na pipiliin mo, sa isang oras: minsan, o taon-taon sa araw na iyon (deadline, okasyon sa paaralan, unang araw ng klase).' },
+    fields: [
+      { key: 'date', kind: 'date', label: { en: 'Date', fil: 'Petsa' }, required: true },
+      { key: 'time', kind: 'time', label: { en: 'Time', fil: 'Oras' }, default: '07:00', required: true },
+      F.choice('repeat', 'How often', 'Gaano kadalas', [
+        { value: 'once', label: { en: 'Once', fil: 'Minsan lang' } },
+        { value: 'yearly', label: { en: 'Every year on this day', fil: 'Taon-taon sa araw na ito' } },
+      ], { required: true, default: 'once' }),
+    ],
+  },
+  {
+    // A computer has no GPS: a place is known by its Wi-Fi (the name stays on this computer).
+    type: 'when.place', kind: 'when', icon: 'MapPin', accepts: [], gives: 'start',
+    label: { en: 'When I am at a place', fil: 'Kapag nasa isang lugar ako' },
+    help: { en: 'Once a day, the first time KaTuroDesk is on that place\'s Wi-Fi (e.g. the school Wi-Fi), on the days you choose, not before the time you choose. Switched on while you are there, it runs right away.', fil: 'Minsan isang araw, sa unang pagkakataong nakakonekta ang KaTuroDesk sa Wi-Fi ng lugar (hal. Wi-Fi ng paaralan), sa mga araw na pipiliin mo, hindi bago ang oras na pipiliin mo. Kapag pinaandar habang nandoon ka, tatakbo agad.' },
+    fields: [
+      { key: 'wifi', kind: 'wifi', label: { en: 'The place\'s Wi-Fi name', fil: 'Pangalan ng Wi-Fi ng lugar' }, required: true },
+      { key: 'days', kind: 'days', label: { en: 'Days', fil: 'Mga araw' }, options: WEEKDAY_OPTIONS, default: [1, 2, 3, 4, 5], required: true },
+      { key: 'after', kind: 'time', label: { en: 'Not before', fil: 'Hindi bago ang' }, default: '06:00', required: true },
+    ],
+  },
+  {
     type: 'when.newFiles', kind: 'when', icon: 'FolderInput', accepts: [], gives: 'folder',
     label: { en: 'When new files arrive in a folder', fil: 'Kapag may bagong file sa isang folder' },
     help: { en: 'Photos from the KaTuro App, scans, or files you drop in. Checked every minute while KaTuroDesk is open.', fil: 'Mga litrato mula sa KaTuro App, scan, o file na inilagay mo. Sinusuri bawat minuto habang bukas ang KaTuroDesk.' },

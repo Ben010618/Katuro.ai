@@ -43,7 +43,7 @@ describe('routines: no way to run code, commands or web requests', () => {
     const { CARDS } = await import('../src/services/desk/routines/catalog.js');
     for (const c of CARDS) {
       expect(c.type).not.toMatch(/exec|shell|command|http|web|hook|script|code|eval|program|sql/i);
-      for (const f of c.fields) expect(['text', 'number', 'choice', 'days', 'time', 'file', 'folder', 'offset']).toContain(f.kind);
+      for (const f of c.fields) expect(['text', 'number', 'choice', 'days', 'time', 'date', 'wifi', 'file', 'folder', 'offset']).toContain(f.kind);
     }
   });
 });

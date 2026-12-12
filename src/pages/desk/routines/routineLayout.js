@@ -159,6 +159,8 @@ export function cardLine(card, lang = 'en') {
       const when = n === 0 ? (fil ? 'mismong araw' : 'on the day') : n < 0 ? `${-n} ${fil ? 'araw bago' : 'day(s) before'}` : `${n} ${fil ? 'araw pagkatapos' : 'day(s) after'}`;
       return `${say(ev?.label, lang) || '?'}: ${when}`;
     }
+    case 'when.date': return `${s.date || (fil ? 'Pumili ng petsa' : 'Pick a date')} ${s.time || ''}${s.repeat === 'yearly' ? (fil ? ' · taon-taon' : ' · every year') : ''}`.trim();
+    case 'when.place': return s.wifi ? `Wi-Fi: ${s.wifi}` : (fil ? 'Ilagay ang pangalan ng Wi-Fi' : 'Type the Wi-Fi name');
     case 'when.newFiles': return s.folder ? base(s.folder) : (fil ? 'Pumili ng folder' : 'Pick a folder');
     case 'get.sheet': case 'get.record': return s.path ? base(s.path) : (fil ? 'Pumili ng file' : 'Pick a file');
     case 'get.folder': return s.folder ? base(s.folder) : (fil ? 'Pumili ng folder' : 'Pick a folder');

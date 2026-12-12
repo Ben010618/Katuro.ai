@@ -49,6 +49,7 @@ export function cleanPath(v) {
 }
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /**
  * One setting, cleaned by its field definition → { value } or { value, problem }.
@@ -80,6 +81,10 @@ function cleanSetting(field, raw) {
     }
     case 'time':
       return TIME.test(String(raw)) ? { value: String(raw) } : { value: fallback, problem: 'is not a time (HH:MM)' };
+    case 'date':
+      return DATE.test(String(raw)) && !Number.isNaN(Date.parse(String(raw))) ? { value: String(raw) } : { value: fallback, problem: 'is not a date' };
+    case 'wifi':
+      return { value: cleanText(raw, 64) };
     case 'file': {
       const p = cleanPath(raw);
       if (!p) return { value: '', problem: 'must be a file inside your KaTuro folder' };
