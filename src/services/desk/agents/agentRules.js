@@ -1,0 +1,313 @@
+/**
+ * agentRules.js — each robot's rules (docs/AGENT_RULES_PLAN.md): where it gets its information,
+ * the rules it follows, where it saves. The teacher sets them once (My team → click a robot);
+ * every job after that uses them, and what the teacher says in the chat still wins.
+ *
+ * Also the class / week folders KaTuro prepares: Lessons/<Subject Grade>/<Term 2 Week 3>/.
+ * Pure code: rules in, task arguments out.
+ */
+import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
+import { LESSONS_DIR } from '../records/classRecords.js';
+
+/** The two save places of the makers. */
+const SAVE_WEEK = ['week', 'The class and week folder (Lessons › Math 7 › Term 2 Week 3)'];
+const SAVE_DATED = ['outputs', 'Lessons › KaTuro Outputs › today\'s date'];
+
+/**
+ * Each robot's rules, in three parts. Rule types:
+ *   switch (on/off), number (min..max), choice (options [[value, label]]),
+ *   locked (always on: shown, never changed), info (where it reads; text only).
+ * `teaching`: the value lives in My classes' settings (one setting, two places to change it).
+ * `perClass`: the Test Maker's rules a class may change (Grade 7 A–D, Grade 10 A–E).
+ */
+export const AGENT_RULES = {
+  'doc-processing': {
+    info: [
+      { key: 'inbox', type: 'info', label: 'Your Inbox folder', text: 'New papers, memos and forms you drop in Inbox.' },
+    ],
+    rules: [
+      { key: 'askMove', type: 'locked', label: 'Asks before moving any file', text: 'You see where each file goes first.' },
+      { key: 'memoDates', type: 'locked', label: 'Memo deadlines go to your calendar', text: 'After you check the dates it found.' },
+    ],
+    saves: [
+      { key: 'sorted', type: 'info', label: 'The folder each file belongs in', text: 'Records, Lessons, Templates or your school papers.' },
+    ],
+  },
+  'lesson-plan': {
+    info: [
+      { key: 'guide', type: 'info', label: 'Your curriculum guide', text: 'The competencies of each class (import the guide in My classes).' },
+      { key: 'materials', type: 'switch', label: "The class's Materials folder", text: 'Lessons › <class> › Materials: your books, modules and LAS.', default: true },
+    ],
+    rules: [
+      { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
+      { key: 'format', type: 'choice', label: 'Layout', default: 'template', options: [['template', 'My template in Templates, else the DepEd layout'], ['deped', 'Always the DepEd layout']] },
+      { key: 'objectives', type: 'number', label: 'Objectives per lesson', text: 'Measurable, with Bloom\'s verbs.', default: 3, min: 1, max: 5 },
+      { key: 'language', type: 'choice', label: 'Language', default: 'subject', options: [['subject', 'By subject (Filipino, AP and EsP in Filipino)'], ['en', 'English'], ['fil', 'Filipino']] },
+      { key: 'pdf', type: 'switch', label: 'Also save a PDF', default: false },
+    ],
+    saves: [
+      { key: 'saveTo', type: 'choice', label: 'Save in', default: 'week', options: [SAVE_WEEK, SAVE_DATED] },
+      { key: 'templates', type: 'locked', label: 'Your templates are copied, never changed' },
+    ],
+  },
+  powerpoint: {
+    info: [
+      { key: 'weekLesson', type: 'switch', label: "The week's lesson plan", text: 'The DLL or DLP in the same week folder.', default: true },
+      { key: 'materials', type: 'switch', label: "The class's Materials folder", default: true },
+    ],
+    rules: [
+      { key: 'slideCount', type: 'number', label: 'Slides per lesson', teaching: 'slideCount', default: 10, min: 5, max: 25 },
+      { key: 'objectivesSlide', type: 'locked', label: 'Starts with the objectives', text: 'In words your learners understand.' },
+      { key: 'animation', type: 'choice', label: 'Animation', default: 'fade', options: [['fade', 'Slides fade in'], ['bullets', 'One bullet at a time'], ['none', 'No animation']] },
+      { key: 'handout', type: 'switch', label: 'Also make a printable handout', default: false },
+    ],
+    saves: [
+      { key: 'saveTo', type: 'choice', label: 'Save in', default: 'week', options: [SAVE_WEEK, SAVE_DATED] },
+    ],
+  },
+  'test-maker': {
+    info: [
+      { key: 'weekLesson', type: 'switch', label: "The week's lesson plan", text: 'Its competencies become the skills of the items.', default: true },
+      { key: 'record', type: 'info', label: "The class's E-Class Record", text: 'Learner names and LRN for the bubble sheets.' },
+    ],
+    rules: [
+      { key: 'mcItems', type: 'number', label: 'Multiple choice items', default: 20, min: 0, max: 100, perClass: true },
+      { key: 'mcChoices', type: 'choice', label: 'Multiple choice letters', default: 4, options: [[4, 'A, B, C, D'], [5, 'A, B, C, D, E']], perClass: true },
+      { key: 'tfItems', type: 'number', label: 'True or false items', default: 0, min: 0, max: 50, perClass: true },
+      { key: 'matchItems', type: 'number', label: 'Matching type items', text: 'Two more choices than items (up to J).', default: 0, min: 0, max: 8, perClass: true },
+      { key: 'idItems', type: 'number', label: 'Identification items', text: 'Written on the test paper; checked by you.', default: 0, min: 0, max: 30, perClass: true },
+      { key: 'essayItems', type: 'number', label: 'Essay questions', text: 'Written on the test paper; the Test Checker suggests scores.', default: 0, min: 0, max: 5, perClass: true },
+      { key: 'essayPoints', type: 'number', label: 'Points per essay', default: 10, min: 2, max: 30, perClass: true },
+      { key: 'mix', type: 'choice', label: 'Easy · average · difficult', default: '60-30-10', options: [['60-30-10', '60% · 30% · 10%'], ['50-30-20', '50% · 30% · 20%'], ['40-40-20', '40% · 40% · 20%']] },
+      { key: 'tos', type: 'switch', label: 'Table of Specifications (TOS)', default: true },
+      { key: 'paper', type: 'locked', label: 'Paper: A4' },
+    ],
+    saves: [
+      { key: 'saveTo', type: 'choice', label: 'Save in', default: 'week', options: [SAVE_WEEK, ['tests', 'Lessons › Tests › class']] },
+    ],
+  },
+  'test-checker': {
+    info: [
+      { key: 'papers', type: 'info', label: 'Bubble sheets, photos and essays', text: 'Scanned with the KaTuro App, or the files in a folder.' },
+      { key: 'rubric', type: 'info', label: 'Essay rubric', text: 'A rubric file in the essays\' folder, else Content 10 · Organization 5 · Language 5.' },
+    ],
+    rules: [
+      { key: 'suggest', type: 'locked', label: 'Essay scores are suggestions', text: 'Nothing is recorded until you say yes.' },
+      { key: 'names', type: 'locked', label: 'Learner names are hidden from the AI' },
+    ],
+    saves: [
+      { key: 'outputs', type: 'info', label: 'Records › KaTuro Outputs › today\'s date' },
+    ],
+  },
+  'test-encoder': {
+    info: [
+      { key: 'scores', type: 'info', label: "The Test Checker's scores", text: 'Or scores you type or say.' },
+    ],
+    rules: [
+      { key: 'ask', type: 'locked', label: 'Always asks before writing' },
+      { key: 'backup', type: 'locked', label: 'Backs up the record first' },
+      { key: 'names', type: 'locked', label: 'Never guesses a learner', text: 'An unclear name stops and asks you.' },
+    ],
+    saves: [
+      { key: 'record', type: 'info', label: "The class's E-Class Record in Records" },
+    ],
+  },
+  intervention: {
+    info: [
+      { key: 'progress', type: 'info', label: 'Learner progress', text: 'Records › Learner Progress: every recorded test, by skill.' },
+    ],
+    rules: [
+      { key: 'line', type: 'locked', label: 'Mastery line: 75% per skill' },
+      { key: 'retest', type: 'locked', label: 'Re-test: the same skills, only the learners below the line' },
+    ],
+    saves: [
+      { key: 'plans', type: 'info', label: 'Interventions › class' },
+    ],
+  },
+};
+
+const EDITABLE = new Set(['switch', 'number', 'choice']);
+const rulesOf = (agentId) => {
+  const r = AGENT_RULES[agentId];
+  return r ? [...r.info, ...r.rules, ...r.saves] : [];
+};
+/** True when a robot has rules the teacher can change (else it is always "Ready"). */
+export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => EDITABLE.has(r.type));
+
+/** One value, checked against its rule (a wrong or missing value is the default). */
+export function cleanValue(rule, value) {
+  if (rule.type === 'switch') return typeof value === 'boolean' ? value : rule.default;
+  if (rule.type === 'number') {
+    const n = Math.round(Number(value));
+    return value !== '' && value !== null && Number.isFinite(n) ? Math.min(rule.max, Math.max(rule.min, n)) : rule.default;
+  }
+  if (rule.type === 'choice') return rule.options.some(([v]) => v === value) ? value : rule.default;
+  return undefined;
+}
+
+/**
+ * A robot's rules as the jobs use them: defaults, then the teacher's saved values, then
+ * (Test Maker) the class's own. stored = the store's agentRules; teaching = My classes' settings.
+ */
+export function resolveRules(agentId, stored = {}, { teaching = {}, classId = null } = {}) {
+  const saved = stored?.[agentId] || {};
+  const own = classId ? saved.byClass?.[classId] || {} : {};
+  const out = {};
+  for (const rule of rulesOf(agentId)) {
+    if (!EDITABLE.has(rule.type)) continue;
+    let v = rule.teaching && teaching?.[rule.teaching] !== undefined ? teaching[rule.teaching] : saved.values?.[rule.key];
+    if (rule.perClass && own[rule.key] !== undefined) v = own[rule.key];
+    out[rule.key] = cleanValue(rule, v);
+  }
+  return out;
+}
+
+/** True when the teacher has saved this robot's rules (or it has none to set). */
+export const rulesReady = (agentId, stored = {}) => !hasEditableRules(agentId) || Boolean(stored?.[agentId]?.saved);
+
+// ── The class and week folders ─────────────────────────────
+
+const gradeNo = (g) => String(g || '').replace(/^\s*(grade|baitang|g)\s*/i, '').trim();
+const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+const addDays = (iso, n) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return t.toISOString().slice(0, 10);
+};
+const mondayOf = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addDays(iso, -((day + 6) % 7));
+};
+
+/**
+ * The class a job is for, from its subject and grade (or a class record's), matched to My classes
+ * when it can be (their spelling wins). id (for a class's own rules) only when it is one class:
+ * the only match, or the one whose section is given. → { subject, grade, id? } or null.
+ */
+export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, classes = []) {
+  const s = String(subject || '').trim().toLowerCase();
+  const g = gradeNo(gradeLevel);
+  if (!s) return null;
+  const same = (c) => String(c.subject || '').trim().toLowerCase();
+  const hits = classes.filter((c) => (same(c) === s || same(c).startsWith(s) || s.startsWith(same(c))) && same(c) && (!g || gradeNo(c.grade) === g));
+  const grades = new Set(hits.map((c) => gradeNo(c.grade)));
+  if (hits.length && grades.size === 1) {
+    const sec = String(section || '').trim().toLowerCase();
+    const one = hits.length === 1 ? hits[0] : sec ? hits.find((c) => String(c.section || '').trim().toLowerCase() === sec) : null;
+    return { subject: hits[0].subject.trim(), grade: gradeNo(hits[0].grade), ...(one ? { id: one.id } : {}) };
+  }
+  return g ? { subject: String(subject).trim(), grade: g } : null;
+}
+
+/** "Math 7" (one folder for all sections: they share their lessons). */
+export const classFolderName = (cls) => safe(`${cls.subject} ${cls.grade}`);
+
+/** "Term 2 Week 3" from the DepEd school calendar, or "Week of 2026-12-14" outside a term. */
+export function weekLabel(iso) {
+  const pos = calendarPosition(iso);
+  const term = pos?.term ? CALENDARS[pos.schoolYear]?.terms.find((t) => t.term === pos.term) : null;
+  if (!term) return `Week of ${mondayOf(iso)}`;
+  const days = (Date.parse(mondayOf(iso)) - Date.parse(mondayOf(term.start))) / 86400000;
+  return `Term ${pos.term} Week ${Math.floor(days / 7) + 1}`;
+}
+
+/** Lessons/<class>/<week> and the class's Materials folder. */
+export function lessonPlaces(cls, iso) {
+  const root = `${LESSONS_DIR}/${classFolderName(cls)}`;
+  return { classFolder: root, weekFolder: `${root}/${weekLabel(iso)}`, materials: `${root}/Materials` };
+}
+
+/** The lesson plan already in a week folder (newest name-wise last), or ''. */
+export function weekLessonPath(files = [], weekFolder = '') {
+  const dir = `${weekFolder.toLowerCase()}/`;
+  const plans = files
+    .map((f) => (typeof f === 'string' ? f : f.path))
+    .filter((p) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
+    .filter((p) => /\b(dll|dlp|lesson plan|lesson log|banghay)\b/i.test(p.split('/').pop()));
+  return plans.sort().pop() || '';
+}
+
+// ── Rules into a job's arguments ───────────────────────────
+
+const LANGUAGE = {
+  en: 'Write it in English.',
+  fil: 'Write it in Filipino.',
+  subject: 'Write it in Filipino for Filipino, Araling Panlipunan and EsP/GMRC; in English for the other subjects.',
+};
+const LESSON_TYPES = new Set(['dll', 'dlp']);
+const has = (v) => v !== undefined && v !== null && v !== '';
+
+/**
+ * The job's arguments with the robot's rules filled in where the teacher (or the planner) said
+ * nothing, and the places it uses. What is already in args always wins.
+ *   env: { stored (agentRules), teaching, classes (My classes), today (YYYY-MM-DD), home (KaTuro folder) }
+ * → { args, materials?, weekFolder?, findLessonIn? }
+ */
+export function applyAgentRules(tool, args = {}, env = {}) {
+  const { stored = {}, teaching = {}, classes = [], today, home = false } = env;
+  const out = { ...args };
+  const extra = {};
+  const iso = today || new Date().toISOString().slice(0, 10);
+  const placesFor = (cls) => (home && cls ? lessonPlaces(cls, iso) : null);
+
+  if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || tool === 'use_template') {
+    const cls = classOf(args, classes);
+    const r = resolveRules('lesson-plan', stored, { teaching });
+    if (tool === 'write_document') {
+      out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
+      if (r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
+    }
+    const places = placesFor(cls);
+    if (places && r.saveTo === 'week' && !has(args.outputFolder)) { out.outputFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
+    if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
+  } else if (tool === 'make_slides') {
+    const cls = classOf(args, classes);
+    const r = resolveRules('powerpoint', stored, { teaching });
+    if (!has(args.slideCount)) out.slideCount = r.slideCount;
+    if (!has(args.animation)) out.animation = r.animation;
+    if (!has(args.handout)) out.handout = r.handout;
+    const places = placesFor(cls);
+    if (places && r.saveTo === 'week' && !has(args.outputFolder)) { out.outputFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
+    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.weekFolder;
+    if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
+  } else if (tool === 'make_test') {
+    const rec = recordClass(args.recordPath);
+    const cls = classOf(rec || args, classes);
+    const r = resolveRules('test-maker', stored, { teaching, classId: cls?.id || null });
+    if (!has(args.items)) out.items = r.mcItems;
+    if (!has(args.choices)) out.choices = r.mcChoices;
+    for (const k of ['tfItems', 'matchItems', 'idItems', 'essayItems', 'essayPoints', 'mix', 'tos']) if (!has(args[k])) out[k] = r[k];
+    const places = placesFor(cls);
+    if (places && r.saveTo === 'week' && !has(args.testsFolder)) { out.testsFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
+    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.weekFolder;
+  }
+  return { args: out, ...extra };
+}
+
+/** "Grade 7 - Rizal - Science.xlsx" → { subject, gradeLevel } (Records' file name), or null. */
+function recordClass(path) {
+  const name = String(path || '').split('/').pop().replace(/\.[^.]+$/, '');
+  const parts = name.split(' - ').map((p) => p.trim());
+  return parts.length === 3 && parts.every(Boolean) ? { gradeLevel: parts[0], section: parts[1], subject: parts[2] } : null;
+}
+
+/** The rules the planner should know (it plans; the tools fill the numbers in). '' when nothing is saved. */
+export function rulesBrief(stored = {}, teaching = {}) {
+  const lp = resolveRules('lesson-plan', stored, { teaching });
+  const pp = resolveRules('powerpoint', stored, { teaching });
+  const tm = resolveRules('test-maker', stored, { teaching });
+  const parts = [
+    tm.mcItems && `${tm.mcItems} multiple choice (A to ${tm.mcChoices === 5 ? 'E' : 'D'})`,
+    tm.tfItems && `${tm.tfItems} true or false`,
+    tm.matchItems && `${tm.matchItems} matching type`,
+    tm.idItems && `${tm.idItems} identification`,
+    tm.essayItems && `${tm.essayItems} essay`,
+  ].filter(Boolean);
+  return [
+    "The teacher's robot rules (My team). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
+    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
+    `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
+    `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,
+  ].join('\n');
+}

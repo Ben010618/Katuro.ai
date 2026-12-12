@@ -30,8 +30,11 @@ export const TESTS_ROOT = 'Lessons/Tests';
  * The quiz's folder in the workspace. In the KaTuro folder (home), a quiz for a class
  * ("Grade 7 - Rizal - Science", the class record's name) goes in Lessons/Tests/<class>/<title>;
  * anywhere else, or without a class, the old Bubble Quizzes/<title> - <section>.
+ * base: a folder the Test Maker's rules chose (the class's week folder) → <base>/Test - <title>.
  */
-export function quizFolder(quiz, { home = false } = {}) {
+export function quizFolder(quiz, { home = false, base = '' } = {}) {
+  const root = String(base || '').replace(/^\/+|\/+$/g, '');
+  if (home && root) return `${root}/Test - ${safeName(quiz.title) || 'Test'}`;
   if (home && safeName(quiz.className)) return `${TESTS_ROOT}/${safeName(quiz.className)}/${safeName(quiz.title) || 'Test'}`;
   const name = [safeName(quiz.title), safeName(quiz.section)].filter(Boolean).join(' - ');
   return `${QUIZ_ROOT}/${name || 'Quiz'}`;
@@ -48,8 +51,8 @@ const claimed = new Set();
  * a second quiz with the same title (and class) gets "(2)", "(3)"…
  *   exists(path) → Promise<boolean> (on the disk)
  */
-export async function claimQuizFolder(quiz, { home = false, exists }) {
-  const base = quizFolder(quiz, { home });
+export async function claimQuizFolder(quiz, { home = false, exists, base: under = '' }) {
+  const base = quizFolder(quiz, { home, base: under });
   for (let i = 1; i < 100; i += 1) {
     const folder = i === 1 ? base : `${base} (${i})`;
     if (claimed.has(folder.toLowerCase())) continue;

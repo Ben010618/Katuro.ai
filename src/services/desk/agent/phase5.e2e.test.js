@@ -7,6 +7,7 @@ import JSZip from 'jszip';
 import { callGeminiProxy } from '../../geminiConfig';
 import { runDeskAgentTurn, clearAnswerMemory } from './deskAgent';
 import { resetTaskActionSupport } from './llm';
+import { useDeskStore } from '../../../store/deskStore';
 import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem';
 import { buildClassRecordWorkbook } from '../generators/xlsxWriters';
 import { buildDocx } from '../generators/docxFromSpec';
@@ -59,6 +60,8 @@ const turn = (workspace, tasks) => runDeskAgentTurn({
 });
 
 beforeEach(() => {
+  // The Lessons/Tests layout these tests were written for (the Test Maker's rules; Phase 6 tests the week folders). No item count by rule: KaTuro asks.
+  useDeskStore.setState({ agentRules: { 'test-maker': { values: { saveTo: 'tests', tos: false, mcItems: 0 }, saved: true } } });
   resetTaskActionSupport();
   clearAnswerMemory();
   callGeminiProxy.mockReset();

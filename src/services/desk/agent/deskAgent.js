@@ -45,6 +45,8 @@ import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isKaturoHome } from '../records/classRecords.js';
+import { applyAgentRules, weekLessonPath, rulesBrief } from '../agents/agentRules.js';
+import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
 
@@ -265,6 +267,9 @@ export async function runDeskAgentTurn({
   // In the KaTuro folder new files go into Lessons (or Records, see runTaskGraph below).
   const home = isKaturoHome(tree);
   const outputPlace = (toolName) => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today) });
+  // The robots' rules (My team) and the teacher's classes: what a job leaves out comes from them.
+  const saved = useDeskStore.getState?.() || {};
+  const ruleEnv = { stored: saved.agentRules || {}, teaching: saved.teachingSettings || {}, classes: saved.myClasses || [], today: localDateStamp(today), home: Boolean(handle?.katuroHome) || home };
   let outputFolder = outputPlace('');
   const createdFiles = [];
   let changedFiles = false; // files moved this turn: the folder list is read again
@@ -451,7 +456,7 @@ export async function runDeskAgentTurn({
         activePath,
         activeArtifact,
         privacyOn: privacyMode,
-        knowledge: plannerKnowledge(prompt, history, ctx.schoolYear, today, cards),
+        knowledge: [plannerKnowledge(prompt, history, ctx.schoolYear, today, cards), rulesBrief(ruleEnv.stored, ruleEnv.teaching)].filter(Boolean).join('\n\n'),
         answeringQuestion: lastReplyAsked(history),
       }),
       json: true,
@@ -518,6 +523,30 @@ export async function runDeskAgentTurn({
   steps = [{ id: 'plan', label: tasks.length ? `Planned ${tasks.length} task(s)` : 'Understood your request', status: 'done' }];
   emit({ reply });
 
+  /**
+   * A task's arguments with its robot's rules filled in (My team), its week's lesson plan
+   * (slides and tests) and a few files of the class's Materials folder (lesson plans, slides).
+   */
+  async function withAgentRules(task) {
+    const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
+    const args = ruled.args;
+    if (ruled.findLessonIn && !(task.dependsOn || []).length) {
+      const found = weekLessonPath(ctx.allFiles(), ruled.findLessonIn);
+      if (found) args.lessonPath = found;
+    }
+    if (ruled.materials) {
+      try {
+        const { pickMaterials } = await import('../teaching/prepareLesson.js');
+        const words = [args.topic, args.title, args.instructions].filter(Boolean).join(' ');
+        const picked = await pickMaterials(ruled.materials, { text: words }, workspace, ctx.readParsed);
+        if (picked.length) args.sourcePaths = picked;
+      } catch { /* the job goes on without them */ }
+    }
+    // KaTuro prepares the class's Materials folder next to its week folders.
+    if (ruled.weekFolder) await ctx.makeDir(`${ruled.weekFolder.replace(/\/[^/]+$/, '')}/Materials`).catch(() => {});
+    return args;
+  }
+
   // ── 2. Run tasks (parallel where independent) ─────────────
   const artifacts = [];
   const lines = [];
@@ -528,13 +557,14 @@ export async function runDeskAgentTurn({
       tasks,
       async (task, deps, report) => {
         const tool = TOOLS[task.tool];
-        const folder = typeof task.args.outputFolder === 'string'
-          ? task.args.outputFolder.replace(/^\/+|\/+$/g, '')
+        const args = await withAgentRules(task);
+        const folder = typeof args.outputFolder === 'string'
+          ? args.outputFolder.replace(/^\/+|\/+$/g, '')
           : home && outputPlace(task.tool) !== outputFolder ? outputPlace(task.tool) : null;
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         const taskCtx = folder ? { ...ctx, saveOutput: (n, b, f, own) => ctx.saveOutput(n, b, f, own || folder), getOutputFolder: () => folder } : ctx;
-        return tool.run(task.args, taskCtx, report, deps);
+        return tool.run(args, taskCtx, report, deps);
       },
       {
         concurrency: TASK_CONCURRENCY,

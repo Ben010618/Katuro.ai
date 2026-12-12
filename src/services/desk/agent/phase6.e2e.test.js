@@ -1,0 +1,219 @@
+/**
+ * Phase 6 (docs/AGENT_RULES_PLAN.md): each robot's rules, the class and week folders KaTuro
+ * prepares, and the Test Maker's parts (true or false, matching, identification, essay) and TOS.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { callGeminiProxy } from '../../geminiConfig';
+import { runDeskAgentTurn, clearAnswerMemory } from './deskAgent';
+import { resetTaskActionSupport } from './llm';
+import { useDeskStore } from '../../../store/deskStore';
+import { createVirtualWorkspace, readFileBytes, flattenFileTree } from '../../localFileSystem';
+import { buildClassRecordWorkbook } from '../generators/xlsxWriters';
+import { buildDocx } from '../generators/docxFromSpec';
+import { normalizeDocumentSpec } from '../docSpec';
+import { WEIGHT_PRESETS } from '../depedGrading';
+import { QUIZ_FILE } from '../bubble/quiz';
+import {
+  AGENT_RULES, resolveRules, rulesReady, hasEditableRules, cleanValue, classOf, weekLabel, lessonPlaces,
+  applyAgentRules, weekLessonPath, rulesBrief,
+} from '../agents/agentRules';
+import { partCounts, checkParts, bubbleParts, paperBlocks, keyBlocks, buildTos, essayRubric, itemRanges, objectiveCount } from './testParts';
+import { AGENTS } from '../agents/roster';
+
+vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
+
+const RECORD = 'Records/Grade 7 - Rizal - Science.xlsx';
+const LEARNERS = [
+  { name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' },
+  { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
+];
+const localIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+async function home(extra = {}) {
+  const ws = createVirtualWorkspace('KaTuro');
+  ws.handle.katuroHome = true;
+  ws.handle.saveVirtualFile(RECORD, await buildClassRecordWorkbook({
+    meta: { subject: 'Science' }, weights: WEIGHT_PRESETS.scienceMath,
+    hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: LEARNERS, withLrn: true,
+  }));
+  for (const [path, bytes] of Object.entries(extra)) ws.handle.saveVirtualFile(path, bytes);
+  ws.files = ws.handle.getFiles();
+  return ws;
+}
+const turn = (workspace, tasks) => runDeskAgentTurn({
+  prompt: 'go', workspace, user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true,
+  confirmedPlan: { reply: '', tasks },
+});
+
+beforeEach(() => {
+  useDeskStore.setState({ agentRules: {}, myClasses: [] });
+  resetTaskActionSupport();
+  clearAnswerMemory();
+  callGeminiProxy.mockReset();
+});
+
+describe("each robot's rules", () => {
+  it('every robot has rules in three parts; defaults until saved; the teacher\'s values are checked', () => {
+    for (const a of AGENTS) {
+      expect(AGENT_RULES[a.id], a.id).toBeTruthy();
+      expect(Object.keys(AGENT_RULES[a.id])).toEqual(['info', 'rules', 'saves']);
+    }
+    // Robots with only locked rules are always ready; makers need setting up once.
+    expect(rulesReady('test-encoder', {})).toBe(true);
+    expect(hasEditableRules('test-maker')).toBe(true);
+    expect(rulesReady('test-maker', {})).toBe(false);
+    expect(rulesReady('test-maker', { 'test-maker': { saved: true } })).toBe(true);
+    expect(resolveRules('test-maker')).toMatchObject({ mcItems: 20, mcChoices: 4, tfItems: 0, matchItems: 0, tos: true, saveTo: 'week' });
+    // Out of range, wrong type → clamped or the default.
+    const mc = AGENT_RULES['test-maker'].rules.find((r) => r.key === 'mcItems');
+    expect(cleanValue(mc, 500)).toBe(100);
+    expect(cleanValue(mc, 'x')).toBe(20);
+    expect(resolveRules('test-maker', { 'test-maker': { values: { mcChoices: 7, tos: 'yes' } } })).toMatchObject({ mcChoices: 4, tos: true });
+    // My classes' own setting is the Lesson Plan Maker's / PowerPoint Maker's rule.
+    expect(resolveRules('lesson-plan', {}, { teaching: { planFormat: 'dll' } }).planFormat).toBe('dll');
+    expect(resolveRules('powerpoint', {}, { teaching: { slideCount: 14 } }).slideCount).toBe(14);
+    // One class's own test parts (Grade 10 uses A–E); the rest stays the same for all classes.
+    const stored = { 'test-maker': { values: { mcItems: 30 }, byClass: { g10: { mcChoices: 5, tos: false } }, saved: true } };
+    expect(resolveRules('test-maker', stored, { classId: 'g10' })).toMatchObject({ mcItems: 30, mcChoices: 5, tos: true });
+    expect(resolveRules('test-maker', stored, { classId: 'g7' })).toMatchObject({ mcChoices: 4 });
+  });
+
+  it('class and week folders: My classes\' spelling, one folder for all sections, the term week', () => {
+    const classes = [{ id: 'a', subject: 'Science', grade: 'Grade 7', section: 'Rizal' }, { id: 'b', subject: 'Science', grade: 'Grade 7', section: 'Bonifacio' }, { id: 'c', subject: 'Mathematics', grade: 'Grade 8' }];
+    expect(classOf({ subject: 'science', gradeLevel: 'Grade 7' }, classes)).toEqual({ subject: 'Science', grade: '7' });
+    // Two sections share the class folder; a class's own rules need its section.
+    expect(classOf({ subject: 'Science', gradeLevel: 'Grade 7', section: 'Bonifacio' }, classes)).toEqual({ subject: 'Science', grade: '7', id: 'b' });
+    expect(classOf({ subject: 'Math' }, classes)).toMatchObject({ subject: 'Mathematics', grade: '8' });
+    expect(classOf({ subject: 'Filipino', gradeLevel: '9' }, classes)).toEqual({ subject: 'Filipino', grade: '9' });
+    expect(classOf({ subject: 'Filipino' }, classes)).toBeNull();
+    expect(weekLabel('2026-12-11')).toMatch(/^Term \d Week \d{1,2}$/);
+    expect(weekLabel('2040-01-10')).toBe('Week of 2040-01-09');
+    expect(lessonPlaces({ subject: 'Science', grade: '7' }, '2040-01-10')).toEqual({
+      classFolder: 'Lessons/Science 7', weekFolder: 'Lessons/Science 7/Week of 2040-01-09', materials: 'Lessons/Science 7/Materials',
+    });
+    expect(weekLessonPath(['Lessons/Science 7/W/DLL - Science 7.docx', 'Lessons/Science 7/W/Slides.pptx', 'Lessons/Science 7/W/Test - X/T.docx', 'Lessons/Science 7/W/Notes.docx'], 'Lessons/Science 7/W'))
+      .toBe('Lessons/Science 7/W/DLL - Science 7.docx');
+  });
+
+  it('rules fill what a job leaves out; what the teacher said wins; week folders only in the KaTuro folder', () => {
+    const env = { stored: { powerpoint: { values: { animation: 'bullets' } } }, teaching: { slideCount: 12 }, today: '2040-01-10', home: true };
+    const slides = applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: 'Grade 7' }, env);
+    expect(slides.args).toMatchObject({ slideCount: 12, animation: 'bullets', outputFolder: 'Lessons/Science 7/Week of 2040-01-09' });
+    expect(slides.findLessonIn).toBe('Lessons/Science 7/Week of 2040-01-09');
+    expect(slides.materials).toBe('Lessons/Science 7/Materials');
+    expect(applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: '7', slideCount: 6, animation: 'none', outputFolder: 'Mine' }, env).args)
+      .toMatchObject({ slideCount: 6, animation: 'none', outputFolder: 'Mine' });
+    expect(applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: '7' }, { ...env, home: false }).args.outputFolder).toBeUndefined();
+
+    const plan = applyAgentRules('write_document', { docType: 'dlp', title: 'Mixtures', instructions: 'Grade 7', subject: 'Filipino', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 4, pdf: true } } }, today: '2040-01-10', home: true });
+    expect(plan.args.instructions).toMatch(/Write 4 measurable objective/);
+    expect(plan.args.instructions).toMatch(/Filipino for Filipino/);
+    expect(plan.args.formats).toEqual(['docx', 'pdf']);
+    expect(plan.args.outputFolder).toBe('Lessons/Filipino 7/Week of 2040-01-09');
+    // A letter is not a lesson plan: untouched.
+    expect(applyAgentRules('write_document', { docType: 'letter', instructions: 'x' }, env).args).toEqual({ docType: 'letter', instructions: 'x' });
+
+    const test = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', items: 15 }, { stored: { 'test-maker': { values: { tfItems: 10, saveTo: 'tests' } } }, today: '2040-01-10', home: true });
+    expect(test.args).toMatchObject({ items: 15, choices: 4, tfItems: 10, matchItems: 0, tos: true });
+    expect(test.args.testsFolder).toBeUndefined();
+    expect(rulesBrief({ 'test-maker': { values: { tfItems: 10 } }, powerpoint: { values: { handout: true } } }, {}))
+      .toMatch(/20 multiple choice \(A to D\), 10 true or false.*Table of Specifications/s);
+  });
+});
+
+describe("the Test Maker's parts", () => {
+  const c = partCounts({ items: 2, choices: 4, tfItems: 2, matchItems: 2, idItems: 1, essayItems: 1, essayPoints: 10 });
+  const raw = {
+    tf: [{ statement: 'Air is a mixture.', answer: 'True', skill: 'Mixtures', level: 'easy' }, { statement: 'Gold is a mixture.', answer: 'mali', skill: 'Mixtures' }],
+    match: { columnA: [{ prompt: 'Filtering', answer: 'b', skill: 'Separating' }, { prompt: 'Evaporation', answer: 'Salt from water', skill: 'Separating', level: 'hard' }], columnB: ['A. Iron from sand', 'Sand from water', 'Salt from water', 'Oil from water'] },
+    identification: [{ question: 'A mixture with one look throughout', answer: 'Homogeneous', skill: 'Mixtures' }],
+    essay: [{ prompt: 'Why is clean water a mixture?', skill: 'Mixtures' }],
+  };
+
+  it('counts, the matching choices (two more than items), the AI\'s parts checked', () => {
+    expect(c).toMatchObject({ mc: 2, tf: 2, match: 2, matchChoices: 4, id: 1, essay: 1 });
+    expect(objectiveCount(c)).toBe(6);
+    expect(partCounts({ matchItems: 20 }).match).toBe(8);
+    expect(partCounts({ matchItems: 8 }).matchChoices).toBe(10);
+    const ok = checkParts(raw, c);
+    expect(ok.problems).toEqual([]);
+    expect(ok.tf.map((x) => x.answer)).toEqual(['T', 'F']);
+    expect(ok.match.items.map((x) => x.answer)).toEqual(['B', 'C']);
+    expect(ok.match.choices[0]).toBe('Iron from sand');
+    expect(ok.match.items[1].level).toBe('difficult');
+    const bad = checkParts({ ...raw, tf: [{ statement: 'x', answer: 'maybe' }], match: { columnA: [{ prompt: 'p', answer: 'A' }, { prompt: 'q', answer: 'A' }], columnB: ['a', 'b', 'c'] } }, c);
+    expect(bad.problems.join(' ')).toMatch(/1 statements, but 2/);
+    expect(bad.problems.join(' ')).toMatch(/must be T or F/);
+    expect(bad.problems.join(' ')).toMatch(/Column B needs exactly 4/);
+    expect(bad.problems.join(' ')).toMatch(/one item only/);
+  });
+
+  it('the bubble sheet, the paper numbered on, the key, the rubric and the TOS', () => {
+    const parts = checkParts(raw, c);
+    const mc = [{ question: 'Q1', choices: ['a', 'b', 'c', 'd'], answer: 'A', skill: 'Mixtures', level: 'easy' }, { question: 'Q2', choices: ['a', 'b', 'c', 'd'], answer: 'D', skill: 'Separating', level: 'average' }];
+    const test = { mc, ...parts };
+    expect(bubbleParts(c)).toEqual([{ type: 'mc', items: 2, choices: 4 }, { type: 'tf', items: 2, choices: 2 }, { type: 'match', items: 2, choices: 4 }]);
+    expect(bubbleParts(partCounts({ items: 10 }))).toBeNull();
+    const paper = paperBlocks(test, c);
+    expect(paper.filter((b) => b.type === 'heading').map((b) => b.text)).toEqual(['Part I. Multiple Choice', 'Part II. True or False', 'Part III. Matching Type', 'Part IV. Identification', 'Part V. Essay']);
+    expect(paper.filter((b) => b.type === 'questions').map((b) => b.start)).toEqual([1, 3, 7]);
+    expect(paper.find((b) => b.type === 'table').rows[0]).toEqual(['5. Filtering', 'A. Iron from sand']);
+    const key = keyBlocks(test, c);
+    expect(key[0].rows.map((r) => r[1])).toEqual(['A', 'D', 'T', 'F', 'B', 'C', '—']);
+    expect(key[1].text).toBe('Bubble sheet key: ADTFBC');
+    expect(essayRubric(10)).toEqual([['Content and ideas', 5], ['Organization', 3], ['Language and mechanics', 2]]);
+    const tos = buildTos(test);
+    expect(tos.rows.find((r) => r[0] === 'Mixtures')).toEqual(['Mixtures', '5', '63%', '2', '2', '1', '1, 3-4, 7, E1']);
+    expect(tos.rows.at(-1).slice(0, 3)).toEqual(['Total', '8', '100%']);
+    expect(itemRanges([1, 2, 3, 5, 7, 8])).toBe('1-3, 5, 7-8');
+  });
+
+  it('end to end: the default rules put the test, key, TOS and parts sheets in the class\'s week folder', async () => {
+    useDeskStore.setState({ agentRules: { 'test-maker': { values: { mcItems: 2, tfItems: 2, matchItems: 2 }, saved: true } } });
+    const prompts = [];
+    callGeminiProxy.mockImplementation(async (req) => {
+      prompts.push(JSON.stringify(req.contents));
+      return { text: JSON.stringify({ title: 'Mixtures Test', directions: 'Choose.', items: [
+        { question: 'Which is a mixture?', choices: ['Salt water', 'Gold', 'Oxygen', 'Iron'], answer: 'A', skill: 'Mixtures', level: 'easy' },
+        { question: 'Which separates sand from water?', choices: ['Melting', 'Freezing', 'Boiling', 'Filtering'], answer: 'D', skill: 'Separating' },
+      ], tf: raw.tf, match: raw.match }) };
+    });
+    const ws = await home();
+    const madeDirs = vi.spyOn(ws.handle, 'createVirtualDirectory');
+    const res = await turn(ws, [{ id: 't1', tool: 'make_test', label: 'Test', args: { recordPath: RECORD, topic: 'Mixtures', column: 'Written Work 2' } }]);
+    expect(res.content, res.content).toMatch(/Made "Mixtures Test".*2 multiple choice \(A to D\), 2 true or false, 2 matching type/s);
+    expect(prompts[0]).toMatch(/About 60% easy, 30% average and 10% difficult/);
+    const art = res.artifacts.find((a) => a.type === 'files');
+    const folder = `Lessons/Science 7/${weekLabel(localIso())}/Test - Mixtures Test`;
+    expect(art.files.map((f) => f.path)).toEqual([
+      `${folder}/Mixtures Test - Test.docx`, `${folder}/Mixtures Test - Answer Key.docx`, `${folder}/Mixtures Test - TOS.docx`, `${folder}/Mixtures Test - Bubble Sheets.pdf`,
+    ]);
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${QUIZ_FILE}`)));
+    expect(manifest.items).toBe(6);
+    expect(manifest.parts.map((p) => p.type)).toEqual(['mc', 'tf', 'match']);
+    expect(manifest.paper).toBe('a4');
+    expect(manifest.skills).toHaveLength(6);
+    // KaTuro prepares the class's Materials folder next to the week folders.
+    expect(madeDirs).toHaveBeenCalledWith('Lessons/Science 7/Materials');
+  });
+
+  it('end to end: the slides find the week\'s DLL by themselves and make the handout the rule asks for', async () => {
+    const week = `Lessons/Science 7/${weekLabel(localIso())}`;
+    const dll = normalizeDocumentSpec({ title: 'DLL - Science 7', blocks: [{ type: 'paragraph', text: 'I. OBJECTIVES' }, { type: 'paragraph', text: 'Learning Competency: Separate mixtures (S7MT-Ie-f-4)' }, { type: 'paragraph', text: 'II. CONTENT' }] });
+    const ws = await home({ [`${week}/DLL - Science 7.docx`]: await buildDocx(dll) });
+    useDeskStore.setState({ agentRules: { powerpoint: { values: { handout: true, animation: 'none' }, saved: true } } });
+    const prompts = [];
+    callGeminiProxy.mockImplementation(async (req) => {
+      prompts.push(JSON.stringify(req.contents));
+      return { text: JSON.stringify({ title: 'Separating Mixtures', slides: [{ title: 'Objectives', bullets: ['Separate mixtures'] }, { title: 'Filtering', bullets: ['Sand and water'] }] }) };
+    });
+    const res = await turn(ws, [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic: 'Separating mixtures', subject: 'Science', gradeLevel: 'Grade 7' } }]);
+    expect(res.content, res.content).toMatch(/Created Separating_Mixtures\.pptx/);
+    expect(res.content).toMatch(/handout/);
+    expect(res.content).toMatch(/following DLL - Science 7/);
+    expect(prompts[0]).toMatch(/Separate mixtures/);
+    const files = flattenFileTree(ws.handle.getFiles()).map((f) => f.path);
+    expect(files.some((p) => p.startsWith(`${week}/`) && p.endsWith('.pptx'))).toBe(true);
+    expect(files.some((p) => p.startsWith(`${week}/`) && /handout, 3 per page\)\.pdf$/.test(p))).toBe(true);
+  });
+});

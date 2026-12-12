@@ -66,6 +66,16 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.30.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'Click a teammate to set its rules',
+        body: 'Open My team and click a robot: where it gets its information, the rules it follows (DLL or DLP, slides, test parts: multiple choice A to D or A to E, true or false, matching, identification, essay, and the TOS) and where it saves. Set them once; your lesson plan, slides and test of a week go together in Lessons › your class › Term 2 Week 3.',
+      },
+    ],
+  },
+  {
     version: '1.29.0',
     steps: [
       {

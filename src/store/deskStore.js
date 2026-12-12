@@ -98,6 +98,8 @@ export const useDeskStore = create(
       teachingLog: { noClass: [], noClassFor: {}, repeat: {} },
       teachingSettings: { ...DEFAULT_TEACHING_SETTINGS },
       preparedLessons: {},
+      // Each robot's rules (My team → click a robot): { [agentId]: { values, byClass, saved } }.
+      agentRules: {},
       assistantFired: {},
 
       // Conversation Stream
@@ -252,6 +254,11 @@ export const useDeskStore = create(
       }),
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
+      /** Saves one robot's rules; teachingPatch: its rules that live in My classes' settings. */
+      saveAgentRules: (agentId, { values = {}, byClass = {} } = {}, teachingPatch = null) => set((s) => ({
+        agentRules: { ...s.agentRules, [agentId]: { values, byClass, saved: true } },
+        ...(teachingPatch && Object.keys(teachingPatch).length ? { teachingSettings: { ...s.teachingSettings, ...teachingPatch } } : {}),
+      })),
       /** No classes on a day: for every class (classId null) or one class. on=false undoes it. */
       setNoClass: (iso, classId = null, on = true) => set((s) => {
         const log = { noClass: [], noClassFor: {}, repeat: {}, ...s.teachingLog };
@@ -475,6 +482,7 @@ export const useDeskStore = create(
         // Settings added in later versions get their defaults.
         teachingSettings: { ...DEFAULT_TEACHING_SETTINGS, ...(persisted?.teachingSettings || {}) },
         teachingLog: { noClass: [], noClassFor: {}, repeat: {}, ...(persisted?.teachingLog || {}) },
+        agentRules: persisted?.agentRules && typeof persisted.agentRules === 'object' ? persisted.agentRules : {},
         defaultPaper: applyPersistedPaper(persisted?.defaultPaper),
         speechSettings: { natural: true, replies: false, volume: 0.9, wake: false, wakeCustom: [], localVoices: {}, ...(persisted?.speechSettings || {}) },
       }),
@@ -497,6 +505,7 @@ export const useDeskStore = create(
         teachingLog: state.teachingLog,
         teachingSettings: state.teachingSettings,
         preparedLessons: state.preparedLessons,
+        agentRules: state.agentRules,
         assistantFired: state.assistantFired,
         // Don't persist native handles or file bytes (not serializable / private)
       }),

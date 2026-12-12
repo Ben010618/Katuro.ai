@@ -530,8 +530,8 @@ export const TOOLS = {
   make_slides: {
     label: 'Make slides',
     description: 'The PowerPoint Maker: create a PowerPoint (.pptx) lesson presentation, optionally from workspace files. From a lesson plan (DLL/DLP): lessonPath = that file (or make it depend on the write_document task that writes the lesson); the slides follow its objectives and parts in order. animation: "fade" (default: slides fade in), "bullets" (also each bullet appears on a click, when the teacher asks for animation or one by one) or "none".',
-    args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "lessonPath"?: string, "slideCount"?: number, "gradeLevel"?: string, "subject"?: string, "animation"?: "fade"|"bullets"|"none" }',
-    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation: asked = 'fade' }, ctx, report, deps) {
+    args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "lessonPath"?: string, "slideCount"?: number, "gradeLevel"?: string, "subject"?: string, "animation"?: "fade"|"bullets"|"none", "handout"?: boolean (also a printable handout, 3 slides per page) }',
+    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation: asked = 'fade', handout = false }, ctx, report, deps) {
       const animation = ['fade', 'bullets', 'none'].includes(asked) ? asked : 'fade';
       const lesson = await findLesson({ lessonPath, deps, ctx });
       // The lesson plan itself is read too (a file this turn just wrote is read from the disk).
@@ -553,10 +553,18 @@ export const TOOLS = {
       const { buildPptx } = await import('../generators/pptxFromSpec.js');
       const file = await ctx.saveOutput(`${slug(spec.title)}.pptx`, await buildPptx(spec, { animation }), 'pptx');
       const moving = animation === 'bullets' ? ', slides fade in and bullets appear one by one' : animation === 'none' ? '' : ', slides fade in';
+      const artifacts = [{ type: 'slides', title: spec.title, subtitle: file.name, spec, files: [file], editable: false }];
+      // The PowerPoint Maker's rule "also make a printable handout": 3 slides per page, lines for notes.
+      let handoutLine = '';
+      if (handout === true) {
+        const made = await TOOLS.slides_handout.run({ path: file.path, perPage: 3 }, ctx, report);
+        artifacts.push(...made.artifacts);
+        handoutLine = ` and its handout (${made.artifacts[0].files[0].name})`;
+      }
       return {
-        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${lesson ? `, following ${lesson.title}` : ''}`,
+        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${handoutLine}${lesson ? `, following ${lesson.title}` : ''}`,
         warnings: checkedSlides.warnings,
-        artifacts: [{ type: 'slides', title: spec.title, subtitle: file.name, spec, files: [file], editable: false }],
+        artifacts,
       };
     },
   },

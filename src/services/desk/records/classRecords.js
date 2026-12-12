@@ -14,7 +14,7 @@
 import { normalizeLearnerName } from '../generators/fillTemplates.js';
 
 export const RECORDS_DIR = 'Records';
-const LESSONS_DIR = 'Lessons';
+export const LESSONS_DIR = 'Lessons';
 const MAIN_DIRS = Object.freeze([RECORDS_DIR, LESSONS_DIR]);
 
 const BAD_FILE_CHARS = /[\\/:*?"<>|]+/g;

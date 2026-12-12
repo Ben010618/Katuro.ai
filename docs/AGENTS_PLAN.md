@@ -1,6 +1,6 @@
 # KaTuroDesk Agents — the teacher's admin team (Plan)
 
-Status: **plan, Phases 1 to 5 built.** Written 2026-12-10 from the teacher's workflow diagram
+Status: **plan, Phases 1 to 6 built.** Written 2026-12-10 from the teacher's workflow diagram
 ("Learning Materials Development and Assessment Workflow").
 
 ## 1. The idea
@@ -167,5 +167,6 @@ Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/Des
 | 3 | the Doc Processing Head's Inbox and DepEd memo → calendar | **Built** |
 | 4 | Dashboard | **Built** |
 | 5 | Lesson Plan Maker → PowerPoint Maker → Test Maker hand-offs; slide animations; essay rubric checking | **Built** |
+| 6 | Click a robot, set its rules (info sources, rules, save folder); class/week folders; Test Maker parts. See docs/AGENT_RULES_PLAN.md | **Built** |
 
 Every phase ends with the review gate (reviewer agent loop until clean).

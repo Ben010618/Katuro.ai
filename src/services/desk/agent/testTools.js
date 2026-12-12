@@ -20,6 +20,7 @@ import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
 import { readPlan } from './interventionTools.js';
 import { findLesson, lessonSkills, lessonBrief } from '../agents/lessonHandoff.js';
+import { partCounts, objectiveCount, hasParts, checkParts, partsPrompt, objectiveItems, bubbleParts, paperBlocks, keyBlocks, buildTos } from './testParts.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -52,7 +53,8 @@ export function validateTestJson(raw, { items, choices }) {
       if (j >= 0) answer = letters[j];
     }
     if (!answer || !letters.includes(answer)) problems.push(`Item ${n}: the answer must be one of ${letters.join(', ')}.`);
-    return { question, choices: opts, answer, skill: clean(it?.skill).slice(0, 120) };
+    const lv = clean(it?.level).toLowerCase();
+    return { question, choices: opts, answer, skill: clean(it?.skill).slice(0, 120), level: ['easy', 'difficult'].includes(lv) ? lv : 'average' };
   });
   if (problems.length) return { ok: false, problems };
   return { ok: true, test: { title: clean(raw?.title), directions: clean(raw?.directions), items: out } };
@@ -85,20 +87,38 @@ export function columnKeyFrom(text) {
   return /^(ww|pt|qa)\d{1,2}$/.test(t) ? t : '';
 }
 
-/** One of the per-page settings that fits this many items (bigger sheets when needed). */
-async function sheetSettings(items, choices) {
-  const { capacities } = await import('../bubble/layout.js');
+/** One of the per-page settings that fits this many items, or these parts (bigger sheets when needed). A4. */
+async function sheetSettings(items, choices, parts = null) {
+  const { capacities, sheetLayout } = await import('../bubble/layout.js');
+  if (parts) return { paper: 'a4', perPage: [4, 2, 1].find((k) => sheetLayout({ paper: 'a4', perPage: k, parts }).ok) || 1 };
   const caps = capacities('a4', choices);
   const perPage = [4, 2, 1].find((k) => items <= caps[k]) || 1;
   return { paper: 'a4', perPage };
 }
 
+/** "20 multiple choice (A to D), 10 true or false, 5 matching type" */
+function describeParts(c) {
+  return [
+    c.mc && `${c.mc} multiple choice (A to ${LETTERS[c.choices - 1]})`,
+    c.tf && `${c.tf} true or false`,
+    c.match && `${c.match} matching type (${c.matchChoices} choices)`,
+    c.id && `${c.id} identification`,
+    c.essay && `${c.essay} essay (${c.essayPoints} points each)`,
+  ].filter(Boolean).join(', ');
+}
+
+/** The Test Maker's easy · average · difficult rule as a line for the AI. */
+function mixLine(mix) {
+  const [e, a, d] = (/^(\d+)-(\d+)-(\d+)$/.exec(String(mix || '')) || [null, 60, 30, 10]).slice(1).map(Number);
+  return `About ${e}% easy, ${a}% average and ${d}% difficult items; give each item its "level".`;
+}
+
 export const TEST_TOOLS = {
   make_test: {
     label: 'Make a test',
-    description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the multiple-choice questions (4 or 5 choices) on the topic or lesson, then KaTuroDesk saves the test paper (Word), the answer key (Word) and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (Lessons/Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
-    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it) }',
-    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '' }, ctx, report, deps) {
+    description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (the class's week folder, or Lessons/Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
+    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it), "tfItems"?: number, "matchItems"?: number (up to 8), "idItems"?: number, "essayItems"?: number, "essayPoints"?: number (more parts: true or false, matching type, identification, essay; items = the multiple choice part) }',
+    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '' }, ctx, report, deps) {
       let focus = cleanSkills(skills);
       // From the Lesson Plan Maker: the lesson's competencies are the test's skills (not a re-test).
       const lesson = await findLesson({ lessonPath, deps, ctx });
@@ -114,9 +134,11 @@ export const TEST_TOOLS = {
           : 'Which class is this test for? Set up the class record first (Records/Grade 7 - Rizal - Science.xlsx): tell me the grade, section and subject, and attach your class list.');
       }
       if (!clean(topic) && !sourcePaths.length && !focus.length && !fromPlan) throw needsInfo('What topic or lesson should the test cover?');
-      const n = Number(items);
-      if (!Number.isInteger(n) || n < 1 || n > 100) throw needsInfo('How many items should the test have (1 to 100)?');
-      const k = Number(choices) === 5 ? 5 : 4;
+      const counts = partCounts({ items: Number.isInteger(Number(items)) ? items : 0, choices, tfItems, matchItems, idItems, essayItems, essayPoints });
+      if (!objectiveCount(counts)) throw needsInfo('How many items should the test have (1 to 100)? The bubble sheet needs at least one multiple choice, true or false or matching item.');
+      const n = counts.mc;
+      const k = counts.choices;
+      const total = objectiveCount(counts);
 
       // 2. The class record: its learners (for the sheets) and the column the scores go to.
       report(`Reading ${recordPath.split('/').pop()}…`);
@@ -159,7 +181,7 @@ export const TEST_TOOLS = {
       const ask = (fix = '') => ctx.llm({
         system: `You are KaTuro, a DepEd (Philippines) co-teacher who writes fair, clear multiple-choice tests aligned with the MATATAG curriculum.\n${GROUNDING_RULES}`,
         prompt: [
-          `Write a ${n}-item multiple-choice test${area ? ` in ${area}` : ''}${grade ? ` for ${grade}` : ''}.`,
+          `Write a test${area ? ` in ${area}` : ''}${grade ? ` for ${grade}` : ''}: ${describeParts(counts)}.`,
           clean(topic) ? `Topic / lesson: ${ctx.masker.mask(clean(topic))}` : '',
           focus.length ? `This is a RE-TEST: write items ONLY on these skills, spread evenly, and use exactly these texts as each item's "skill": ${focus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
           lessonFocus.length ? `${lessonBrief(lesson, ctx.masker.mask)}\nWrite the items on these competencies, spread evenly, and use exactly these texts as each item's "skill": ${lessonFocus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
@@ -167,27 +189,36 @@ export const TEST_TOOLS = {
           title ? `Title: ${ctx.masker.mask(title)}` : '',
           curriculum,
           text ? `\nSource files (use their actual content):\n${text}` : '',
-          `\nReturn ONLY JSON: {"title": string, "directions": string, "items": [{"question": string, "choices": [${k} strings, without letters], "answer": one of ${letters}, "skill": string}]}.`,
+          `\nReturn ONLY JSON: {"title": string, "directions": string, "items": ${n ? `exactly ${n} [{"question": string, "choices": [${k} strings, without letters], "answer": one of ${letters}, "skill": string, "level": "easy"|"average"|"difficult"}]` : '[]'}${partsPrompt(counts).map((l) => `, ${l}`).join('')}}.`,
           'Each item\'s "skill" is the learning competency it checks, in at most 10 words (use the curriculum\'s competency when one is given). Items that check the same competency use exactly the same "skill" text; aim for 2 to 5 skills in the test.',
-          `Exactly ${n} items, each with exactly ${k} different choices and exactly one correct answer. Spread the correct letters across ${letters}. No "all of the above" or "none of the above". Age-appropriate language.`,
+          n ? `Multiple choice: exactly ${n} items, each with exactly ${k} different choices and exactly one correct answer. Spread the correct letters across ${letters}. No "all of the above" or "none of the above".` : '',
+          `${mixLine(mix)} Age-appropriate language.`,
           fix ? `\nYour last answer had these problems; fix them: ${fix}` : '',
         ].filter(Boolean).join('\n'),
         parts: visionParts,
         json: true,
-        maxTokens: Math.min(16000, 1500 + n * 220),
+        maxTokens: Math.min(16000, 1500 + (total + counts.id) * 220 + counts.essay * 300),
       });
-      let checked = validateTestJson(ctx.masker.unmask(await ask()), { items: n, choices: k });
+      const checkAll = (raw) => {
+        const mc = validateTestJson(raw, { items: n, choices: k });
+        const more = checkParts(raw, counts);
+        const problems = [...(mc.ok ? [] : mc.problems), ...more.problems];
+        return problems.length ? { ok: false, problems } : { ok: true, test: { ...mc.test, mc: mc.test.items, tf: more.tf, match: more.match, id: more.id, essay: more.essay } };
+      };
+      let checked = checkAll(ctx.masker.unmask(await ask()));
       if (!checked.ok) {
         report('Fixing a few questions…');
-        checked = validateTestJson(ctx.masker.unmask(await ask(checked.problems.slice(0, 8).join(' '))), { items: n, choices: k });
+        checked = checkAll(ctx.masker.unmask(await ask(checked.problems.slice(0, 8).join(' '))));
       }
       if (!checked.ok) throw new Error(`The questions did not come out right (${checked.problems.slice(0, 3).join(' ')}). Please try again.`);
       const test = checked.test;
+      const objective = objectiveItems(test.mc, test);
       // On a re-test, an item's skill is written as the teacher's skill (the learner log groups them).
       const given = focus.length ? focus : lessonFocus;
-      if (given.length) for (const it of test.items) it.skill = given.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
+      if (given.length) for (const it of [...objective, ...test.id, ...test.essay]) it.skill = given.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
       const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
-      const answerKey = test.items.map((it) => it.answer);
+      const answerKey = objective.map((it) => it.answer);
+      const sheetParts = bubbleParts(counts);
 
       // 4. The folder: Lessons/Tests/<class>/<title> in the KaTuro folder, a free name.
       const B = await import('../bubble/quiz.js');
@@ -198,9 +229,10 @@ export const TEST_TOOLS = {
         recordPath,
         column: col.key,
         columnLabel,
-        items: n,
+        items: total,
         choices: k,
-        ...(await sheetSettings(n, k)),
+        ...(sheetParts ? { parts: sheetParts } : {}),
+        ...(await sheetSettings(total, k, sheetParts)),
         blanks: 0,
         learners: sheetLearners.map((l) => ({ name: l.name, lrn: l.lrn })),
         listPath: recordPath,
@@ -217,29 +249,35 @@ export const TEST_TOOLS = {
         title: testTitle,
         header: headerFor(ctx),
         meta,
-        blocks: [
-          { type: 'paragraph', text: `**Directions:** ${test.directions || `Read each question carefully. Shade the circle of the letter of the correct answer on your bubble sheet.`}` },
-          { type: 'questions', items: test.items.map(({ question, choices: c }) => ({ question, choices: c })), showAnswers: false },
-        ],
+        blocks: paperBlocks(test, counts, { directions: test.directions }),
         signatures: teacherSignatures(ctx),
       });
       const keySpec = normalizeDocumentSpec({
         title: `${testTitle} - Answer Key`,
         header: headerFor(ctx),
         meta: [...meta, { label: 'Counts as', value: columnLabel }],
-        blocks: [
-          { type: 'table', columns: ['Item', 'Answer', 'Correct choice', 'Skill'], rows: test.items.map((it, i) => [String(i + 1), it.answer, it.choices[LETTERS.indexOf(it.answer)], it.skill]) },
-          { type: 'paragraph', text: `Key: ${answerKey.join('')}` },
-        ],
+        blocks: keyBlocks(test, counts),
         signatures: teacherSignatures(ctx),
       });
       // Chosen against the disk and held, so two tests made at once never share a folder.
-      const folder = await B.claimQuizFolder(quiz, { home: Boolean(ctx.katuroHome), exists: (p) => ctx.exists(p) });
+      // In the class's week folder when the Test Maker's rules say so (Lessons/Math 7/Term 2 Week 3/Test - <title>).
+      const folder = await B.claimQuizFolder(quiz, { home: Boolean(ctx.katuroHome), exists: (p) => ctx.exists(p), base: clean(testsFolder) });
       let paperFile;
       let keyFile;
+      let tosFile = null;
       try {
         paperFile = await ctx.saveOutput(`${name} - Test.docx`, await buildDocx(paperSpec), 'docx', folder);
         keyFile = await ctx.saveOutput(`${name} - Answer Key.docx`, await buildDocx(keySpec), 'docx', folder);
+        if (tos === true) {
+          const tosSpec = normalizeDocumentSpec({
+            title: `${testTitle} - Table of Specifications`,
+            header: headerFor(ctx),
+            meta,
+            blocks: [{ type: 'table', ...buildTos(test) }],
+            signatures: teacherSignatures(ctx),
+          });
+          tosFile = await ctx.saveOutput(`${name} - TOS.docx`, await buildDocx(tosSpec), 'docx', folder);
+        }
       } catch (err) {
         B.releaseQuizFolder(folder);
         throw err;
@@ -254,17 +292,19 @@ export const TEST_TOOLS = {
         writePdf: (p, bytes) => ctx.saveOutput(p.split('/').pop(), bytes, 'pdf', folder),
         remove: (p) => ctx.removeOwnOutput?.(p),
         // The skill of every item, for the learner log (the Test Checker, Test Encoder and Intervention Teacher read it).
-        extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path, skills: test.items.map((it) => it.skill) },
+        extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path, skills: objective.map((it) => it.skill) },
         key: answerKey,
       });
 
       const warnings = [];
       if (col.filled) warnings.push(`${columnLabel} already has ${col.filled} score(s) in ${className}; recording will ask before replacing them.`);
-      if (col.hps !== null && col.hps !== n) warnings.push(`${columnLabel} has ${col.hps} as its highest possible score, not ${n}.`);
+      if (col.hps !== null && col.hps !== total) warnings.push(`${columnLabel} has ${col.hps} as its highest possible score, not ${total}.`);
+      if (counts.id || counts.essay) warnings.push(`The bubble sheet scores the first ${total} items only; check the ${[counts.id && 'identification', counts.essay && 'essay'].filter(Boolean).join(' and ')} part on the test paper and add those points yourself.`);
+      const what = hasParts(counts) ? describeParts(counts) : `${n} items (A to ${LETTERS[k - 1]})`;
       return {
-        summary: `Made "${testTitle}" for ${className}: ${n} items (A to ${LETTERS[k - 1]}), counts as ${columnLabel}. Everything is in ${folder}: the test paper (${paperFile.name}), the answer key (${keyFile.name}) and the bubble sheets for ${quiz.learners.length} learners (${pdfFile.name}). Print the bubble sheets; then scan them with the KaTuro App (Camera → Test papers).${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`,
+        summary: `Made "${testTitle}" for ${className}: ${what}, counts as ${columnLabel}. Everything is in ${folder}: the test paper (${paperFile.name}), the answer key (${keyFile.name})${tosFile ? `, the Table of Specifications (${tosFile.name})` : ''} and the bubble sheets for ${quiz.learners.length} learners (${pdfFile.name}). Print the bubble sheets; then scan them with the KaTuro App (Camera → Test papers).${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`,
         warnings,
-        artifacts: [{ type: 'files', title: `Test: ${testTitle}`, subtitle: `${className} · ${n} items · ${columnLabel}`, files: [paperFile, keyFile, pdfFile] }],
+        artifacts: [{ type: 'files', title: `Test: ${testTitle}`, subtitle: `${className} · ${total + counts.id} items${counts.essay ? ` + ${counts.essay} essay` : ''} · ${columnLabel}`, files: [paperFile, keyFile, ...(tosFile ? [tosFile] : []), pdfFile] }],
         data: { folder, quizPath: `${folder}/${B.QUIZ_FILE}` },
       };
     },

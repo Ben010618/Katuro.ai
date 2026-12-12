@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { callGeminiProxy } from '../../geminiConfig';
 import { runDeskAgentTurn, clearAnswerMemory } from './deskAgent';
 import { resetTaskActionSupport } from './llm';
+import { useDeskStore } from '../../../store/deskStore';
 import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem';
 import { buildClassRecordWorkbook } from '../generators/xlsxWriters';
 import { WEIGHT_PRESETS } from '../depedGrading';
@@ -57,6 +58,8 @@ const run = (workspace, tool, args) => runDeskAgentTurn({
 });
 
 beforeEach(() => {
+  // The Lessons/Tests layout these tests were written for (the Test Maker's rules; Phase 6 tests the week folders).
+  useDeskStore.setState({ agentRules: { 'test-maker': { values: { saveTo: 'tests', tos: false, mcItems: 0 }, saved: true } } });
   resetTaskActionSupport();
   clearAnswerMemory();
   callGeminiProxy.mockReset();

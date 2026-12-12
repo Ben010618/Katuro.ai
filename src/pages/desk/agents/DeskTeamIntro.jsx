@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck } from 'lucide-react';
+import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2 } from 'lucide-react';
+import { useDeskStore } from '../../../store/deskStore';
+import { rulesReady } from '../../../services/desk/agents/agentRules';
+import AgentRulesPanel from './AgentRulesPanel';
 import { AGENTS, LANES, agentById } from '../../../services/desk/agents/roster';
 import { MASTERY_THRESHOLD } from '../../../services/desk/agents/learnerLog';
 import { getTeacherSalutationName } from '../../../services/teacherProfileUtils';
@@ -17,9 +20,9 @@ const LANE_START = LANES.map((_, i) => LANES.slice(0, i).reduce((n, l) => n + l.
 
 const greeting = (d = new Date()) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
 
-function AgentCard({ agent, order }) {
+function AgentCard({ agent, order, ready, onOpen }) {
   return (
-    <div className="kt-agent kt-team-in rounded-2xl p-3 flex items-start gap-3" style={{ '--agent': agent.color, animationDelay: `${0.25 + order * 0.09}s` }}>
+    <button type="button" onClick={() => onOpen(agent)} aria-label={`${agent.name.en}: ${ready ? 'see or change its rules' : 'set up its rules'}`} className="kt-agent kt-team-in rounded-2xl p-3 flex items-start gap-3" style={{ '--agent': agent.color, animationDelay: `${0.25 + order * 0.09}s` }}>
       <span className="kt-agent-face" style={{ animationDelay: `${order * 0.35}s` }}>
         <AgentAvatar agent={agent} size={52} />
       </span>
@@ -27,12 +30,15 @@ function AgentCard({ agent, order }) {
         <span className="block text-[15px] font-bold leading-tight kt-team-strong">{agent.name.en}</span>
         <span className="block mt-0.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: agent.color, filter: 'brightness(1.5)' }}>{agent.name.fil}</span>
         <span className="block text-[12px] leading-snug kt-team-body mt-0.5">{agent.job}</span>
+        <span className={`kt-agent-state ${ready ? 'is-ready' : 'is-new'}`}>
+          {ready ? <CheckCircle2 size={11} /> : <SlidersHorizontal size={11} />} {ready ? 'Ready · Rules' : 'Set up rules'}
+        </span>
       </span>
-    </div>
+    </button>
   );
 }
 
-function Lane({ lane, start }) {
+function Lane({ lane, start, stored, onOpen }) {
   const Icon = LANE_ICON[lane.id] || Sparkles;
   return (
     <section aria-label={lane.title} className="min-w-0">
@@ -42,7 +48,7 @@ function Lane({ lane, start }) {
       {lane.ids.map((id, i) => (
         <div key={id}>
           {i > 0 && <div className="kt-flow-v" aria-hidden="true" />}
-          <AgentCard agent={agentById(id)} order={start + i} />
+          <AgentCard agent={agentById(id)} order={start + i} ready={rulesReady(id, stored)} onOpen={onOpen} />
         </div>
       ))}
     </section>
@@ -59,6 +65,16 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
   const startRef = useRef(null);
   const dialogRef = useRef(null);
   const name = getTeacherSalutationName(profile, user);
+  const stored = useDeskStore((s) => s.agentRules);
+  // The robot whose rules are open (click a card); Escape closes the rules first, then the screen.
+  const [rulesFor, setRulesFor] = useState(null);
+  const rulesRef = useRef(null);
+  useEffect(() => { rulesRef.current = rulesFor; }, [rulesFor]);
+  const lastCard = useRef(null);
+  const openRules = (agent) => { lastCard.current = document.activeElement; setRulesFor(agent); };
+  const closeRules = () => { setRulesFor(null); setTimeout(() => lastCard.current?.focus?.({ preventScroll: true }), 0); };
+  const closeRulesRef = useRef(closeRules);
+  useEffect(() => { closeRulesRef.current = closeRules; });
 
   const close = () => {
     if (closing) return;
@@ -74,7 +90,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
   useEffect(() => {
     const onKey = (e) => {
       if (trapTab(e, dialogRef.current)) return;
-      if (e.key === 'Escape') closeRef.current();
+      if (e.key === 'Escape') (rulesRef.current ? closeRulesRef.current : closeRef.current)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -85,7 +101,8 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
       <div className="kt-team-grid" aria-hidden="true" />
       {SPARKS.map(([x, y, delay]) => <span key={`${x}-${y}`} className="kt-team-spark" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${delay}s` }} aria-hidden="true" />)}
 
-      <div className="relative h-full overflow-y-auto">
+      {rulesFor && <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={closeRules} />}
+      <div className="relative h-full overflow-y-auto" inert={Boolean(rulesFor)}>
         <div className="mx-auto max-w-6xl px-5 sm:px-8 py-6 sm:py-8 min-h-full flex flex-col">
           <div className="my-auto">
           <header className="text-center">
@@ -97,7 +114,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
             </h1>
             <p className="kt-team-in mt-2 text-[13px] sm:text-sm kt-team-body max-w-2xl mx-auto" style={{ animationDelay: '0.14s' }}>
               {greeting()}{name ? `, ${name}` : ''}! Seven teammates take on your paperwork, from lesson plans to class records.
-              Just tell your assistant what you need; the right teammate does it.
+              Just tell your assistant what you need; the right teammate does it. Click a teammate to set its rules.
             </p>
           </header>
 
@@ -111,7 +128,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
                     <ArrowRight size={14} className="kt-team-accent -ml-1 flex-shrink-0" />
                   </div>
                 ),
-                <Lane key={lane.id} lane={lane} start={start} />,
+                <Lane key={lane.id} lane={lane} start={start} stored={stored} onOpen={openRules} />,
               ];
             })}
           </div>

@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { X, Lock, FolderInput, ListChecks, FolderOutput, Info, Minus, Plus, RotateCcw, Check } from 'lucide-react';
+import { useDeskStore } from '../../../store/deskStore';
+import { AGENT_RULES, resolveRules, classOf, lessonPlaces, cleanValue } from '../../../services/desk/agents/agentRules';
+import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
+import AgentAvatar from './AgentAvatar';
+
+const SECTIONS = [
+  ['info', 'Gets information from', FolderInput],
+  ['rules', 'Follows these rules', ListChecks],
+  ['saves', 'Saves its work in', FolderOutput],
+];
+const ALL = '';
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function Toggle({ on, onChange, label }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={`kt-rule-switch ${on ? 'is-on' : ''}`}>
+      <span />
+    </button>
+  );
+}
+
+function Stepper({ rule, value, onChange }) {
+  const set = (v) => onChange(cleanValue(rule, v));
+  return (
+    <span className="kt-rule-stepper" role="group" aria-label={rule.label}>
+      <button type="button" aria-label="Less" onClick={() => set(value - 1)} disabled={value <= rule.min}><Minus size={13} /></button>
+      <input type="number" inputMode="numeric" min={rule.min} max={rule.max} value={value} aria-label={rule.label} onChange={(e) => set(e.target.value)} />
+      <button type="button" aria-label="More" onClick={() => set(value + 1)} disabled={value >= rule.max}><Plus size={13} /></button>
+    </span>
+  );
+}
+
+function Choices({ rule, value, onChange }) {
+  return (
+    <span className="kt-rule-choices" role="radiogroup" aria-label={rule.label}>
+      {rule.options.map(([v, label]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)} className={value === v ? 'is-on' : ''}>
+          {value === v && <Check size={12} />} {label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function RuleRow({ rule, value, onChange, example }) {
+  const stacked = rule.type === 'choice';
+  return (
+    <li className={`kt-rule-row ${stacked ? 'is-stacked' : ''}`}>
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold kt-team-strong">
+          {rule.type === 'locked' && <Lock size={12} className="kt-team-accent" />}
+          {rule.type === 'info' && <Info size={12} className="kt-team-accent" />}
+          {rule.label}
+        </span>
+        {rule.text && <span className="block text-[11.5px] leading-snug kt-team-muted mt-0.5">{rule.text}</span>}
+        {example && <span className="block text-[11px] leading-snug kt-team-accent mt-0.5">{example}</span>}
+      </span>
+      {rule.type === 'switch' && <Toggle on={value} onChange={onChange} label={rule.label} />}
+      {rule.type === 'number' && <Stepper rule={rule} value={value} onChange={onChange} />}
+      {rule.type === 'choice' && <Choices rule={rule} value={value} onChange={onChange} />}
+      {rule.type === 'locked' && <span className="kt-rule-badge">Always on</span>}
+    </li>
+  );
+}
+
+/**
+ * One robot's rules (My team → click a robot): where it gets its information, the rules it
+ * follows, where it saves. Set once; every job after that uses them. See docs/AGENT_RULES_PLAN.md.
+ */
+export default function AgentRulesPanel({ agent, onClose }) {
+  const stored = useDeskStore((s) => s.agentRules);
+  const teaching = useDeskStore((s) => s.teachingSettings);
+  const classes = useDeskStore((s) => s.myClasses);
+  const saveAgentRules = useDeskStore((s) => s.saveAgentRules);
+  const spec = AGENT_RULES[agent.id];
+  const all = useMemo(() => [...spec.info, ...spec.rules, ...spec.saves], [spec]);
+  const perClass = all.some((r) => r.perClass) && classes.length > 0;
+
+  // The draft: the rules for all classes, and each class's own (Test Maker).
+  const [values, setValues] = useState(() => resolveRules(agent.id, stored, { teaching }));
+  const [byClass, setByClass] = useState(() => ({ ...(stored?.[agent.id]?.byClass || {}) }));
+  const [forClass, setForClass] = useState(ALL);
+  const [saved, setSaved] = useState(false);
+  const panelRef = useRef(null);
+  useEffect(() => { panelRef.current?.querySelector('button, input')?.focus({ preventScroll: true }); }, []);
+
+  const valueOf = (rule) => (forClass && rule.perClass && byClass[forClass]?.[rule.key] !== undefined ? byClass[forClass][rule.key] : values[rule.key]);
+  const change = (rule, v) => {
+    setSaved(false);
+    if (forClass && rule.perClass) setByClass((b) => ({ ...b, [forClass]: { ...(b[forClass] || {}), [rule.key]: v } }));
+    else setValues((x) => ({ ...x, [rule.key]: v }));
+  };
+  const defaults = () => {
+    setSaved(false);
+    if (forClass) {
+      setByClass((b) => { const next = { ...b }; delete next[forClass]; return next; });
+      return;
+    }
+    setValues(Object.fromEntries(all.filter((r) => 'default' in r).map((r) => [r.key, r.default])));
+  };
+  const save = () => {
+    const teachingPatch = {};
+    const own = {};
+    for (const rule of all) {
+      if (!(rule.key in values)) continue;
+      if (rule.teaching) teachingPatch[rule.teaching] = values[rule.key];
+      else own[rule.key] = values[rule.key];
+    }
+    saveAgentRules(agent.id, { values: own, byClass }, teachingPatch);
+    setSaved(true);
+  };
+
+  // Where the work goes, as a real path: Lessons › Math 7 › Term 2 Week 3.
+  const sample = classes[0] ? classOf({ subject: classes[0].subject, gradeLevel: classes[0].grade }, classes) : { subject: 'Math', grade: '7' };
+  const places = lessonPlaces(sample, todayIso());
+  const exampleFor = (rule) => {
+    if (rule.key === 'saveTo' && valueOf(rule) === 'week') return `e.g. ${places.weekFolder.replace(/\//g, ' › ')}`;
+    if (rule.key === 'materials' && valueOf(rule)) return `e.g. ${places.materials.replace(/\//g, ' › ')}`;
+    return '';
+  };
+  const shown = (rule) => !forClass || rule.perClass;
+
+  return (
+    <div className="kt-rules-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <aside ref={panelRef} className="kt-rules" role="dialog" aria-modal="true" aria-labelledby="kt-rules-title" style={{ '--agent': agent.color }}>
+        <header className="kt-rules-head">
+          <AgentAvatar agent={agent} size={44} />
+          <span className="min-w-0 flex-1">
+            <span id="kt-rules-title" className="block text-[16px] font-bold leading-tight kt-team-strong">{agent.name.en} · Rules</span>
+            <span className="block text-[11.5px] leading-snug kt-team-muted mt-0.5">Set them once. Every job uses them; what you say in the chat still wins.</span>
+          </span>
+          <button type="button" className="kt-rules-x" onClick={onClose} aria-label="Close the rules"><X size={16} /></button>
+        </header>
+
+        {perClass && (
+          <label className="kt-rules-class">
+            <span className="text-[12px] kt-team-body">These rules are for</span>
+            <select value={forClass} onChange={(e) => setForClass(e.target.value)}>
+              <option value={ALL}>All my classes</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{classLabel(c)}{byClass[c.id] ? ' (its own)' : ''}</option>)}
+            </select>
+          </label>
+        )}
+        {forClass && <p className="kt-rules-note">Only the test parts can differ for one class. The rest is the same for all your classes.</p>}
+
+        <div className="kt-rules-body">
+          {SECTIONS.map(([part, title, Icon]) => {
+            const rows = spec[part].filter(shown);
+            if (!rows.length) return null;
+            return (
+              <section key={part} aria-label={title}>
+                <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] kt-team-accent mb-1.5"><Icon size={13} /> {title}</h3>
+                <ul className="kt-rule-list">
+                  {rows.map((rule) => <RuleRow key={rule.key} rule={rule} value={valueOf(rule)} onChange={(v) => change(rule, v)} example={exampleFor(rule)} />)}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+
+        <footer className="kt-rules-foot">
+          <button type="button" className="kt-rules-ghost" onClick={defaults}><RotateCcw size={13} /> {forClass ? 'Same as all classes' : 'Back to defaults'}</button>
+          <span className="flex-1" />
+          {saved && <span className="text-[12px] kt-team-accent flex items-center gap-1" role="status"><Check size={13} /> Saved</span>}
+          <button type="button" className="kt-rules-ghost" onClick={onClose}>Close</button>
+          <button type="button" className="kt-team-go rounded-xl px-4 py-2 text-[13px] font-bold" onClick={save}>Save rules</button>
+        </footer>
+      </aside>
+    </div>
+  );
+}
