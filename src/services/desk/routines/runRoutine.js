@@ -65,6 +65,16 @@ function nextLines(routine, cardId) {
   });
 }
 
+/** The counts a card's tools reported (for wire conditions): plain numbers only. */
+const FACT_KEYS = ['needsHelp', 'below75', 'flagged', 'unread', 'checked'];
+function pickFacts(list) {
+  const out = {};
+  for (const d of Array.isArray(list) ? list : []) {
+    for (const k of FACT_KEYS) if (Number.isFinite(d?.[k]) && !(k in out)) out[k] = d[k];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /** One card's step → the run with it updated (immutable). */
 const setStep = (run, cardId, step) => ({ ...run, steps: { ...run.steps, [cardId]: step } });
 
@@ -117,7 +127,8 @@ export async function advanceRun(input, deps, onChange = () => {}) {
     const cond = parent ? routine.wires.find((w) => w.from === parent && w.to === card.id)?.when : null;
     if (cond) {
       const from = resultCardFor(routine, parent);
-      if (!conditionMet(cond, { step: from ? run.steps[from.id] : null, output: input, now: now() })) {
+      // "Only on Mondays" means the day the routine started (an OK given the next day does not change it).
+      if (!conditionMet(cond, { step: from ? run.steps[from.id] : null, output: input, now: run.startedAt || now() })) {
         run = setStep(run, card.id, { status: 'skipped', notNeeded: true, summary: `Not needed: its wire says "${say(conditionDef(cond.kind)?.label)}", and that was not so this time.` });
         onChange(run);
         continue;
@@ -139,7 +150,7 @@ export async function advanceRun(input, deps, onChange = () => {}) {
       onChange(run);
       return run;
     }
-    run = setStep(run, card.id, { status: result.status, summary: clip(result.summary), files: (result.files || []).slice(0, 40), startedAt: run.steps[card.id].startedAt, finishedAt: now() });
+    run = setStep(run, card.id, { status: result.status, summary: clip(result.summary), files: (result.files || []).slice(0, 40), ...(result.facts ? { facts: result.facts } : {}), startedAt: run.steps[card.id].startedAt, finishedAt: now() });
     if (result.output) run = { ...run, outputs: { ...run.outputs, [card.id]: result.output } };
     onChange(run);
   }
@@ -184,6 +195,7 @@ async function runCard(card, def, input, run, deps) {
       const outputFolder = saveFolderAfter(run.routine, card.id);
       const res = await withTimeout(deps.runTasks(tasks, { label: say(def.label), outputFolder }), CARD_TIMEOUT_MS, 'This card took too long and was stopped.');
       const files = res.files || [];
+      const facts = pickFacts(res.facts);
       if (res.status !== 'done') return { status: res.status === 'needs_info' ? 'needs_info' : 'error', summary: res.summary, files };
       // A card can look at what its tool said (e.g. "0 score(s) typed") and refuse to call it done.
       const checked = def.check ? def.check(String(res.summary || '')) : null;
@@ -195,7 +207,7 @@ async function runCard(card, def, input, run, deps) {
       // The Lesson Plan Maker's lesson plan goes on with the documents, so every robot after it can follow it.
       const lesson = output?.plug === 'docs' ? (def.makesLesson ? files.find((p) => /\.docx$/i.test(p)) || '' : lessonOf(input)) : '';
       if (lesson && !output.lesson) output = { ...output, lesson };
-      return { status: 'done', summary: res.summary, files, output };
+      return { status: 'done', summary: res.summary, files, output, ...(facts ? { facts } : {}) };
     }
 
     case 'ask': {

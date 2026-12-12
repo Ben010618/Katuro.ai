@@ -248,9 +248,12 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
     // Several wires removed at once (multi-select + Delete) are all removed: fold into one change.
     let next = null;
     for (const ch of changes) {
+      // One batch can select a wire and unselect another in any order: only the chosen one counts.
       if (ch.type === 'select') {
-        setSelectedEdge(ch.selected ? ch.id : null);
-        if (ch.selected) setSelectedId(null); // the panel shows the wire
+        if (ch.selected) {
+          setSelectedEdge(ch.id);
+          setSelectedId(null); // the panel shows the wire
+        } else setSelectedEdge((cur) => (cur === ch.id ? null : cur));
       }
       if (ch.type === 'remove') {
         const [from, to] = ch.id.split('>');

@@ -63,6 +63,8 @@ describe('check answer sheets from photos', () => {
     expect(res.content).toMatch(/Checked 3 of 3 answer sheet\(s\) against the 5-item key: average 3\.3\/5, highest 5, lowest 2\./);
     expect(res.content).toMatch(/2 sheet\(s\) need a quick look/);
     expect(res.content).toMatch(/please spot-check a few sheets before recording/);
+    // The counts a routine's "every paper read clearly" condition reads (not the words above).
+    expect(res.facts).toEqual([{ checked: 3, flagged: 2, unread: 0 }]);
     const file = res.createdFiles.find((f) => /Science_Quiz_1|Science Quiz 1/.test(f.name));
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await readFileBytes(ws.handle, file.path));

@@ -551,6 +551,7 @@ export async function runDeskAgentTurn({
   const artifacts = [];
   const lines = [];
   const extraReplies = [];
+  const facts = []; // what each finished tool reported as data (a routine's wire conditions read it)
 
   if (tasks.length) {
     const results = await runTaskGraph(
@@ -581,6 +582,7 @@ export async function runDeskAgentTurn({
     for (const t of tasks) {
       const r = results.get(t.id);
       if (r?.status === 'done') {
+        if (r.result?.data && typeof r.result.data === 'object') facts.push(r.result.data);
         lines.push(`**Done** — ${t.label}: ${r.result?.summary || 'finished'}`);
         for (const w of r.result?.warnings || []) lines.push(`**Please check:** ${w}`);
         if (r.result?.reply) extraReplies.push(cleanReply(r.result.reply));
@@ -616,7 +618,7 @@ export async function runDeskAgentTurn({
     answerMemory.set(memoKey, { content, at: Date.now() });
   }
 
-  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
+  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
 }
 
 /** True when the assistant's last message asked the teacher something. */

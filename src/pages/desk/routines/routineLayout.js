@@ -8,7 +8,7 @@ import { cardDef, say } from '../../../services/desk/routines/catalog';
 import { cleanSettings, downstreamOf, fits, newCard, plugWords, plugsOf, runOrder, whenCard } from '../../../services/desk/routines/routine';
 import { DAY_NAMES } from '../../../services/desk/schedule/schedule';
 import { agentName, agentOfCard } from '../../../services/desk/agents/roster';
-import { cleanCondition } from '../../../services/desk/routines/conditions';
+import { cleanCondition, conditionDef } from '../../../services/desk/routines/conditions';
 
 export const FIL_DAYS = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'];
 export const CARD_W = 240;
@@ -59,7 +59,11 @@ export const disconnect = (routine, from, to) => ({ ...routine, wires: routine.w
  */
 export function setWireCondition(routine, from, to, cond) {
   const clean = cond ? cleanCondition(cond) : null;
-  if (clean && typeof cond.text === 'string') clean.text = cond.text.slice(0, 60);
+  // What the teacher types or picks stays as it is (an empty box, no day yet) until the routine is saved.
+  for (const f of conditionDef(clean?.kind)?.fields || []) {
+    const raw = cond[f.key];
+    if (f.kind === 'days' ? Array.isArray(raw) : typeof raw === 'string') clean[f.key] = f.kind === 'days' ? raw : raw.slice(0, 60);
+  }
   return {
     ...routine,
     wires: routine.wires.map((w) => {

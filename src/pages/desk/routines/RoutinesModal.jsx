@@ -43,7 +43,7 @@ function RunLights({ run, lang }) {
     <div className="flex flex-wrap items-center gap-1">
       {run.routine.cards.filter((c) => run.steps[c.id]).map((c) => {
         const st = run.steps[c.id];
-        const light = STATUS_LIGHT[st.status] || STATUS_LIGHT.pending;
+        const light = STATUS_LIGHT[st.notNeeded ? 'notNeeded' : st.status] || STATUS_LIGHT.pending;
         return (
           <span key={c.id} title={`${say(cardDef(c.type)?.label, lang)}: ${light[lang] || light.en}${st.summary ? ` — ${st.summary}` : ''}`} className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] text-gray-700">
             <span className={`h-2 w-2 rounded-full ${light.dot}`} aria-hidden="true" />

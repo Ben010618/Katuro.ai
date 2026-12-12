@@ -2,12 +2,8 @@ import { Sparkles, Trash2, Check } from 'lucide-react';
 import { cardDef, say } from '../../../services/desk/routines/catalog';
 import { CONDITIONS, conditionDef, conditionProblem, describeCondition, resultCardFor, suggestConditions } from '../../../services/desk/routines/conditions';
 import { agentName, agentOfCard } from '../../../services/desk/agents/roster';
-import { DAY_NAMES } from '../../../services/desk/schedule/schedule';
-import { FIL_DAYS } from './routineLayout';
-
-const input = 'w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-800 focus:border-emerald-500 focus:outline-none';
-const label = 'block text-[11px] font-semibold text-gray-700 mb-0.5';
-const T = (lang, en, fil) => (lang === 'fil' ? fil : en);
+import { Field, input, label } from './CardSettings';
+import { T } from './cardStyle';
 const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
 /** Who is at one end of a wire, in words: the robot's name, or the card's. */
@@ -72,28 +68,9 @@ export default function WireSettings({ routine, wire, lang, onChange, onRemove }
         </select>
       </label>
 
-      {(def?.fields || []).map((f) => {
-        const value = cond?.[f.key];
-        if (f.kind === 'number') {
-          return <label key={f.key} className="block"><span className={label}>{say(f.label, lang)}</span><input type="number" min={f.min} max={f.max} step={1} value={value ?? ''} onChange={(e) => onChange({ ...cond, [f.key]: e.target.value })} className={input} /></label>;
-        }
-        if (f.kind === 'days') {
-          const on = new Set(value || []);
-          return (
-            <fieldset key={f.key}><legend className={label}>{say(f.label, lang)}</legend>
-              <div className="flex flex-wrap gap-1">
-                {f.options.map((d) => (
-                  <button key={d} type="button" aria-pressed={on.has(d)} onClick={() => { const n = new Set(on); if (n.has(d)) n.delete(d); else n.add(d); onChange({ ...cond, [f.key]: [...n] }); }}
-                    className={`min-w-[2.6rem] rounded-lg border px-1.5 py-1 text-[11px] font-semibold ${on.has(d) ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
-                    {lang === 'fil' ? FIL_DAYS[d] : DAY_NAMES[d].slice(0, 3)}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-          );
-        }
-        return <label key={f.key} className="block"><span className={label}>{say(f.label, lang)}</span><input type="text" maxLength={f.max || 60} value={value ?? ''} onChange={(e) => onChange({ ...cond, [f.key]: e.target.value })} className={input} placeholder={T(lang, 'e.g. below 75%', 'hal. mababa sa 75%')} /></label>;
-      })}
+      {(def?.fields || []).map((f) => (
+        <Field key={f.key} field={f} value={cond?.[f.key]} lang={lang} files={[]} folders={[]} onChange={(v) => onChange({ ...cond, [f.key]: v })} />
+      ))}
 
       {problem ? <p className="rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">{problem}</p> : null}
 

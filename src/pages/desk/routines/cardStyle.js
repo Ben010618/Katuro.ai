@@ -55,6 +55,7 @@ export const STATUS_LIGHT = {
   waiting: { dot: 'bg-amber-500 animate-pulse', en: 'Waiting for your OK', fil: 'Hinihintay ang OK mo' },
   rejected: { dot: 'bg-gray-500', en: 'Not approved', fil: 'Hindi inaprubahan' },
   skipped: { dot: 'bg-gray-400', en: 'Skipped', fil: 'Nilaktawan' },
+  notNeeded: { dot: 'bg-sky-300', en: 'Not needed', fil: 'Hindi kailangan' },
   needs_info: { dot: 'bg-red-500', en: 'Needs your input', fil: 'Kailangan ng sagot mo' },
   error: { dot: 'bg-red-600', en: 'Did not finish', fil: 'Hindi natapos' },
 };

@@ -9,9 +9,9 @@
  * joins, best first.
  */
 import { cardDef, say } from './catalog.js';
+import { DAY_NAMES } from '../schedule/schedule.js';
 
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const DAY_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_FIL = ['Linggo', 'Lunes', 'Martes', 'Miyerkules', 'Huwebes', 'Biyernes', 'Sabado'];
 
 /** Cards whose result says how many learners are below 75% (item analysis, the intervention plan). */
@@ -21,10 +21,15 @@ const REPORTS_CLEAR = new Set(['do.checkPapers']);
 /** Cards that pass files along (photos, sheets, documents). */
 const GIVES_FILES = (def) => Boolean(def && def.gives && def.gives !== 'start');
 
-/** How many learners the result says are below the mark / need help (0 when it says none). */
-export function learnersBelow(summary) {
-  const m = /(\d+) learners?(?:\(s\))?\b[^.;]*?\b(?:below|need)/i.exec(String(summary || ''));
-  return m ? Number(m[1]) : 0;
+/**
+ * How many learners the card's tools REPORTED (as numbers, never read from its words) to be below
+ * 75%: the Intervention Teacher's learners needing help, or the item analysis' learners below 75%.
+ * null when the card reported nothing (the condition then does not hold: nothing is assumed).
+ */
+export function learnersBelow(facts) {
+  if (Number.isFinite(facts?.needsHelp)) return facts.needsHelp;
+  if (Number.isFinite(facts?.below75)) return facts.below75;
+  return null;
 }
 
 export const CONDITIONS = [
@@ -33,14 +38,15 @@ export const CONDITIONS = [
     label: { en: 'Only when some learners are below 75%', fil: 'Kapag may mag-aaral na mababa sa 75%' },
     short: { en: 'someone below 75%', fil: 'may mababa sa 75%' },
     fits: (fromType) => REPORTS_LEARNERS.has(fromType),
-    met: ({ step }) => learnersBelow(step?.summary) > 0,
+    met: ({ step }) => (learnersBelow(step?.facts) || 0) > 0,
   },
   {
     kind: 'allClear',
     label: { en: 'Only when every paper was read clearly', fil: 'Kapag malinaw na nabasa ang lahat ng papel' },
     short: { en: 'all papers clear', fil: 'malinaw lahat' },
     fits: (fromType) => REPORTS_CLEAR.has(fromType),
-    met: ({ step }) => /No unclear items/i.test(step?.summary || '') && !/Could not read/i.test(step?.summary || ''),
+    // The Test Checker's own counts: no sheet to look at again and none it could not read.
+    met: ({ step }) => step?.facts?.flagged === 0 && step?.facts?.unread === 0 && step.facts.checked > 0,
   },
   {
     kind: 'minFiles',
@@ -98,7 +104,7 @@ export function describeCondition(cond, lang = 'en') {
   if (!def) return '';
   const fil = lang === 'fil';
   if (def.kind === 'minFiles') return fil ? `${cond.min || 1}+ file` : `${cond.min || 1}+ file${(cond.min || 1) > 1 ? 's' : ''}`;
-  if (def.kind === 'days') return (cond.days || []).map((d) => (fil ? DAY_FIL[d] : DAY_EN[d]).slice(0, 3)).join(', ');
+  if (def.kind === 'days') return (cond.days || []).map((d) => (fil ? DAY_FIL[d] : DAY_NAMES[d]).slice(0, 3)).join(', ');
   if (def.kind === 'mentions') return `${fil ? 'sinasabi' : 'says'} "${cond.text || '…'}"`;
   return say(def.short, lang);
 }

@@ -152,6 +152,7 @@ function deskDeps({ user, profile, workspaceId }) {
         status: needsInfo ? 'needs_info' : done ? 'done' : 'error',
         summary: summarize(result.content) || (done ? 'Done' : 'It could not finish'),
         files: (result.createdFiles || []).map((f) => f.path),
+        facts: result.facts || [],
       };
     },
   };

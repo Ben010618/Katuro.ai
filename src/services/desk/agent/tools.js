@@ -844,7 +844,7 @@ export const TOOLS = {
         : `MPS ${analysis.mps}% (${analysis.masteryLevel}); ${analysis.belowPass.length} learner(s) below ${analysis.passPercent}%`;
       return {
         summary,
-        data: { kind, mps: analysis.mps, analysisKey: `analysis:${path}` },
+        data: { kind, mps: analysis.mps, analysisKey: `analysis:${path}`, below75: analysis.learners.filter((l) => l.percent < 75).length },
         artifacts: [documentArtifact(spec, files, { subtitle: summary, data: { analysis, kind } })],
       };
     },
@@ -1242,6 +1242,8 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       return {
         summary: `Checked ${done.length} of ${photos.length} answer sheet(s) against the ${key.length}-item key${keyFromPhoto ? ' (read from the photo of the key; please check it on the Answer key sheet)' : ''}: average ${avg}/${key.length}, highest ${Math.max(...scores)}, lowest ${Math.min(...scores)}.${hard.length ? ` Most missed: ${hard.map((h) => `item ${h.item} (${h.percent}% correct)`).join(', ')}.` : ''} ${flagged ? `${flagged} sheet(s) need a quick look (see "Please check").` : 'No unclear items.'}${failed.length ? ` Could not read: ${failed.join('; ')}.` : ''} The answers were read from photos by AI and scored by code: please spot-check a few sheets before recording. Saved ${file.name}; ask me for an item analysis of it next.`,
         artifacts: [{ type: 'sheet', title: spec.title, subtitle: `${done.length} sheet(s)`, spec, files: [file], editable: true }],
+        // For a routine's wire conditions ("only when every paper was read clearly"): counts, not words.
+        data: { checked: done.length, flagged, unread: failed.length },
       };
     },
   },

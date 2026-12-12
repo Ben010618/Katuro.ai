@@ -10,7 +10,7 @@ function chain(items, when = {}) {
   return cleanRoutine({ id: 'r1', name: 'Wired', enabled: true, cards, wires }).routine;
 }
 const REC = 'Records/Grade 7 - Rizal - Science.xlsx';
-const fake = (summaries = {}) => {
+const fake = (summaries = {}, facts = {}) => {
   const calls = [];
   return {
     calls,
@@ -21,18 +21,24 @@ const fake = (summaries = {}) => {
       notify: vi.fn(),
       runTasks: vi.fn(async (tasks) => {
         calls.push(tasks[0].tool);
-        return { status: 'done', summary: summaries[tasks[0].tool] || `${tasks[0].tool} ok`, files: [`Out/${tasks[0].tool}.docx`] };
+        return { status: 'done', summary: summaries[tasks[0].tool] || `${tasks[0].tool} ok`, files: [`Out/${tasks[0].tool}.docx`], facts: facts[tasks[0].tool] ? [facts[tasks[0].tool]] : [] };
       }),
     },
   };
 };
 
 describe('KaturoBot Automation: conditions on wires', () => {
-  it('reads how many learners a result says are below 75% (and "none" as 0)', () => {
-    expect(learnersBelow('MPS 68% (Moving Towards Mastery); 4 least mastered item(s) out of 20; 7 learner(s) below 75%')).toBe(7);
-    expect(learnersBelow('3 learners in Grade 7 - Rizal - Science need help, below 75% on: Mixtures')).toBe(3);
-    expect(learnersBelow('Good news: no learner in Grade 7 - Rizal is below 75% on a skill (2 tests).')).toBe(0);
-    expect(learnersBelow('MPS 90%; 0 learner(s) below 75%')).toBe(0);
+  it('reads the counts the robots reported (never their words)', () => {
+    expect(learnersBelow({ needsHelp: 4 })).toBe(4);
+    expect(learnersBelow({ below75: 7 })).toBe(7);
+    expect(learnersBelow({ needsHelp: 0, below75: 3 })).toBe(0);
+    expect(learnersBelow(undefined)).toBeNull();
+    // A class name with a full stop ("Sto. Nino") cannot hide them: the summary is not read.
+    expect(conditionMet({ kind: 'someoneBelow' }, { step: { summary: '4 learners in Grade 7 - Sto. Nino - Science need help', facts: { needsHelp: 4 } } })).toBe(true);
+    expect(conditionMet({ kind: 'someoneBelow' }, { step: { summary: '4 learners below 75%' } })).toBe(false);
+    expect(conditionMet({ kind: 'allClear' }, { step: { facts: { checked: 30, flagged: 0, unread: 0 } } })).toBe(true);
+    expect(conditionMet({ kind: 'allClear' }, { step: { facts: { checked: 30, flagged: 0, unread: 1 } } })).toBe(false);
+    expect(conditionMet({ kind: 'allClear' }, { step: { summary: 'No unclear items.' } })).toBe(false);
   });
 
   it('suggests what fits the two robots, best first', () => {
@@ -63,14 +69,14 @@ describe('KaturoBot Automation: conditions on wires', () => {
 
   it('a re-test only when someone needs it: none below → "not needed", not an error', async () => {
     const r = chain([['when.manual'], ['do.intervention', { recordPath: REC }], ['do.test', { recordPath: REC, column: 'WW4', topic: 'Mixtures' }], ['save.notify']], { 2: { kind: 'someoneBelow' } });
-    const good = fake({ plan_intervention: 'Good news: no learner in Grade 7 - Rizal - Science is below 75% on a skill.' });
+    const good = fake({ plan_intervention: 'Good news: no learner in Grade 7 - Rizal - Science is below 75% on a skill.' }, { plan_intervention: { className: 'x', needsHelp: 0 } });
     const run = await advanceRun(createRun(r), good.deps);
     expect(good.calls).toEqual(['plan_intervention']);
     expect(run.status).toBe('done');
     expect(run.steps.c2).toMatchObject({ status: 'skipped', notNeeded: true });
     expect(run.steps.c3).toMatchObject({ status: 'skipped', notNeeded: true });
     expect(runSummary(run)).toMatch(/2 step\(s\) not needed/);
-    const help = fake({ plan_intervention: '4 learners in Grade 7 - Rizal - Science need help, below 75% on: Mixtures.' });
+    const help = fake({ plan_intervention: '4 learners in Grade 7 - Sto. Nino - Science need help, below 75% on: Mixtures.' }, { plan_intervention: { className: 'x', needsHelp: 4, skills: [] } });
     const run2 = await advanceRun(createRun(r), help.deps);
     expect(help.calls).toEqual(['plan_intervention', 'make_test']);
     expect(run2.status).toBe('done');
@@ -82,11 +88,12 @@ describe('KaturoBot Automation: conditions on wires', () => {
       ['ask.approve'], ['do.typeScores', { targetPath: REC, targetColumn: 'WW3' }],
     ], { 4: { kind: 'allClear' } });
     expect(checkRoutine(r)).toEqual([]);
-    const unclear = fake({ check_answer_sheets: 'Checked 30 of 30 answer sheet(s): average 15/20. 2 sheet(s) need a quick look (see "Please check").', encode_scores: '30 score(s) typed' });
+    const unclear = fake({ check_answer_sheets: 'Checked 30 of 30 answer sheet(s): average 15/20. No unclear items. Could n', encode_scores: '30 score(s) typed' }, { check_answer_sheets: { checked: 29, flagged: 0, unread: 1 } });
     const waiting = await advanceRun(createRun(r), unclear.deps);
     const run = await advanceRun(decideRun(waiting, true), unclear.deps);
     expect(unclear.calls).toEqual(['check_answer_sheets']);
     expect(run.steps.c4).toMatchObject({ status: 'skipped', notNeeded: true });
+    expect(waiting.steps.c2.facts).toEqual({ checked: 29, flagged: 0, unread: 1 });
   });
 
   it('days and files conditions', () => {

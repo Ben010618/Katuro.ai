@@ -8,15 +8,15 @@ import AgentAvatar from '../agents/AgentAvatar';
 import CardIcon from './CardIcon';
 import { cardSentence, FIL_DAYS } from './routineLayout';
 
-const input = 'w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-800 focus:border-emerald-500 focus:outline-none';
-const label = 'block text-[11px] font-semibold text-gray-700 mb-0.5';
+export const input = 'w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-800 focus:border-emerald-500 focus:outline-none';
+export const label = 'block text-[11px] font-semibold text-gray-700 mb-0.5';
 const shortPath = (p) => {
   const parts = String(p).split('/');
   return parts.length > 2 ? `${parts.at(-1)}  ·  ${parts.slice(0, -1).join(' › ')}` : parts.join(' › ');
 };
 
-/** One setting of a card, as a simple control (never a code box). */
-function Field({ field, value, onChange, lang, files, folders }) {
+/** One setting of a card (or of a wire's condition), as a simple control (never a code box). */
+export function Field({ field, value, onChange, lang, files, folders }) {
   const name = say(field.label, lang);
   switch (field.kind) {
     case 'choice':
