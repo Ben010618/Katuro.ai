@@ -17,6 +17,7 @@
 
 import { CARDS, MAX_CARDS, MAX_TEXT, cardDef, say, PLUG_LABEL } from './catalog.js';
 import { cleanCondition, conditionProblem, describeCondition, resultCardFor } from './conditions.js';
+import { parseDate } from '../schedule/schedule.js';
 
 const ROUTINE_VERSION = 1;
 const MAX_NAME = 80;
@@ -31,12 +32,6 @@ const plainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const cleanText = (v, max = MAX_TEXT) => String(v ?? '').replace(CONTROL, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
-const realDate = (raw) => {
-  if (!DATE.test(String(raw))) return false;
-  const [y, m, d] = String(raw).split('-').map(Number);
-  const t = new Date(y, m - 1, d);
-  return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d;
-};
 
 /**
  * A path inside the open folder, or '' when it is not one: no "..", no drive or root, no
@@ -55,7 +50,6 @@ export function cleanPath(v) {
 }
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /**
  * One setting, cleaned by its field definition → { value } or { value, problem }.
@@ -89,7 +83,7 @@ function cleanSetting(field, raw) {
       return TIME.test(String(raw)) ? { value: String(raw) } : { value: fallback, problem: 'is not a time (HH:MM)' };
     case 'date':
       // A real day only: "2026-02-31" matches the pattern but is not on any calendar.
-      return realDate(raw) ? { value: String(raw) } : { value: fallback, problem: 'is not a date' };
+      return parseDate(raw) ? { value: String(raw) } : { value: fallback, problem: 'is not a date' };
     case 'wifi':
       return { value: cleanText(raw, 64) };
     case 'file': {

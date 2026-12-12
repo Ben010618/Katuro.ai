@@ -93,8 +93,8 @@ describe('review fixes: privacy, real dates, leap days, fewer Wi-Fi checks', () 
     const r = place();
     const morning = new Date(2026, 5, 1, 5, 0).getTime();
     const later = new Date(2026, 5, 1, 9, 0).getTime();
-    expect(placeWaiting(r, {}, morning)).toBe(false);
-    expect(placeWaiting(r, {}, later)).toBe(true);
+    expect(placeWaiting(r, { enabledAt: 1 }, morning)).toBe(false);
+    expect(placeWaiting(r, { enabledAt: 1 }, later)).toBe(true);
     const due = dueNow(r, { enabledAt: 1 }, { now: later, wifi: ['DepEd-Calauan-School'] });
     expect(due.trigger.title).not.toContain('DepEd');
     expect(placeWaiting(r, due.meta, later + 60000)).toBe(false);

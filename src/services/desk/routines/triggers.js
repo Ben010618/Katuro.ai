@@ -20,7 +20,7 @@
  *   - A new file is used once two checks at least SETTLE_MS apart find it unchanged.
  */
 
-import { computeNextRun, toDateInput } from '../schedule/schedule.js';
+import { computeNextRun, parseDate, toDateInput } from '../schedule/schedule.js';
 import { SCHOOL_ACTIVITIES } from '../knowledge/depedActivities.js';
 import { cardDef } from './catalog.js';
 import { whenCard } from './routine.js';
@@ -40,10 +40,6 @@ const EVENTS = {
   eosyStart: (a) => /^Start of Testing Window for EOSY/.test(a.title),
 };
 
-const parseDay = (iso) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
-  return m ? { y: Number(m[1]), mo: Number(m[2]) - 1, d: Number(m[3]) } : null;
-};
 
 /**
  * The dates of one DepEd event kind, one per term/window (the first day when the calendar lists
@@ -73,7 +69,7 @@ const at = (y, mo, d, time) => {
 
 /** The moment a DepEd When card fires for one date (its offset and time applied), in ms. */
 export function depedFireAt(date, settings) {
-  const day = parseDay(date);
+  const day = parseDate(date);
   return day ? at(day.y, day.mo, day.d + (Number(settings?.offsetDays) || 0), settings?.time) : null;
 }
 
@@ -92,7 +88,7 @@ const dayKey = (ms) => toDateInput(new Date(ms));
 
 /** The moments a date When card fires (once: one; every year: that day each year), with a key. */
 function dateMoments(settings, fromMs, toMs) {
-  const day = parseDay(settings?.date);
+  const day = parseDate(settings?.date);
   if (!day) return [];
   if (settings.repeat !== 'yearly') {
     const t = at(day.y, day.mo, day.d, settings.time);
@@ -101,7 +97,7 @@ function dateMoments(settings, fromMs, toMs) {
   const out = [];
   for (let y = new Date(fromMs).getFullYear(); y <= new Date(toMs).getFullYear(); y++) {
     // A yearly 29 February runs only in leap years (never on 1 March under the wrong key).
-    if (new Date(y, day.mo, day.d).getMonth() !== day.mo) continue;
+    if (!parseDate(`${y}-${settings.date.slice(5)}`)) continue;
     const t = at(y, day.mo, day.d, settings.time);
     if (t) out.push({ key: `date:${y}-${settings.date.slice(5)}`, at: t });
   }
@@ -114,7 +110,7 @@ function dateMoments(settings, fromMs, toMs) {
  */
 export function placeWaiting(routine, meta = {}, now = Date.now()) {
   const card = whenCard(routine);
-  if (card?.type !== 'when.place' || !routine.enabled) return false;
+  if (card?.type !== 'when.place' || !routine.enabled || !meta.enabledAt) return false;
   const s = card.settings || {};
   const today = new Date(now);
   if ((meta.fired || []).includes(`place:${dayKey(now)}`) || !(s.days || []).includes(today.getDay())) return false;
