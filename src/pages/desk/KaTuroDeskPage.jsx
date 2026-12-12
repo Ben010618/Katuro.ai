@@ -112,6 +112,8 @@ export default function KaTuroDeskPage() {
   const [showTests, setShowTests] = useState(false);
   // KaturoBot Automation's Wiring Board: null = closed, else the list tab it opens on.
   const [board, setBoard] = useState(null);
+  // A chat chain to save as a routine: the Wiring Board opens with it drawn in the Builder.
+  const [boardDraft, setBoardDraft] = useState(null);
   const [showDashboard, setShowDashboard] = useState(false);
   // KaturoBot Automation: the robot team screen comes first (also as KaTuroDesk starts, unless
   // turned off; the tour waits for it), and its button opens the Wiring Board.
@@ -123,9 +125,10 @@ export default function KaTuroDeskPage() {
     setTeamSeen(true);
   };
   // The first-run tour waits until the Wiring Board opened from the team screen closes too.
-  const openBoard = (tab = 'mine') => { startIntroDone(); setShowTeam(false); setBoard(tab); };
-  const closeBoard = () => { setBoard(null); setTeamSeen(true); };
-  const backToTeam = () => { setBoard(null); setShowTeam(true); };
+  const openBoard = (tab = 'mine') => { startIntroDone(); setShowTeam(false); setBoardDraft(null); setBoard(tab); };
+  const openChain = (routine) => { startIntroDone(); setShowTeam(false); setBoardDraft(routine); setBoard(`chain-${routine.id}`); };
+  const closeBoard = () => { setBoard(null); setBoardDraft(null); setTeamSeen(true); };
+  const backToTeam = () => { setBoard(null); setBoardDraft(null); setShowTeam(true); };
   const schoolPos = calendarPosition(manilaDate());
   const calendarLabel = schoolPos
     ? (schoolPos.term ? `Term ${schoolPos.term} · ${{ opening: 'Opening Block', instructional: 'Instructional', endOfTerm: 'End-of-Term' }[schoolPos.block]}` : { betweenTerms: 'Between terms', eosyBreak: 'EOSY break' }[schoolPos.block])
@@ -342,7 +345,7 @@ export default function KaTuroDeskPage() {
       )}
       {board && (
         <Suspense fallback={null}>
-          <RoutinesModal key={board} open initialTab={board} onClose={closeBoard} onBack={backToTeam} user={user} profile={profile} />
+          <RoutinesModal key={board} open initialTab={boardDraft ? 'mine' : board} initialDraft={boardDraft} onClose={closeBoard} onBack={backToTeam} user={user} profile={profile} />
         </Suspense>
       )}
       {schedule && (
@@ -569,6 +572,7 @@ export default function KaTuroDeskPage() {
             plan={plan}
             onOpenCanvas={openCanvas}
             onSchedule={(draft) => setSchedule(draft)}
+            onSaveChain={openChain}
             onToggleLeftPanel={() => setShowLeftPanel(!showLeftPanel)}
             showLeftPanel={showLeftPanel}
           />
@@ -647,6 +651,7 @@ export default function KaTuroDeskPage() {
                 plan={plan}
                 onOpenCanvas={openCanvas}
                 onSchedule={(draft) => setSchedule(draft)}
+                onSaveChain={openChain}
               />
             </div>
           )}

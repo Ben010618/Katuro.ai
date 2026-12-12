@@ -46,7 +46,7 @@ import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isKaturoHome } from '../records/classRecords.js';
 import { applyAgentRules, weekLessonPath, rulesBrief } from '../agents/agentRules.js';
-import { robotLLMOptions } from '../agents/roster.js';
+import { agentOfTool, robotLLMOptions } from '../agents/roster.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
@@ -576,7 +576,8 @@ export async function runDeskAgentTurn({
       {
         concurrency: TASK_CONCURRENCY,
         onChange: (list) => {
-          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
+          // after: the steps this one waits for (the chat draws the robots' chain from it, live).
+          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, after: tasks.find((t) => t.id === s.id)?.dependsOn || [], detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
           emit({ reply });
         },
       },
@@ -621,7 +622,10 @@ export async function runDeskAgentTurn({
     answerMemory.set(memoKey, { content, at: Date.now() });
   }
 
-  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
+  // Two or more robots worked together: their chain, to save as a routine (routines/chain.js).
+  const robotTasks = tasks.filter((t) => agentOfTool(t.tool));
+  const chain = robotTasks.length > 1 ? tasks.map(({ id, tool, label, args, dependsOn }) => ({ id, tool, label, args, dependsOn })) : null;
+  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, ...(chain ? { chain } : {}), tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
 }
 
 /** True when the assistant's last message asked the teacher something. */

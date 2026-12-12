@@ -72,6 +72,7 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
     updateReply({
       content: result.content, steps: result.steps, isThinking: false, artifacts: result.artifacts,
       ...(result.tools?.length ? { toolNames: result.tools } : {}),
+      ...(result.chain ? { chain: result.chain } : {}), // robots that worked together (KaturoBot Automation)
       // One-tap answers to a question, and a plan waiting for "Proceed".
       ...(result.choices?.length ? { choices: result.choices } : {}),
       ...(result.pendingPlan ? { pendingPlan: result.pendingPlan, pendingAttachments: attachments } : {}),

@@ -61,14 +61,14 @@ const TABS = ['mine', 'gallery', 'inbox', 'history'];
  * KaturoBot Automation › Wiring Board: my routines (robots and cards wired together), ready-made,
  * talk to build, waiting for my OK, history. onBack returns to the robot team screen.
  */
-export default function RoutinesModal({ open, onClose, onBack, initialTab = 'mine', user, profile }) {
+export default function RoutinesModal({ open, onClose, onBack, initialTab = 'mine', initialDraft = null, user, profile }) {
   const workspace = useDeskStore((s) => s.workspace);
   const isGenerating = useDeskStore((s) => s.isGenerating);
   const refreshFiles = useDeskStore((s) => s.refreshFiles);
   const { routines, meta, runs, saveRoutine, setEnabled, deleteRoutine, clearHistory } = useRoutineStore();
   const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'mine');
   const [lang, setLangState] = useState(readLang);
-  const [editing, setEditing] = useState(null); // a routine open in the Builder
+  const [editing, setEditing] = useState(initialDraft); // a routine open in the Builder (a chat chain opens straight in it)
   const [notice, setNotice] = useState({ text: '', bad: false });
   const [busy, setBusy] = useState('');
   const [talkText, setTalkText] = useState('');
