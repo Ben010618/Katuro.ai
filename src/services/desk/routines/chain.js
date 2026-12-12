@@ -8,7 +8,7 @@
  * Tasks no card can do are left out and named. Pure: the Builder shows what is still missing.
  */
 import { CARDS, cardDef, say } from './catalog.js';
-import { cleanRoutine, checkRoutine } from './routine.js';
+import { cleanRoutine, fits } from './routine.js';
 
 /** The first task a card makes, with its usual settings (to know which tool the card runs). */
 function sampleTask(def) {
@@ -46,10 +46,11 @@ const FEEDS = [
 ];
 
 /**
- * tasks → { routine, leftOut: [tool names], problems } or null when no task is a robot's card.
- * The routine is switched off and new; the teacher saves it from the Builder.
+ * tasks → { routine, leftOut: [task labels] } or null when no task is a robot's card.
+ * The routine is switched off and new (a fresh id each call); the teacher saves it from the Builder,
+ * which shows what is still missing.
  */
-export function chainToRoutine(tasks, { name = 'My chain', lang = 'en' } = {}) {
+export function chainToRoutine(tasks, { name = 'My chain' } = {}) {
   const list = (Array.isArray(tasks) ? tasks : []).filter((t) => t && typeof t.tool === 'string');
   const cards = [{ id: 'start', type: 'when.manual', settings: {} }];
   const wires = [];
@@ -76,11 +77,7 @@ export function chainToRoutine(tasks, { name = 'My chain', lang = 'en' } = {}) {
     const id = `c${++n}`;
     cards.push({ id, type: def.type, settings: settingsFrom(def, task.args) });
     cardOf.set(task.id, id);
-    const fits = (from) => {
-      const plug = cardDef(cards.find((c) => c.id === from)?.type)?.gives;
-      return plug && (def.accepts.includes(plug) || def.accepts.includes('any'));
-    };
-    const feeders = deps.filter(fits);
+    const feeders = deps.filter((from) => fits(cardDef(cards.find((c) => c.id === from)?.type)?.gives, def));
     if (feeders.length) {
       for (const from of feeders) wires.push({ from, to: id });
     } else if (def.accepts.includes('start')) {
@@ -97,7 +94,7 @@ export function chainToRoutine(tasks, { name = 'My chain', lang = 'en' } = {}) {
   }
   if (cards.length < 2) return null;
   const { routine } = cleanRoutine({ name, enabled: false, cards, wires });
-  return { routine, leftOut, problems: checkRoutine(routine, lang) };
+  return { routine, leftOut };
 }
 
 /** "Lesson Plan Maker → PowerPoint Maker" style name for a chain, from its cards. */

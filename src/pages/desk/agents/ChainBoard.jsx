@@ -8,12 +8,11 @@ import '../routines/robots.css';
 
 const FINISHED = new Set(['done', 'error', 'skipped']);
 
-/** Each step's column: one after the steps it waits for (the chat plan's dependsOn). */
-function columnsOf(steps, chain) {
-  const after = new Map((chain || []).map((t) => [t.id, t.dependsOn || []]));
+/** Each step's column: one after the steps it waits for (step.after = the plan's dependsOn). */
+function columnsOf(steps) {
   const depth = new Map();
   for (const s of steps) {
-    const before = (s.after || after.get(s.id) || []).filter((id) => depth.has(id));
+    const before = (s.after || []).filter((id) => depth.has(id));
     depth.set(s.id, before.length ? Math.max(...before.map((id) => depth.get(id))) + 1 : 0);
   }
   const cols = [];
@@ -29,14 +28,15 @@ function columnsOf(steps, chain) {
 export default function ChainBoard({ steps, chain, onSave }) {
   const robots = useMemo(() => (steps || []).filter((s) => agentOfTool(s.tool)), [steps]);
   const finished = robots.length > 0 && robots.every((s) => FINISHED.has(s.status));
-  const drawn = useMemo(() => {
-    if (!finished || !onSave) return null;
+  // What can be saved (the left-out steps); the routine itself is drawn fresh on each click, so two
+  // saves from one message never share an id (the second would replace the first).
+  const drawn = useMemo(() => (finished && onSave ? chainToRoutine(chain) : null), [finished, chain, onSave]);
+  const save = () => {
     const out = chainToRoutine(chain);
-    if (!out) return null;
-    return { ...out, routine: { ...out.routine, name: chainName(out.routine) } };
-  }, [finished, chain, onSave]);
+    if (out) onSave({ ...out.routine, name: chainName(out.routine) });
+  };
   if (robots.length < 2) return null;
-  const cols = columnsOf(robots, chain);
+  const cols = columnsOf(robots);
 
   return (
     <div className="mb-2 rounded-xl border border-indigo-100 p-2" style={{ backgroundColor: '#f8fafc', backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '14px 14px' }} aria-label="The robots working on this, wired together">
@@ -70,7 +70,7 @@ export default function ChainBoard({ steps, chain, onSave }) {
       </div>
       {drawn && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => onSave(drawn.routine)} className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700">
+          <button type="button" onClick={save} className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700">
             <Workflow size={12} aria-hidden="true" /> Save as routine
           </button>
           <span className="text-[10px] text-gray-500">

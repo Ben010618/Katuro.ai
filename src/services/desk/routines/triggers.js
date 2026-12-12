@@ -40,7 +40,6 @@ const EVENTS = {
   eosyStart: (a) => /^Start of Testing Window for EOSY/.test(a.title),
 };
 
-
 /**
  * The dates of one DepEd event kind, one per term/window (the first day when the calendar lists
  * the same event twice, e.g. two Term 1 Examination days). → [{ key, date: 'YYYY-MM-DD', title }]

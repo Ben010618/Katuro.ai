@@ -73,6 +73,21 @@ export const WHATS_NEW = [
         title: 'New: KaturoBot Automation',
         body: 'My team and Routines are now one: KaturoBot Automation. It opens on your seven robots (click one to set its rules), and "Open Wiring Board" shows your routines, ready-made ones, what waits for your OK and the history. Your routines are all there and keep working.',
       },
+      {
+        target: 'team',
+        title: 'Wire your robots together',
+        body: 'On the Wiring Board each robot is a card with its face and a Rules button. Wire the Lesson Plan Maker to the PowerPoint Maker and the Test Maker, and the lesson plan travels down the wire. Click a wire to add a condition (only when some learners are below 75%, only on school days…): KaTuro suggests ones that fit.',
+      },
+      {
+        target: 'team',
+        title: 'New triggers: a date or a place',
+        body: '"On a date" runs on a day you choose, once or every year. "When I am at a place" runs once a day when KaTuroDesk is on that place\'s Wi-Fi (for example your school), on the days you pick. The Wi-Fi name stays on this computer.',
+      },
+      {
+        target: 'chat',
+        title: 'See the robots work, then save it',
+        body: 'When a request needs two or more robots, the chat shows them wired together, working live. When they finish, "Save as routine" puts the chain on the Wiring Board. The PowerPoint Maker now gets extra AI power; the other robots use a lite, fast AI.',
+      },
     ],
   },
   {
