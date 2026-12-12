@@ -28,8 +28,8 @@ export const FIRST_RUN = [
   },
   {
     target: 'team',
-    title: '2 · Your KaTuro team',
-    body: 'Seven agents do your admin work: the Doc Processing Head, Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask your assistant; the right teammate does it.',
+    title: '2 · KaturoBot Automation',
+    body: 'Seven robots do your admin work: the Doc Processing Head, Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask your assistant; the right robot does it. Click a robot to set its rules, or open the Wiring Board to wire robots and triggers into routines.',
   },
   {
     target: 'chat',
@@ -66,12 +66,22 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.31.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'New: KaturoBot Automation',
+        body: 'My team and Routines are now one: KaturoBot Automation. It opens on your seven robots (click one to set its rules), and "Open Wiring Board" shows your routines, ready-made ones, what waits for your OK and the history. Your routines are all there and keep working.',
+      },
+    ],
+  },
+  {
     version: '1.30.0',
     steps: [
       {
         target: 'team',
         title: 'Click a teammate to set its rules',
-        body: 'Open My team and click a robot: where it gets its information, the rules it follows (DLL or DLP, slides, test parts: multiple choice A to D or A to E, true or false, matching, identification, essay, and the TOS) and where it saves. Set them once; your lesson plan, slides and test of a week go together in Lessons › your class › Term 2 Week 3.',
+        body: 'Open KaturoBot Automation and click a robot: where it gets its information, the rules it follows (DLL or DLP, slides, test parts: multiple choice A to D or A to E, true or false, matching, identification, essay, and the TOS) and where it saves. Set them once; your lesson plan, slides and test of a week go together in Lessons › your class › Term 2 Week 3.',
       },
     ],
   },
@@ -91,7 +101,7 @@ export const WHATS_NEW = [
       {
         target: 'team',
         title: 'New: your KaTuro team',
-        body: 'Seven agents now share your admin work, from lesson plans to class records. Each step in the chat shows who is doing it. Open "My team" to meet them.',
+        body: 'Seven agents now share your admin work, from lesson plans to class records. Each step in the chat shows who is doing it. Open "KaturoBot Automation" to meet them.',
       },
       {
         target: 'folder',
@@ -139,7 +149,7 @@ export const WHATS_NEW = [
         body: 'Drag the window to any size: KaTuroDesk fits itself. Make everything bigger or smaller with Ctrl + and Ctrl − (Ctrl 0 = back to 100%), or in Settings › Screen size. KaTuroDesk remembers your choice.',
       },
       {
-        target: 'routines',
+        target: 'team',
         title: 'Routines: safer, and a way back',
         body: '"Back to KaTuroDesk" is always at the top of the Routine Builder. "Ask me first" now sits right before a card that changes your class record, so you see the record and column before saying yes.',
       },

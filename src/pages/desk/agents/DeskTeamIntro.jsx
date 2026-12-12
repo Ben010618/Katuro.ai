@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2 } from 'lucide-react';
+import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Workflow, Hand } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { rulesReady } from '../../../services/desk/agents/agentRules';
 import AgentRulesPanel from './AgentRulesPanel';
@@ -56,10 +56,11 @@ function Lane({ lane, start, stored, onOpen }) {
 }
 
 /**
- * The KaTuro team screen: the seven agents and how they work together. Opens first when
- * KaTuroDesk starts (unless turned off), and from the "My team" button.
+ * KaturoBot Automation, first screen: the seven robots and how they work together (click one for
+ * its rules), and the button to the Wiring Board where robots and triggers are wired into routines.
+ * Opens first when KaTuroDesk starts (unless turned off), and from the "KaturoBot Automation" button.
  */
-export default function DeskTeamIntro({ user, profile, onClose }) {
+export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, waiting = 0 }) {
   const [closing, setClosing] = useState(false);
   const [atStart, setAtStart] = useState(() => teamIntroOn());
   const startRef = useRef(null);
@@ -107,15 +108,29 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
           <div className="my-auto">
           <header className="text-center">
             <span className="kt-team-in kt-team-chip inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide">
-              <Sparkles size={12} /> KaTuro Agents
+              <Sparkles size={12} /> KaturoBot Automation
             </span>
             <h1 id="kt-team-title" className="kt-team-title kt-team-in mt-3 text-3xl sm:text-[2.6rem] leading-tight font-extrabold tracking-tight" style={{ animationDelay: '0.08s' }}>
-              Your admin team is ready
+              Your robot team is ready
             </h1>
             <p className="kt-team-in mt-2 text-[13px] sm:text-sm kt-team-body max-w-2xl mx-auto" style={{ animationDelay: '0.14s' }}>
               {greeting()}{name ? `, ${name}` : ''}! Seven teammates take on your paperwork, from lesson plans to class records.
-              Just tell your assistant what you need; the right teammate does it. Click a teammate to set its rules.
+              Just tell your assistant what you need; the right robot does it. Click a robot to set its rules,
+              or open the Wiring Board to wire robots and triggers into routines that run by themselves.
             </p>
+
+            {onOpenBoard ? (
+              <div className="kt-team-in mt-4 flex flex-wrap items-center justify-center gap-2" style={{ animationDelay: '0.2s' }}>
+                <button type="button" onClick={() => onOpenBoard('mine')} className="kt-team-go group inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold">
+                  <Workflow size={16} /> Open Wiring Board
+                </button>
+                {waiting > 0 ? (
+                  <button type="button" onClick={() => onOpenBoard('inbox')} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-400 text-amber-950 hover:bg-amber-300">
+                    <Hand size={15} /> {waiting} waiting for your OK
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </header>
 
           <div className="mt-6 grid gap-5 lg:gap-0 lg:grid-cols-[minmax(0,1fr)_48px_minmax(0,1.15fr)_48px_minmax(0,1.15fr)] items-start">

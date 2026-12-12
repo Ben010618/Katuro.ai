@@ -77,7 +77,7 @@ function RuleRow({ rule, value, onChange, example }) {
 }
 
 /**
- * One robot's rules (My team → click a robot): where it gets its information, the rules it
+ * One robot's rules (KaturoBot Automation → click a robot): where it gets its information, the rules it
  * follows, where it saves. Set once; every job after that uses them. See docs/AGENT_RULES_PLAN.md.
  */
 export default function AgentRulesPanel({ agent, onClose }) {

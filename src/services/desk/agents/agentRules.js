@@ -1,6 +1,6 @@
 /**
  * agentRules.js — each robot's rules (docs/AGENT_RULES_PLAN.md): where it gets its information,
- * the rules it follows, where it saves. The teacher sets them once (My team → click a robot);
+ * the rules it follows, where it saves. The teacher sets them once (KaturoBot Automation → click a robot);
  * every job after that uses them, and what the teacher says in the chat still wins.
  *
  * Also the class / week folders KaTuro prepares: Lessons/<Subject Grade>/<Term 2 Week 3>/.
@@ -302,7 +302,7 @@ export function rulesBrief(stored = {}, teaching = {}) {
     tm.essayItems && `${tm.essayItems} essay`,
   ].filter(Boolean);
   return [
-    "The teacher's robot rules (My team). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
+    "The teacher's robot rules (KaturoBot Automation). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
     `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
     `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
     `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,

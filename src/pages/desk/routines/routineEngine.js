@@ -198,7 +198,7 @@ export async function startRoutine(routineId, { user, profile, trigger = { kind:
   if (r.workspaceId !== currentWs()) throw new Error(`Open the folder "${r.workspaceName || 'of this routine'}" first.`);
   // One answer at a time: while a run waits for "Ask me first", the routine does not start again
   // (new files keep waiting their turn; nothing is dropped).
-  if (isWaiting(useRoutineStore.getState().runs, r.id)) throw new Error(`"${r.name}" is waiting for your OK. Answer it first (Routines › Waiting for your OK).`);
+  if (isWaiting(useRoutineStore.getState().runs, r.id)) throw new Error(`"${r.name}" is waiting for your OK. Answer it first (KaturoBot Automation › Wiring Board › Waiting for your OK).`);
   if (!beginBackgroundWork()) return null;
   try {
     if (meta) useRoutineStore.getState().setMeta(r.id, meta);

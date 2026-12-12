@@ -1,5 +1,5 @@
 import { Suspense, lazy, useMemo, useRef, useState } from 'react';
-import { X, Plus, Play, Pencil, Trash2, Upload, Download, Hand, Check, Wand2, Languages, Copy, Home } from 'lucide-react';
+import { X, Plus, Play, Pencil, Trash2, Upload, Download, Hand, Check, Wand2, Languages, Copy, Home, Bot } from 'lucide-react';
 import { useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { useRoutineStore, routinesFor } from '../../../store/routineStore';
 import { flattenFileTree, writeFileToDirectory } from '../../../services/localFileSystem';
@@ -55,13 +55,18 @@ function RunLights({ run, lang }) {
   );
 }
 
-/** Routines: my routines, ready-made, talk to build, waiting for my OK, history. */
-export default function RoutinesModal({ open, onClose, user, profile }) {
+const TABS = ['mine', 'gallery', 'inbox', 'history'];
+
+/**
+ * KaturoBot Automation › Wiring Board: my routines (robots and cards wired together), ready-made,
+ * talk to build, waiting for my OK, history. onBack returns to the robot team screen.
+ */
+export default function RoutinesModal({ open, onClose, onBack, initialTab = 'mine', user, profile }) {
   const workspace = useDeskStore((s) => s.workspace);
   const isGenerating = useDeskStore((s) => s.isGenerating);
   const refreshFiles = useDeskStore((s) => s.refreshFiles);
   const { routines, meta, runs, saveRoutine, setEnabled, deleteRoutine, clearHistory } = useRoutineStore();
-  const [tab, setTab] = useState('mine');
+  const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'mine');
   const [lang, setLangState] = useState(readLang);
   const [editing, setEditing] = useState(null); // a routine open in the Builder
   const [notice, setNotice] = useState({ text: '', bad: false });
@@ -201,10 +206,11 @@ export default function RoutinesModal({ open, onClose, user, profile }) {
   ];
 
   return (
-    <div className="kt-layer z-[55] flex items-center justify-center bg-black/40 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Routines">
+    <div className="kt-layer z-[55] flex items-center justify-center bg-black/40 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="KaturoBot Automation: Wiring Board">
       <div className="flex max-h-full w-full max-w-3xl flex-col rounded-2xl border border-gray-200 bg-white shadow-2xl">
         <div className="flex items-center gap-2 border-b border-gray-200 px-5 pb-3 pt-4">
-          <h2 className="flex-1 text-sm font-bold text-gray-900">{T(lang, 'Routines: KaTuro does the repeated work for you', 'Routines: ang KaTuro ang gagawa ng paulit-ulit na trabaho')}</h2>
+          <h2 className="flex-1 text-sm font-bold text-gray-900">{T(lang, 'KaturoBot Automation · Wiring Board: wire your robots and triggers into routines', 'KaturoBot Automation · Wiring Board: pagdugtungin ang mga robot at trigger bilang routine')}</h2>
+          {onBack ? <button type="button" onClick={onBack} className={btn} title={T(lang, 'Back to your robot team (click a robot to set its rules)', 'Bumalik sa iyong robot team (i-click ang robot para sa rules nito)')}><Bot size={12} /> {T(lang, 'My robots', 'Mga robot ko')}</button> : null}
           <button type="button" onClick={() => setLang(lang === 'fil' ? 'en' : 'fil')} className={btn}><Languages size={12} /> {lang === 'fil' ? 'English' : 'Filipino'}</button>
           <button type="button" onClick={onClose} className={btn} title={T(lang, 'Back to the KaTuroDesk screen', 'Bumalik sa KaTuroDesk')}><Home size={12} /> {T(lang, 'Back to KaTuroDesk', 'Bumalik sa KaTuroDesk')}</button>
         </div>

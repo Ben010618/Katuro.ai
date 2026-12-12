@@ -267,7 +267,7 @@ export async function runDeskAgentTurn({
   // In the KaTuro folder new files go into Lessons (or Records, see runTaskGraph below).
   const home = isKaturoHome(tree);
   const outputPlace = (toolName) => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today) });
-  // The robots' rules (My team) and the teacher's classes: what a job leaves out comes from them.
+  // The robots' rules (KaturoBot Automation) and the teacher's classes: what a job leaves out comes from them.
   const saved = useDeskStore.getState?.() || {};
   const ruleEnv = { stored: saved.agentRules || {}, teaching: saved.teachingSettings || {}, classes: saved.myClasses || [], today: localDateStamp(today), home: Boolean(handle?.katuroHome) || home };
   let outputFolder = outputPlace('');
@@ -524,7 +524,7 @@ export async function runDeskAgentTurn({
   emit({ reply });
 
   /**
-   * A task's arguments with its robot's rules filled in (My team), its week's lesson plan
+   * A task's arguments with its robot's rules filled in (KaturoBot Automation), its week's lesson plan
    * (slides and tests) and a few files of the class's Materials folder (lesson plans, slides).
    * → { args, weekFolder? }
    */

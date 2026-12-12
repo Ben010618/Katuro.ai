@@ -98,7 +98,7 @@ export const useDeskStore = create(
       teachingLog: { noClass: [], noClassFor: {}, repeat: {} },
       teachingSettings: { ...DEFAULT_TEACHING_SETTINGS },
       preparedLessons: {},
-      // Each robot's rules (My team → click a robot): { [agentId]: { values, byClass, saved } }.
+      // Each robot's rules (KaturoBot Automation → click a robot): { [agentId]: { values, byClass, saved } }.
       agentRules: {},
       assistantFired: {},
 

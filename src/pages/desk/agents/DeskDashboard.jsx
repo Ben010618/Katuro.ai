@@ -116,7 +116,7 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Tile icon={Inbox} tone="blue" value={inbox} label="In your Inbox" hint="Nothing new" action="Click to sort them" note="After the job that is running" onClick={isGenerating ? null : () => ask('sort_inbox', {}, 'Sort my Inbox')} />
-            <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" action="Click: open Routines" note="In the chat: Proceed" onClick={routinesWaiting ? () => { onClose(); onOpenRoutines?.(); } : null} />
+            <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" action="Click: open the Wiring Board" note="In the chat: Proceed" onClick={routinesWaiting ? () => { onClose(); onOpenRoutines?.(); } : null} />
             <Tile icon={LifeBuoy} tone="red" value={helpCount} label={`Below ${MASTERY_THRESHOLD}% on a skill`} hint="No learner needs help" note={`In ${plural(classes.filter((c) => c.help.length).length, 'class', 'classes')}`} />
             <Tile icon={CalendarDays} tone="emerald" value={deadlines.length} label="Coming up this week" hint="Nothing in your calendar" action="Click: open the calendar" onClick={() => { onClose(); onOpenCalendar?.(); }} />
           </div>

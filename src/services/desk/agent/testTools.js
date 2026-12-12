@@ -141,7 +141,7 @@ export const TEST_TOOLS = {
       const sheetParts = bubbleParts(counts);
       const { sheetLayout } = await import('../bubble/layout.js');
       const fit = sheetLayout({ paper: 'a4', perPage: 1, items: total, choices: k, parts: sheetParts });
-      if (total > 100 || !fit.ok) throw needsInfo(`A bubble sheet holds up to 100 items on one A4 page; this test has ${total} (${describeParts(counts)}). Use fewer items, or change the Test Maker's rules (My team → Test Maker).`);
+      if (total > 100 || !fit.ok) throw needsInfo(`A bubble sheet holds up to 100 items on one A4 page; this test has ${total} (${describeParts(counts)}). Use fewer items, or change the Test Maker's rules (KaturoBot Automation → Test Maker).`);
 
       // 2. The class record: its learners (for the sheets) and the column the scores go to.
       report(`Reading ${recordPath.split('/').pop()}…`);
