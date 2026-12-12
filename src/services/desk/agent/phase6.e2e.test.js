@@ -118,6 +118,17 @@ describe("each robot's rules", () => {
     expect(plan.args.instructions).toMatch(/Filipino for Filipino/);
     expect(plan.args.formats).toEqual(['docx', 'pdf']);
     expect(plan.args.outputFolder).toBe('Lessons/Filipino 7/Week of 2040-01-09');
+    // The teacher's own template follows the same objectives and language (no PDF there).
+    const fromTemplate = applyAgentRules('use_template', { templatePath: 'Templates/DLP.docx', instructions: 'Grade 7', subject: 'English', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 2, language: 'fil', pdf: true } } } });
+    expect(fromTemplate.args.instructions).toMatch(/Write 2 measurable objective[\s\S]*Write it in Filipino\./);
+    expect(fromTemplate.args.formats).toBeUndefined();
+    // A letter or certificate from a template is not a lesson plan: untouched.
+    const cert = { templatePath: 'Templates/Certificate.docx', instructions: 'Recognition for Ana', subject: 'English', gradeLevel: '7' };
+    expect(applyAgentRules('use_template', cert, { stored: { 'lesson-plan': { values: { language: 'fil' } } }, today: '2040-01-10', home: true })).toEqual({ args: cert });
+    expect(applyAgentRules('use_template', { templatePath: 'Templates/DLP_Template.docx', instructions: 'Mixtures' }, {}).args.instructions).toMatch(/objective/);
+    for (const name of ['LessonPlan.docx', 'DLPTemplate.docx', 'Banghay-Aralin.docx']) {
+      expect(applyAgentRules('use_template', { templatePath: `Templates/${name}`, instructions: 'Mixtures' }, {}).args.instructions).toMatch(/objective/);
+    }
     // A letter is not a lesson plan: untouched.
     expect(applyAgentRules('write_document', { docType: 'letter', instructions: 'x' }, env).args).toEqual({ docType: 'letter', instructions: 'x' });
 

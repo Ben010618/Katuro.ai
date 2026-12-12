@@ -229,6 +229,9 @@ const LANGUAGE = {
 };
 const LESSON_TYPES = new Set(['dll', 'dlp']);
 const has = (v) => v !== undefined && v !== null && v !== '';
+/** A template job is a lesson plan only when its template or words say so (not a letter or certificate). */
+const LESSON_WORDS = new RegExp('\\b(dl[lp]|lesson ?plans?|lesson ?logs?|daily lesson|banghay)', 'i');
+const isLessonTemplate = (args) => LESSON_WORDS.test(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`.replace(/[_-]+/g, ' '));
 
 /**
  * The job's arguments with the robot's rules filled in where the teacher (or the planner) said
@@ -243,13 +246,12 @@ export function applyAgentRules(tool, args = {}, env = {}) {
   const iso = today || new Date().toISOString().slice(0, 10);
   const placesFor = (cls) => (home && cls ? lessonPlaces(cls, iso) : null);
 
-  if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || tool === 'use_template') {
+  if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || (tool === 'use_template' && isLessonTemplate(args))) {
     const cls = classOf(args, classes);
     const r = resolveRules('lesson-plan', stored, { teaching });
-    if (tool === 'write_document') {
-      out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
-      if (r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
-    }
+    // Objectives and language go to both: the DepEd layout (write_document) and the teacher's template.
+    out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
+    if (tool === 'write_document' && r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
     const places = placesFor(cls);
     if (places && r.saveTo === 'week' && !has(args.outputFolder)) { out.outputFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
