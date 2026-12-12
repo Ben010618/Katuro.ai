@@ -77,11 +77,17 @@ const WEIGHT_CHOICES = [
 const one = (input) => input?.paths?.[0] || '';
 const all = (input) => (input?.paths || []).slice(0, 40);
 /**
- * The lesson plan the robots before this one worked from, or ''. It travels down the wire
+ * The lesson plan the robots before this one worked from, or ''. Only the Lesson Plan Maker's own
+ * lesson plan (a card with makesLesson) travels down the wire, never any other Word file
  * (Lesson Plan Maker → PowerPoint Maker → Test Maker: the test still follows the lesson plan).
  */
-export const lessonOf = (input) => (input?.plug === 'docs' ? input.lesson || (input.paths || []).find((p) => /\.docx$/i.test(p)) || '' : '');
-const lessonIn = lessonOf;
+export const lessonOf = (input) => (input?.plug === 'docs' && input.lesson ? input.lesson : '');
+
+/** A robot that works from the lesson plan before it, or else from a topic typed on its card. */
+const lessonOrTopic = (label) => ({
+  needs: (s, plug, before = {}) => (!clean(s.topic) && !before.lesson ? { en: 'type the topic, or join it after the Lesson Plan Maker', fil: 'i-type ang paksa, o ikabit ito pagkatapos ng Lesson Plan Maker' } : null),
+  ready: (s, input) => (clean(s.topic) || lessonOf(input) ? '' : `There was no lesson plan from the Lesson Plan Maker before it, and no topic. Type the topic on "${label}".`),
+});
 /** A folder plug: either { folder } (a folder) or new files (paths). */
 const folderArgs = (input) => (input?.folder ? { folder: input.folder } : { paths: all(input) });
 const clean = (v) => String(v ?? '').trim();
@@ -312,7 +318,7 @@ export const CARDS = [
     toTasks: (s, input) => [{ tool: 'submission_pack', args: opt({ ...folderArgs(input), title: clean(s.title), submittedTo: clean(s.submittedTo) }) }],
   },
   {
-    type: 'do.dll', kind: 'do', icon: 'NotebookPen', accepts: ['start'], gives: 'docs', keep: DOCS,
+    type: 'do.dll', kind: 'do', icon: 'NotebookPen', accepts: ['start'], gives: 'docs', keep: DOCS, makesLesson: true,
     label: { en: 'Write a Daily Lesson Log', fil: 'Sumulat ng Daily Lesson Log' },
     help: { en: 'A DLL draft in Lessons for you to check (the AI writes it; your learners\' names are never sent).', fil: 'Draft ng DLL sa Lessons para suriin mo (AI ang sumusulat; hindi ipinapadala ang pangalan ng mag-aaral).' },
     fields: [
@@ -332,9 +338,8 @@ export const CARDS = [
       F.text('subject', 'Subject', 'Asignatura'),
       F.text('gradeLevel', 'Grade', 'Baitang'),
     ],
-    needs: (s, plug) => (!clean(s.topic) && plug !== 'docs' ? { en: 'type the topic, or join it after a robot that makes documents (the Lesson Plan Maker)', fil: 'i-type ang paksa, o ikabit ito pagkatapos ng robot na gumagawa ng dokumento (ang Lesson Plan Maker)' } : null),
-    toTasks: (s, input) => [{ tool: 'make_slides', args: opt({ topic: clean(s.topic), subject: clean(s.subject), gradeLevel: clean(s.gradeLevel), lessonPath: lessonIn(input) }) }],
-    ready: (s, input) => (clean(s.topic) || lessonIn(input) ? '' : 'There was no lesson plan from the card before it, and no topic. Type the topic on "Make slides".'),
+    ...lessonOrTopic('Make slides'),
+    toTasks: (s, input) => [{ tool: 'make_slides', args: opt({ topic: clean(s.topic), subject: clean(s.subject), gradeLevel: clean(s.gradeLevel), lessonPath: lessonOf(input) }) }],
   },
   {
     // The Test Maker: a test with bubble sheets for one class (its parts and TOS come from the robot's rules).
@@ -345,11 +350,10 @@ export const CARDS = [
       F.file('recordPath', 'Class record (the class taking the test)', 'Class record (ang klaseng kukuha ng test)', RECORD, { required: true, records: true }),
       F.text('column', 'Where the scores go (e.g. Written Work 3)', 'Saan ilalagay ang iskor (hal. Written Work 3)', { required: true }),
       F.text('topic', 'Topic (not needed after a lesson plan)', 'Paksa (hindi kailangan kung may banghay-aralin bago nito)'),
-      F.number('items', 'Multiple choice items (empty: the robot\'s rules)', 'Bilang ng multiple choice (walang laman: ayon sa rules ng robot)', 1, 100),
+      F.number('items', 'Multiple choice items only (empty: all the parts in the robot\'s rules)', 'Multiple choice lamang (walang laman: lahat ng bahagi sa rules ng robot)', 1, 100),
     ],
-    needs: (s, plug) => (!clean(s.topic) && plug !== 'docs' ? { en: 'type the topic, or join it after a robot that makes documents (the Lesson Plan Maker)', fil: 'i-type ang paksa, o ikabit ito pagkatapos ng robot na gumagawa ng dokumento (ang Lesson Plan Maker)' } : null),
-    toTasks: (s, input) => [{ tool: 'make_test', args: opt({ recordPath: clean(s.recordPath), column: clean(s.column), topic: clean(s.topic), items: s.items, lessonPath: lessonIn(input) }) }],
-    ready: (s, input) => (clean(s.topic) || lessonIn(input) ? '' : 'There was no lesson plan from the card before it, and no topic. Type the topic on "Make a test".'),
+    ...lessonOrTopic('Make a test'),
+    toTasks: (s, input) => [{ tool: 'make_test', args: opt({ recordPath: clean(s.recordPath), column: clean(s.column), topic: clean(s.topic), items: s.items, lessonPath: lessonOf(input) }) }],
   },
   {
     // The Intervention Teacher: after scores are typed into a class record, or on a schedule for a chosen class.

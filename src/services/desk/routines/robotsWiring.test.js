@@ -55,11 +55,27 @@ describe('KaturoBot Automation: robots wired together', () => {
 
   it('a robot that has nothing to work from says what it needs (never guesses)', () => {
     const noTopic = checkRoutine(chain([['when.manual'], ['do.slides']]));
-    expect(noTopic.map((p) => p.text).join(' ')).toMatch(/"Make slides": type the topic, or join it after a robot that makes documents/);
+    expect(noTopic.map((p) => p.text).join(' ')).toMatch(/"Make slides": type the topic, or join it after the Lesson Plan Maker/);
     expect(checkRoutine(chain([['when.manual'], ['do.slides', { topic: 'Mixtures' }]]))).toEqual([]);
     expect(checkRoutine(chain([['when.manual'], ['do.test', { ...TEST }]])).map((p) => p.text).join(' ')).toMatch(/"Make a test": type the topic/);
     expect(checkRoutine(chain([['when.manual'], ['do.intervention']])).map((p) => p.text).join(' ')).toMatch(/choose the class record/);
     expect(checkRoutine(chain([['when.manual'], ['do.intervention', { recordPath: TEST.recordPath }]]))).toEqual([]);
+  });
+
+  it('only the Lesson Plan Maker\'s lesson plan travels: another robot\'s Word file is never taken for a lesson', async () => {
+    // The Intervention Plan is not a lesson: the test needs its own topic.
+    expect(checkRoutine(chain([['when.manual'], ['do.intervention', { recordPath: TEST.recordPath }], ['do.test', TEST]])).map((p) => p.text).join(' ')).toMatch(/"Make a test": type the topic, or join it after the Lesson Plan Maker/);
+    // The test paper is not a lesson: slides after a test need their own topic.
+    expect(checkRoutine(chain([['when.manual'], ['do.test', { ...TEST, topic: 'Mixtures' }], ['do.slides']])).map((p) => p.text).join(' ')).toMatch(/"Make slides": type the topic/);
+    // With a topic, nothing from the card before is used as a lesson.
+    const r = chain([['when.manual'], ['do.test', { ...TEST, topic: 'Mixtures' }], ['do.slides', { topic: 'Mixtures' }]]);
+    const { deps, calls } = fake({ make_test: ['Lessons/Tests/Mixtures Test.docx', 'Lessons/Tests/Mixtures Key.docx'] });
+    const run = await advanceRun(createRun(r), deps);
+    expect(run.status).toBe('done');
+    expect(calls[1]).toMatchObject({ tool: 'make_slides', args: { topic: 'Mixtures' } });
+    expect(calls[1].args.lessonPath).toBeUndefined();
+    // Through "Turn into PDF" and "Ask me first", the lesson plan still reaches the slides.
+    expect(checkRoutine(chain([['when.manual'], DLL, ['do.toPdf'], ['ask.approve'], ['do.slides']]))).toEqual([]);
   });
 
   it('when the lesson plan came out as a PDF only, the slides stop and ask instead of inventing a topic', async () => {
@@ -68,7 +84,7 @@ describe('KaturoBot Automation: robots wired together', () => {
     const run = await advanceRun(createRun(r), deps);
     expect(calls.map((t) => t.tool)).toEqual(['write_document']);
     expect(run.steps.c2).toMatchObject({ status: 'needs_info' });
-    expect(run.steps.c2.summary).toMatch(/no lesson plan from the card before it, and no topic/);
+    expect(run.steps.c2.summary).toMatch(/no lesson plan from the Lesson Plan Maker before it, and no topic/);
   });
 
   it('Test Checker → Test Encoder → Intervention Teacher: the plan is for the class record the scores went into', async () => {

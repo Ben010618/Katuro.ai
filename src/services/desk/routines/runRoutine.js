@@ -176,8 +176,8 @@ async function runCard(card, def, input, run, deps) {
       if (def.passThrough) output = input;
       else if (def.outputPaths) output = { plug: def.gives, paths: def.outputPaths(s).filter(Boolean) };
       else output = { plug: def.gives, paths: files.filter((p) => (def.keep ? def.keep.test(p) : true)) };
-      // The lesson plan goes on with the documents, so every robot after it can still follow it.
-      const lesson = output?.plug === 'docs' ? lessonOf(input) : '';
+      // The Lesson Plan Maker's lesson plan goes on with the documents, so every robot after it can follow it.
+      const lesson = output?.plug === 'docs' ? (def.makesLesson ? files.find((p) => /\.docx$/i.test(p)) || '' : lessonOf(input)) : '';
       if (lesson && !output.lesson) output = { ...output, lesson };
       return { status: 'done', summary: res.summary, files, output };
     }

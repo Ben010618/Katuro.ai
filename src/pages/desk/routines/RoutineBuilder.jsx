@@ -12,6 +12,7 @@ import { useMinWidth } from '../useDeskWindow';
 import { AGENTS, agentName, agentOfCard } from '../../../services/desk/agents/roster';
 import AgentAvatar from '../agents/AgentAvatar';
 import AgentRulesPanel from '../agents/AgentRulesPanel';
+import { trapTab } from '../focusTrap';
 import '../agents/teamIntro.css';
 import { addCard, arrange, canConnect, cardLine, cardSentence, connect, disconnect, removeCard, setSettings, CARD_W, CARD_H } from './routineLayout';
 
@@ -143,13 +144,23 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
   const flow = useReactFlow();
   // A robot's rules, opened from its card or the shelf (the same rules everywhere: KaturoBot Automation).
   const [rulesFor, setRulesFor] = useState(null);
-  const openRules = useCallback((robot) => setRulesFor(robot), []);
+  const rulesOpener = useRef(null); // the button that opened the rules gets the keyboard back
+  const openRules = useCallback((robot) => { rulesOpener.current = document.activeElement; setRulesFor(robot); }, []);
+  const closeRules = useCallback(() => {
+    setRulesFor(null);
+    setTimeout(() => rulesOpener.current?.focus?.({ preventScroll: true }), 0);
+  }, []);
   useEffect(() => {
     if (!rulesFor) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setRulesFor(null); } };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeRules(); return; }
+      // Tab stays inside the rules panel.
+      const panel = document.querySelector('.kt-rules');
+      if (e.key === 'Tab' && panel) trapTab(e, panel);
+    };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [rulesFor]);
+  }, [rulesFor, closeRules]);
   // The canvas follows the Desk's theme (its dots and zoom buttons).
   const [dark] = useState(() => typeof document !== 'undefined' && document.querySelector('.kt-neu')?.getAttribute('data-neu') === 'dark');
 
@@ -355,7 +366,7 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
               minZoom={0.3}
               maxZoom={1.6}
               proOptions={{ hideAttribution: true }}
-              deleteKeyCode={['Delete', 'Backspace']}
+              deleteKeyCode={rulesFor ? null : ['Delete', 'Backspace']}
             >
               <Background gap={24} size={1.5} />
               <Controls showInteractive={false} />
@@ -399,7 +410,7 @@ function Builder({ initial, files, folders, onSave, onClose, onExit, initialLang
 
       {rulesFor ? (
         <div className="absolute inset-0 z-30">
-          <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={() => setRulesFor(null)} />
+          <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={closeRules} />
         </div>
       ) : null}
 

@@ -311,6 +311,16 @@ export function checkRoutine(routine, lang = 'en') {
   const incoming = new Map();
   for (const w of wires) incoming.set(w.to, [...(incoming.get(w.to) || []), w.from]);
   const plugs = plugsOf({ cards, wires });
+  // True when the Lesson Plan Maker comes before this card with only documents in between (its lesson plan reaches it).
+  const lessonBefore = (id) => {
+    let at = parentOf({ cards, wires }, id);
+    for (let i = 0; at && i <= MAX_CARDS; i++) {
+      if (cardDef(byId.get(at)?.type)?.makesLesson) return true;
+      if (plugs.get(at) !== 'docs') return false;
+      at = parentOf({ cards, wires }, at);
+    }
+    return false;
+  };
 
   for (const c of cards) {
     const def = cardDef(c.type);
@@ -337,7 +347,7 @@ export function checkRoutine(routine, lang = 'en') {
       add(`${name(c)} needs ${want}, but ${name(from)} gives ${gives}.`, c.id);
     } else if (def.needs) {
       // A robot that works from what comes in OR from its own settings (a topic, a class record).
-      const need = def.needs(c.settings || {}, plug);
+      const need = def.needs(c.settings || {}, plug, { lesson: lessonBefore(c.id) });
       if (need) add(`${name(c)}: ${say(need, lang)}.`, c.id);
     }
   }
