@@ -11,10 +11,6 @@ const SECTIONS = [
   ['saves', 'Saves its work in', FolderOutput],
 ];
 const ALL = '';
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 function Toggle({ on, onChange, label }) {
   return (
@@ -123,11 +119,11 @@ export default function AgentRulesPanel({ agent, onClose }) {
     setSaved(true);
   };
 
-  // Where the work goes, as a real path: Lessons › Math 7 › Term 2 Week 3.
+  // Where the work comes from, as a real path: Lessons › Lesson Plan Maker › Math 7.
   const sample = classes[0] ? classOf({ subject: classes[0].subject, gradeLevel: classes[0].grade }, classes) : { subject: 'Math', grade: '7' };
-  const places = lessonPlaces(sample, todayIso());
+  const places = lessonPlaces(sample);
   const exampleFor = (rule) => {
-    if (rule.key === 'saveTo' && valueOf(rule) === 'week') return `e.g. ${places.weekFolder.replace(/\//g, ' › ')}`;
+    if (rule.key === 'weekLesson' && valueOf(rule)) return `e.g. ${places.lessons.replace(/\//g, ' › ')}`;
     if (rule.key === 'materials' && valueOf(rule)) return `e.g. ${places.materials.replace(/\//g, ' › ')}`;
     return '';
   };

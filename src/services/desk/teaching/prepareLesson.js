@@ -1,7 +1,8 @@
 /**
  * prepareLesson.js — prepares one lesson (or one week's DLL) in the background: the
- * lesson plan and the slides, written by the same tools as the chat, saved in
- * "Lesson Prep/<date> <day>/<subject> <grade> - <topic>/". Never touches the teacher's files.
+ * lesson plan and the slides, written by the same tools as the chat, saved in each robot's own
+ * folder ("Lessons/Lesson Plan Maker/Science 7", "Lessons/PowerPoint Maker/Science 7"). Never
+ * touches the teacher's files.
  */
 import { runDeskAgentTurn } from '../../deskAgentAI.js';
 import { flattenFileTree } from '../../localFileSystem.js';
@@ -13,12 +14,6 @@ const shortTopic = (t) => String(t || '').replace(/[\\/:*?"<>|]/g, '').replace(/
 const STOP = new Set(['the', 'and', 'with', 'from', 'their', 'that', 'this', 'into', 'based', 'some', 'using', 'such', 'other', 'learners', 'describe', 'identify', 'explain', 'demonstrate', 'understanding', 'different']);
 
 export { mondayOf };
-
-/** Where a lesson's files go. */
-export function lessonFolder(job) {
-  if (job.kind === 'dll') return `Lesson Prep/Week of ${job.monday}/${job.cls.subject} ${gradeNo(job.cls.grade)} - DLL`;
-  return `Lesson Prep/${job.iso} ${DAY[weekday(job.iso)]}/${job.cls.subject} ${gradeNo(job.cls.grade)} - ${shortTopic(job.lesson.item.text)}`;
-}
 
 /** What the tools are asked to write (no learner names: none are needed). */
 export function lessonInstructions(job, { minutes = 50 } = {}) {
@@ -49,8 +44,8 @@ export function weekPlan(cls, monday, sequences, log) {
 
 /** The tasks for one job (run as an approved plan: no planner call, no "Proceed?"). */
 export function buildLessonTasks(job, settings, sourcePaths = []) {
-  const outputFolder = lessonFolder(job);
-  const common = { subject: job.cls.subject, gradeLevel: job.cls.grade, outputFolder };
+  // No folder named: each robot saves in its own folder for the class.
+  const common = { subject: job.cls.subject, gradeLevel: job.cls.grade };
   if (job.kind === 'dll') {
     return [{ id: 'dll', tool: 'write_document', label: `DLL – ${className(job.cls)}`, args: { ...common, docType: 'dll', title: `DLL – ${job.cls.subject} ${gradeNo(job.cls.grade)} – week of ${job.monday}`, instructions: `Daily Lesson Log for ${job.cls.grade} ${job.cls.subject}, week of ${job.monday}. Fill each day exactly as listed:\n${job.week.join('\n')}`, sourcePaths, formats: ['docx'] } }];
   }

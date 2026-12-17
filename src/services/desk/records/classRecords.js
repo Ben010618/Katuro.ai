@@ -11,6 +11,7 @@
  *
  * Pure functions only; the agent tools (understandTools.js) read the file and call these.
  */
+import { robotFolderOf } from '../agents/roster.js';
 import { normalizeLearnerName } from '../generators/fillTemplates.js';
 
 export const RECORDS_DIR = 'Records';
@@ -64,23 +65,14 @@ export function isKaturoHome(tree = []) {
   return MAIN_DIRS.every((d) => dirs.has(d.toLowerCase()));
 }
 
-/** Tools whose new files are about learners' records (grades, scores, attendance). */
-const RECORD_TOOLS = new Set([
-  'make_class_record', 'build_report_cards', 'analyze_scores', 'check_attendance',
-  'check_grade_sheets', 'check_answer_sheets', 'consolidate_files', 'record_quiz_scores',
-  'reading_check', 'check_essays',
-]);
-
 /**
  * Where a tool's new files go by default (the teacher can still name another folder).
- * In the KaTuro folder: record outputs → "Records/KaTuro Outputs/<date>", everything else
- * (lesson plans, slides, worksheets, letters…) → "Lessons/KaTuro Outputs/<date>".
- * Any other folder keeps the old "KaTuro Outputs/<date>".
+ * In the KaTuro folder: the robot's own folder, by class ("Lessons/PowerPoint Maker/Science 7",
+ * "Records/Test Checker/Grade 7 - Rizal - Science"). Anywhere else: "KaTuro Outputs/<date>".
  */
-export function defaultOutputFolder(toolName, { home = false, outputRoot = 'KaTuro Outputs', date } = {}) {
-  const base = `${outputRoot}/${date}`;
-  if (!home) return base;
-  return `${RECORD_TOOLS.has(toolName) ? RECORDS_DIR : LESSONS_DIR}/${base}`;
+export function defaultOutputFolder(toolName, { home = false, outputRoot = 'KaTuro Outputs', date, className = '' } = {}) {
+  const robot = home ? robotFolderOf(toolName, className) : '';
+  return robot || `${outputRoot}/${date}`;
 }
 
 const PLACEHOLDER = /^(learner|student|pupil|name|names|pangalan|sample|test|tbd|n\/?a|none|x+|-+|\?+)(\s*\d+)?$/i;

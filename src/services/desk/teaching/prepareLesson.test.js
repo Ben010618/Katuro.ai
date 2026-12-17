@@ -18,7 +18,7 @@ const docx = async (lines) => new Uint8Array(await Packer.toArrayBuffer(new Docu
 describe('preparing a lesson in the background', () => {
   beforeEach(() => { resetTaskActionSupport(); clearAnswerMemory(); callGeminiProxy.mockReset(); });
 
-  it('lesson plan and slides in the day\'s Lesson Prep folder, from the matching materials; no planner call, no learner names sent', async () => {
+  it('lesson plan and slides (outside the KaTuro folder: in KaTuro Outputs), from the matching materials; no planner call, no learner names sent', async () => {
     const ws = createVirtualWorkspace('Class');
     ws.handle.saveVirtualFile('Science 7/Module 3 Mixtures.docx', await docx(['Mixtures can be homogeneous or heterogeneous.', 'A homogeneous mixture looks the same throughout; heterogeneous mixtures do not.', 'Classify each mixture.']));
     ws.handle.saveVirtualFile('Science 7/Module 1 Scientific Method.docx', await docx(['The scientific method has steps.']));
@@ -39,15 +39,15 @@ describe('preparing a lesson in the background', () => {
     expect(res.status).toBe('ready');
     expect(res.note).toMatch(/Used your materials: Module 3 Mixtures\.docx\./);
     expect(res.files.map((f) => f.path).sort()).toEqual([
-      expect.stringMatching(/^Lesson Prep\/2026-10-26 Monday\/Science 7 - Classify mixtures as homogeneous or heterogeneous\/.+\.docx$/),
-      expect.stringMatching(/^Lesson Prep\/2026-10-26 Monday\/Science 7 - Classify mixtures as homogeneous or heterogeneous\/.+\.pptx$/),
+      expect.stringMatching(/^KaTuro Outputs\/\d{4}-\d{2}-\d{2}\/.+\.docx$/),
+      expect.stringMatching(/^KaTuro Outputs\/\d{4}-\d{2}-\d{2}\/.+\.pptx$/),
     ].sort((a, b) => String(a).localeCompare(String(b))));
     expect(prompts.some((p) => p.includes('You are the planner'))).toBe(false);          // an approved plan: no planner
     expect(prompts.join(' ')).toMatch(/meeting 1 of 2/);
     expect(prompts.join(' ')).toMatch(/S7MT-IIb-2/);
     expect(prompts.join(' ')).toMatch(/homogeneous throughout|looks the same throughout/i);  // the module was used
     // Nothing of the teacher's was changed or moved.
-    expect(flattenFileTree(ws.handle.getFiles()).filter((f) => !f.path.startsWith('Lesson Prep/')).map((f) => f.path).sort()).toEqual(before);
+    expect(flattenFileTree(ws.handle.getFiles()).filter((f) => !f.path.startsWith('KaTuro Outputs/')).map((f) => f.path).sort()).toEqual(before);
   });
 
   it('no matching materials: says the content is general; an AI failure is reported, not hidden', async () => {

@@ -4,13 +4,14 @@
  *   "Who needs intervention in Grade 7 - Rizal - Science?" / "Make an intervention plan"
  *     → the class's learner log (Records/Learner Progress/<class>.json, written each time a
  *       test's scores are recorded) → the learners below 75% mastery on a skill, grouped by skill
- *     → Interventions/<class>/Intervention Plan - <class>.docx: class mastery by skill, then per
+ *     → Records/Intervention Teacher/<class>/Intervention Plan - <class>.docx (its own folder): class mastery by skill, then per
  *       weak skill an activity, its learners, their progress and a re-test line to fill in.
  *
  * Only the skills (and the class's grade and subject) go to the AI, for the activities; learner
  * names never do. Nothing is guessed: with several classes, KaTuro asks which one.
  */
 
+import { robotFolderOf } from '../agents/roster.js';
 import { normalizeDocumentSpec } from '../docSpec.js';
 import { classNameOfRecord, parseClassRecordFileName } from '../records/classRecords.js';
 import { LOG_DIR, MASTERY_THRESHOLD, parseLog, needsHelp, classMastery, safeClassName } from '../agents/learnerLog.js';
@@ -18,7 +19,6 @@ import { needsInfo, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-export const INTERVENTIONS_DIR = 'Interventions';
 /** Beside the Word plan: the plan's skills and learners, for a re-test from the plan (make_test fromPlan). */
 export const planFileName = (className) => `KaTuro intervention plan - ${safeClassName(className)}.json`;
 
@@ -83,7 +83,7 @@ const trendText = (trend) => trend.map((t) => `${t.percent}%`).join(' → ');
 export const INTERVENTION_TOOLS = {
   plan_intervention: {
     label: 'Plan intervention',
-    description: "The Intervention Teacher: find the learners of ONE class who need intervention (below 75% mastery on a skill in the tests recorded so far, from the class's learner progress kept in Records/Learner Progress) and make a Word Intervention Plan in Interventions/<class>: the class's mastery by skill, then per weak skill a remedial activity, its learners with their mastery and progress (a re-test result shows), and a re-test line. Use for \"who needs intervention / remediation / help\", \"intervention plan\", \"learner progress\", \"who is below 75%\". className = the class (its class record's name, e.g. \"Grade 7 - Rizal - Science\") or recordPath = its E-Class Record.",
+    description: "The Intervention Teacher: find the learners of ONE class who need intervention (below 75% mastery on a skill in the tests recorded so far, from the class's learner progress kept in Records/Learner Progress) and make a Word Intervention Plan in Records/Intervention Teacher/<class>: the class's mastery by skill, then per weak skill a remedial activity, its learners with their mastery and progress (a re-test result shows), and a re-test line. Use for \"who needs intervention / remediation / help\", \"intervention plan\", \"learner progress\", \"who is below 75%\". className = the class (its class record's name, e.g. \"Grade 7 - Rizal - Science\") or recordPath = its E-Class Record.",
     args: '{ "className"?: string, "recordPath"?: string, "threshold"?: number }',
     async run({ className = '', recordPath = '', threshold = MASTERY_THRESHOLD }, ctx, report) {
       const paths = ctx.allFiles().map((f) => f.path);
@@ -161,7 +161,7 @@ export const INTERVENTION_TOOLS = {
         signatures: teacherSignatures(ctx),
       });
       const name = `Intervention Plan - ${safeClassName(chosen.className)}.docx`;
-      const folder = ctx.katuroHome ? `${INTERVENTIONS_DIR}/${safeClassName(chosen.className)}` : undefined;
+      const folder = ctx.katuroHome ? robotFolderOf('plan_intervention', safeClassName(chosen.className)) : undefined;
       const file = await ctx.saveOutput(name, await buildDocx(spec), 'docx', folder);
       // The plan's learners, for "a re-test for the learners in the plan" (replaced by each new plan).
       const planData = { className: chosen.className, madeAt: new Date().toISOString(), threshold: limit, skills: groups.map((g) => ({ skill: g.skill, learners: g.learners.map((l) => l.name) })) };

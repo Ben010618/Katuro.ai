@@ -1,59 +1,73 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Workflow, Hand, Zap, Feather } from 'lucide-react';
+import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Workflow, Hand, Zap, Feather, FolderOpen } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { rulesReady } from '../../../services/desk/agents/agentRules';
 import AgentRulesPanel from './AgentRulesPanel';
-import { AGENTS, LANES, agentById } from '../../../services/desk/agents/roster';
+import { AGENTS, LANES, agentById, robotFolder } from '../../../services/desk/agents/roster';
 import { MASTERY_THRESHOLD } from '../../../services/desk/agents/learnerLog';
 import { getTeacherSalutationName } from '../../../services/teacherProfileUtils';
+import { createDirectoryInWorkspace, openInDefaultApp } from '../../../services/localFileSystem';
 import AgentAvatar from './AgentAvatar';
 import { teamIntroOn, setTeamIntroOn } from './teamIntroState';
 import { trapTab } from '../focusTrap';
 import './teamIntro.css';
 
 const LANE_ICON = { front: DoorOpen, materials: BookOpen, assessment: ClipboardCheck };
-// A few drifting sparks (fixed places, so the screen looks the same each time).
-const SPARKS = [[8, 78, 0], [22, 64, 1.4], [37, 88, 2.6], [55, 72, 0.8], [68, 90, 3.4], [81, 66, 1.9], [93, 84, 4.2], [47, 58, 5]];
 
-// Where each lane's first card is in the entrance order (cards come in one after another).
+// Where each lane's first robot is in the entrance order (robots come in one after another).
 const LANE_START = LANES.map((_, i) => LANES.slice(0, i).reduce((n, l) => n + l.ids.length, 0));
 
 const greeting = (d = new Date()) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
 
-function AgentCard({ agent, order, ready, onOpen }) {
+/**
+ * One robot as a bubble: its face and name. Hovering it (or the keyboard reaching it) unfolds what
+ * it does: its job, its rules, its AI power and its own folder. Clicking the bubble opens its rules.
+ */
+function RobotBubble({ agent, order, ready, onOpen, onOpenFolder }) {
+  const tipId = `kt-bot-tip-${agent.id}`;
   return (
-    <button type="button" onClick={() => onOpen(agent)} aria-label={`${agent.name.en}: ${ready ? 'see or change its rules' : 'set up its rules'}`} className="kt-agent kt-team-in rounded-2xl p-3 flex items-start gap-3" style={{ '--agent': agent.color, animationDelay: `${0.25 + order * 0.09}s` }}>
-      <span className="kt-agent-face" style={{ animationDelay: `${order * 0.35}s` }}>
-        <AgentAvatar agent={agent} size={52} />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[15px] font-bold leading-tight kt-team-strong">{agent.name.en}</span>
-        <span className="block mt-0.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: agent.color, filter: 'brightness(1.5)' }}>{agent.name.fil}</span>
-        <span className="block text-[12px] leading-snug kt-team-body mt-0.5">{agent.job}</span>
-        <span className={`kt-agent-state ${ready ? 'is-ready' : 'is-new'}`}>
-          {ready ? <CheckCircle2 size={11} /> : <SlidersHorizontal size={11} />} {ready ? 'Ready · Rules' : 'Set up rules'}
+    <div className="kt-bot kt-team-in" style={{ '--agent': agent.color, animationDelay: `${0.25 + order * 0.07}s` }}>
+      <button type="button" onClick={() => onOpen(agent)} className="kt-bot-bubble" aria-describedby={tipId} aria-label={`${agent.name.en}: ${ready ? 'see or change its rules' : 'set up its rules'}`}>
+        <span className="kt-bot-face" style={{ animationDelay: `${order * 0.35}s` }}><AgentAvatar agent={agent} size={50} /></span>
+        <span className={`kt-bot-dot ${ready ? 'is-ready' : 'is-new'}`} aria-hidden="true" />
+      </button>
+      <span className="kt-bot-name">{agent.name.en}</span>
+      <div className="kt-bot-tip">
+        <span className="kt-bot-tip-card">
+          <span className="kt-bot-fil">{agent.name.fil}</span>
+          <span id={tipId} className="kt-bot-job">{agent.job}</span>
+          <span className="kt-bot-tags">
+            <button type="button" onClick={() => onOpen(agent)} className={`kt-agent-state ${ready ? 'is-ready' : 'is-new'}`}>
+              {ready ? <CheckCircle2 size={11} /> : <SlidersHorizontal size={11} />} {ready ? 'Ready · Rules' : 'Set up rules'}
+            </button>
+            <span className="kt-agent-power" title={agent.power ? 'This robot gets more AI power for richer work.' : 'This robot uses a lite, fast AI to save time and your daily limit.'}>
+              {agent.power ? <Zap size={10} aria-hidden="true" /> : <Feather size={10} aria-hidden="true" />} {agent.power ? 'Extra AI power' : 'Lite & fast AI'}
+            </span>
+          </span>
+          {onOpenFolder ? (
+            <button type="button" onClick={() => onOpenFolder(agent)} className="kt-bot-folder" title={robotFolder(agent).replace(/\//g, ' › ')}>
+              <FolderOpen size={12} aria-hidden="true" /> Open its folder
+              <span className="kt-bot-path">{robotFolder(agent).replace(/\//g, ' › ')}</span>
+            </button>
+          ) : null}
         </span>
-        <span className="kt-agent-power" title={agent.power ? 'This robot gets more AI power for richer work.' : 'This robot uses a lite, fast AI to save time and your daily limit.'}>
-          {agent.power ? <Zap size={10} aria-hidden="true" /> : <Feather size={10} aria-hidden="true" />} {agent.power ? 'Extra AI power' : 'Lite & fast AI'}
-        </span>
-      </span>
-    </button>
+      </div>
+    </div>
   );
 }
 
-function Lane({ lane, start, stored, onOpen }) {
+function Lane({ lane, start, stored, onOpen, onOpenFolder }) {
   const Icon = LANE_ICON[lane.id] || Sparkles;
   return (
-    <section aria-label={lane.title} className="min-w-0">
-      <h2 className="kt-team-in flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] kt-team-accent mb-2" style={{ animationDelay: `${0.15 + start * 0.09}s` }}>
-        <Icon size={13} /> {lane.title}
+    <section aria-label={lane.title} className="kt-lane min-w-0">
+      <h2 className="kt-team-in kt-lane-title" style={{ animationDelay: `${0.15 + start * 0.07}s` }}>
+        <Icon size={12} /> {lane.title}
       </h2>
-      {lane.ids.map((id, i) => (
-        <div key={id}>
-          {i > 0 && <div className="kt-flow-v" aria-hidden="true" />}
-          <AgentCard agent={agentById(id)} order={start + i} ready={rulesReady(id, stored)} onOpen={onOpen} />
-        </div>
-      ))}
+      <div className="kt-lane-bots">
+        {lane.ids.map((id, i) => (
+          <RobotBubble key={id} agent={agentById(id)} order={start + i} ready={rulesReady(id, stored)} onOpen={onOpen} onOpenFolder={onOpenFolder} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -70,6 +84,15 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
   const dialogRef = useRef(null);
   const name = getTeacherSalutationName(profile, user);
   const stored = useDeskStore((s) => s.agentRules);
+  const handle = useDeskStore((s) => s.workspace?.handle);
+  // Each robot's own folder, in Explorer (the KaTuro folder on this computer only); made first if missing.
+  const openFolder = handle?.katuroHome && handle.kind === 'electron'
+    ? async (agent) => {
+      const folder = robotFolder(agent);
+      await createDirectoryInWorkspace(handle, folder).catch(() => {});
+      await openInDefaultApp(handle, folder).catch(() => {});
+    }
+    : null;
   // The robot whose rules are open (click a card); Escape closes the rules first, then the screen.
   const [rulesFor, setRulesFor] = useState(null);
   const rulesRef = useRef(null);
@@ -102,8 +125,6 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
 
   return (
     <div ref={dialogRef} className={`kt-layer kt-team z-[70] overflow-hidden ${closing ? 'kt-team-closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="kt-team-title">
-      <div className="kt-team-grid" aria-hidden="true" />
-      {SPARKS.map(([x, y, delay]) => <span key={`${x}-${y}`} className="kt-team-spark" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${delay}s` }} aria-hidden="true" />)}
 
       {rulesFor && <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={closeRules} />}
       <div className="relative h-full overflow-y-auto" inert={Boolean(rulesFor)}>
@@ -116,10 +137,8 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
             <h1 id="kt-team-title" className="kt-team-title kt-team-in mt-3 text-3xl sm:text-[2.6rem] leading-tight font-extrabold tracking-tight" style={{ animationDelay: '0.08s' }}>
               Your robot team is ready
             </h1>
-            <p className="kt-team-in mt-2 text-[13px] sm:text-sm kt-team-body max-w-2xl mx-auto" style={{ animationDelay: '0.14s' }}>
-              {greeting()}{name ? `, ${name}` : ''}! Seven teammates take on your paperwork, from lesson plans to class records.
-              Just tell your assistant what you need; the right robot does it. Click a robot to set its rules,
-              or open the Wiring Board to wire robots and triggers into routines that run by themselves.
+            <p className="kt-team-in mt-2 text-[13px] sm:text-sm kt-team-body max-w-xl mx-auto" style={{ animationDelay: '0.14s' }}>
+              {greeting()}{name ? `, ${name}` : ''}! Point at a robot to see what it does.
             </p>
 
             {onOpenBoard ? (
@@ -136,22 +155,19 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
             ) : null}
           </header>
 
-          <div className="mt-6 grid gap-5 lg:gap-0 lg:grid-cols-[minmax(0,1fr)_48px_minmax(0,1.15fr)_48px_minmax(0,1.15fr)] items-start">
-            {LANES.map((lane, i) => {
-              const start = LANE_START[i];
-              return [
-                i > 0 && (
-                  <div key={`${lane.id}-flow`} className="hidden lg:flex items-center pt-[64px] px-2" aria-hidden="true">
-                    <div className="kt-flow-h" />
-                    <ArrowRight size={14} className="kt-team-accent -ml-1 flex-shrink-0" />
-                  </div>
-                ),
-                <Lane key={lane.id} lane={lane} start={start} stored={stored} onOpen={openRules} />,
-              ];
-            })}
+          <div className="kt-lanes mt-8">
+            {LANES.map((lane, i) => [
+              i > 0 && (
+                <div key={`${lane.id}-flow`} className="kt-lane-flow" aria-hidden="true">
+                  <div className="kt-flow-h" />
+                  <ArrowRight size={14} className="kt-team-accent -ml-1 flex-shrink-0" />
+                </div>
+              ),
+              <Lane key={lane.id} lane={lane} start={LANE_START[i]} stored={stored} onOpen={openRules} onOpenFolder={openFolder} />,
+            ])}
           </div>
 
-          <div className="kt-team-in mt-6 grid gap-2 sm:grid-cols-3" style={{ animationDelay: `${0.3 + AGENTS.length * 0.09}s` }}>
+          <div className="kt-team-in mt-8 grid gap-2 sm:grid-cols-3" style={{ animationDelay: `${0.3 + AGENTS.length * 0.07}s` }}>
             {[
               [TrendingUp, 'Learner progress', `Every test adds to each learner's mastery by skill. Below ${MASTERY_THRESHOLD}% on a skill, the Intervention Teacher steps in.`],
               [ShieldCheck, 'You stay in charge', 'No class record changes until you say yes, here or on your phone.'],
@@ -169,7 +185,7 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
 
           </div>
 
-          <footer className="kt-team-in pt-6 flex flex-col-reverse sm:flex-row items-center justify-between gap-3" style={{ animationDelay: `${0.4 + AGENTS.length * 0.09}s` }}>
+          <footer className="kt-team-in pt-6 flex flex-col-reverse sm:flex-row items-center justify-between gap-3" style={{ animationDelay: `${0.4 + AGENTS.length * 0.07}s` }}>
             <label className="flex items-center gap-2 text-[12px] kt-team-muted cursor-pointer select-none">
               <input
                 type="checkbox"

@@ -3,7 +3,7 @@
  *
  *   "Make a 20-item quiz for Grade 7 - Rizal - Science on mixtures, counts as Written Work 3"
  *     → the AI writes the questions (JSON; topic and instructions masked), code checks them,
- *     → Lessons/Tests/<class>/<title>/ (in the KaTuro folder; elsewhere Bubble Quizzes/…):
+ *     → Lessons/Test Maker/<class>/<title>/ (in the KaTuro folder; elsewhere Bubble Quizzes/…):
  *         <title> - Test.docx, <title> - Answer Key.docx, <title> - Bubble Sheets.pdf (one per learner
  *         of the class record), KaTuro bubble quiz.json (the manifest: class, record file and column),
  *         KaTuro check.json (the key), Photos/
@@ -114,7 +114,7 @@ function mixLine(mix) {
 export const TEST_TOOLS = {
   make_test: {
     label: 'Make a test',
-    description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (the class's week folder, or Lessons/Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
+    description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (Lessons/Test Maker/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
     args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it), "tfItems"?: number, "matchItems"?: number (up to 8), "idItems"?: number, "essayItems"?: number, "essayPoints"?: number (more parts: true or false, matching type, identification, essay; items = the multiple choice part) }',
     async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '' }, ctx, report, deps) {
       let focus = cleanSkills(skills);
@@ -222,7 +222,7 @@ export const TEST_TOOLS = {
       const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
       const answerKey = objective.map((it) => it.answer);
 
-      // 4. The folder: Lessons/Tests/<class>/<title> in the KaTuro folder, a free name.
+      // 4. The folder: Lessons/Test Maker/<class>/<title> in the KaTuro folder, a free name.
       const B = await import('../bubble/quiz.js');
       const made = B.newQuiz({
         title: testTitle,

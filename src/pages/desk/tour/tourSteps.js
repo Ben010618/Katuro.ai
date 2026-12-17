@@ -66,6 +66,16 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.32.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'Each robot has its own folder',
+        body: 'Every robot now saves its work in its own folder, one folder per class inside: Lessons › Lesson Plan Maker, PowerPoint Maker, Test Maker and Doc Processing Head; Records › Test Checker, Test Encoder and Intervention Teacher. No more dated or week folders. Point at a robot on the team screen to see what it does and open its folder.',
+      },
+    ],
+  },
+  {
     version: '1.31.0',
     steps: [
       {

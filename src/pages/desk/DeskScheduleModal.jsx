@@ -381,7 +381,7 @@ export default function DeskScheduleModal({ onClose, prefill = null, user, profi
             <>
               <div className="flex items-start justify-between gap-3">
                 <p className="text-[11px] text-gray-500">
-                  Set a request to run automatically at a date and time, once or on repeat. Results are saved to KaTuro Outputs and appear in the chat, and you get a notification.
+                  Set a request to run automatically at a date and time, once or on repeat. Results are saved in each robot's own folder and appear in the chat, and you get a notification.
                 </p>
                 <button
                   onClick={() => setDraft(emptyDraft())}

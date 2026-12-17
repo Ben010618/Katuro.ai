@@ -10,6 +10,7 @@ import { lessonFiles, lessonStatus } from '../../../services/desk/teaching/assis
 import { mondayOf } from '../../../services/desk/teaching/prepareLesson';
 import { getPersona } from '../../../services/desk/personas';
 import { requestPrepare } from './assistantEngine';
+import { inRobotFolder } from '../../../services/desk/agents/roster';
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']];
 const GRADES = ['Kindergarten', ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)];
@@ -123,7 +124,7 @@ function ClassesTab() {
   const { s } = useHere();
   const [form, setForm] = useState(null);
   const [problems, setProblems] = useState([]);
-  const folders = useMemo(() => [...new Set(flattenFileTree(s.workspace?.files || []).map((f) => f.path.split('/').slice(0, -1).join('/')).filter((p) => p && !/^KaTuro (Backups|Outputs)|^Lesson Prep/.test(p)))].sort(), [s.workspace]);
+  const folders = useMemo(() => [...new Set(flattenFileTree(s.workspace?.files || []).map((f) => f.path.split('/').slice(0, -1).join('/')).filter((p) => p && !/^KaTuro (Backups|Outputs)|^Lesson Prep/.test(p) && !inRobotFolder(p)))].sort(), [s.workspace]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const save = () => {
     const p = classProblems(form, s.myClasses);
@@ -233,7 +234,7 @@ function LessonsTab() {
   const [guidePath, setGuidePath] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const guides = useMemo(() => flattenFileTree(s.workspace?.files || []).map((f) => f.path).filter((p) => /\.(docx|pdf|txt|md)$/i.test(p) && !/^KaTuro (Backups|Outputs)|^Lesson Prep/.test(p)), [s.workspace]);
+  const guides = useMemo(() => flattenFileTree(s.workspace?.files || []).map((f) => f.path).filter((p) => /\.(docx|pdf|txt|md)$/i.test(p) && !/^KaTuro (Backups|Outputs)|^Lesson Prep/.test(p) && !inRobotFolder(p)), [s.workspace]);
 
   const pick = (id) => {
     const c = s.myClasses.find((x) => x.id === id);
@@ -429,7 +430,7 @@ function AssistantTab() {
           )}
         </div>
         <SettingCheck checked={st.worksheet} onChange={(v) => set({ worksheet: v })} title="A worksheet for each lesson" />
-        <p className="text-[11px] text-gray-500">Files are saved in "Lesson Prep" in your classroom folder. The content is written by AI from the competency and your materials: please review it before class.</p>
+        <p className="text-[11px] text-gray-500">Files are saved in the robots' own folders (Lessons › Lesson Plan Maker and Lessons › PowerPoint Maker, by class). The content is written by AI from the competency and your materials: please review it before class.</p>
       </section>
     </div>
   );

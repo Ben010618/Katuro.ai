@@ -8,6 +8,7 @@
 export const AGENTS = [
   {
     id: 'doc-processing',
+    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
     name: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
     job: 'Sorts your Inbox, finds the deadlines in memos, and reads, converts, fills and packs your school papers.',
     icon: 'FileStack',
@@ -23,6 +24,7 @@ export const AGENTS = [
   },
   {
     id: 'lesson-plan',
+    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
     name: { en: 'Lesson Plan Maker', fil: 'Gumagawa ng Banghay-Aralin' },
     job: 'Writes your DLL and lesson plans, aligned with MATATAG, and hands their objectives to the slides and the test.',
     icon: 'NotebookPen',
@@ -32,6 +34,7 @@ export const AGENTS = [
   },
   {
     id: 'powerpoint',
+    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
     name: { en: 'PowerPoint Maker', fil: 'Gumagawa ng PowerPoint' },
     job: 'Turns your lessons into PowerPoint slides with teacher notes, animations and handouts.',
     icon: 'Presentation',
@@ -42,6 +45,7 @@ export const AGENTS = [
   },
   {
     id: 'test-maker',
+    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
     name: { en: 'Test Maker', fil: 'Gumagawa ng Pagsusulit' },
     job: 'Makes tests, answer keys and bubble sheets, with a skill from your lesson on every item.',
     icon: 'ClipboardList',
@@ -51,6 +55,7 @@ export const AGENTS = [
   },
   {
     id: 'test-checker',
+    home: 'Records', // its own folder: Records/<its name>/<class>
     name: { en: 'Test Checker', fil: 'Tagawasto ng Pagsusulit' },
     job: 'Checks answer sheets from photos, suggests essay scores with your rubric, and does the item analysis.',
     icon: 'ScanLine',
@@ -60,6 +65,7 @@ export const AGENTS = [
   },
   {
     id: 'test-encoder',
+    home: 'Records', // its own folder: Records/<its name>/<class>
     name: { en: 'Test Encoder', fil: 'Tagatala ng Iskor' },
     job: 'Puts scores into your E-Class Records, only after you say yes, and checks grades.',
     icon: 'PencilLine',
@@ -73,6 +79,7 @@ export const AGENTS = [
   },
   {
     id: 'intervention',
+    home: 'Records', // its own folder: Records/<its name>/<class>
     name: { en: 'Intervention Teacher', fil: 'Guro sa Interbensyon' },
     job: 'Finds learners below 75% on a skill, plans their intervention, and tracks their progress.',
     icon: 'HeartHandshake',
@@ -124,6 +131,26 @@ export function robotLLMOptions(tool, opts = {}) {
   if (tier === 'power') return { ...opts, tier, maxTokens: Math.max(opts.maxTokens || 4096, 8192) };
   return hasImages(opts.parts) ? opts : { ...opts, tier };
 }
+
+/**
+ * Each robot's own folder, the container of its work (in the KaTuro folder): the makers under
+ * Lessons, the assessment robots under Records (the phone app sees both). Inside: one folder per
+ * class ("PowerPoint Maker/Science 7"); work with no class stays in the robot's folder.
+ */
+export const robotFolder = (agent) => (agent ? `${agent.home}/${agent.name.en}` : '');
+export const ROBOT_FOLDERS = AGENTS.map(robotFolder);
+const folderName = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80);
+/** The folder a tool's new files go in: "Lessons/PowerPoint Maker/Science 7", or '' for the assistant's own tools. */
+export function robotFolderOf(tool, className = '') {
+  const base = robotFolder(byTool.get(tool));
+  const cls = folderName(className);
+  return base && cls ? `${base}/${cls}` : base;
+}
+/** True for a path inside a robot's folder (robots' work, not the teacher's own files). */
+export const inRobotFolder = (path) => {
+  const p = String(path || '').toLowerCase();
+  return ROBOT_FOLDERS.some((f) => p === f.toLowerCase() || p.startsWith(`${f.toLowerCase()}/`));
+};
 
 /** The agent's name in the teacher's language: "Test Checker", or "Tagawasto ng Pagsusulit" in Filipino. */
 export const agentName = (agent, lang = 'en') => (agent ? agent.name[lang] || agent.name.en : '');

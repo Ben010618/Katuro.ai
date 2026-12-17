@@ -1,183 +1,180 @@
-/* The KaTuro team screen: the first thing KaTuroDesk shows. Only transform and opacity are
-   animated (smooth even while KaTuroDesk loads the folder); nothing moves for teachers who
-   asked Windows for less motion. */
+/* The KaTuro team screen and the robots' rules panel, in KaTuroDesk's own theme (neumorphism.css:
+   the --neu-* colors of the light or dark Desk theme). Only transform and opacity are animated
+   (smooth even while KaTuroDesk loads the folder); nothing moves for teachers who asked Windows
+   for less motion. */
 
 .kt-team {
   background:
-    radial-gradient(1200px 600px at 12% -10%, rgba(16, 185, 129, 0.22), transparent 60%),
-    radial-gradient(900px 600px at 100% 110%, rgba(124, 58, 237, 0.22), transparent 60%),
-    radial-gradient(700px 500px at 85% 0%, rgba(37, 99, 235, 0.18), transparent 60%),
-    #070d1a;
-  color: #e6edf7;
+    radial-gradient(900px 480px at 50% -12%, var(--neu-accent-soft), transparent 70%),
+    var(--neu-bg);
+  color: var(--neu-text);
   animation: ktTeamFade 0.45s ease both;
 }
 .kt-team.kt-team-closing { animation: ktTeamOut 0.32s ease forwards; }
 
-/* Its own colors: the screen is dark in both Desk themes, so the theme's re-skinned
-   Tailwind colors (neumorphism.css) are not used here. */
-.kt-team-strong { color: #ffffff; }
-.kt-team-body { color: #cbd5e1; }
-.kt-team-muted { color: #94a3b8; }
-.kt-team-accent { color: #6ee7b7; }
-.kt-team-chip { color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.3); background: rgba(52, 211, 153, 0.1); }
-.kt-team-tile { border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); }
+.kt-team-strong { color: var(--neu-text); }
+.kt-team-body { color: var(--neu-text-2); }
+.kt-team-muted { color: var(--neu-muted); }
+.kt-team-accent { color: var(--neu-accent-text); }
+.kt-team-chip { color: var(--neu-accent-text); background: var(--neu-bg); box-shadow: var(--neu-raised-xs); }
+.kt-team-tile { background: var(--neu-bg); box-shadow: var(--neu-raised-sm); }
 .kt-team-go {
-  color: #ffffff;
-  background: linear-gradient(90deg, #10b981, #14b8a6);
-  box-shadow: 0 10px 25px -8px rgba(16, 185, 129, 0.55);
-  transition: filter 0.2s ease, transform 0.2s ease;
+  color: var(--neu-on-accent);
+  background: var(--neu-accent);
+  box-shadow: var(--neu-raised-sm);
+  transition: background 0.2s ease, transform 0.2s ease;
 }
-.kt-team-go:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.kt-team-go:hover { background: var(--neu-accent-hover); transform: translateY(-1px); }
 .kt-team .kt-team-go:focus,
 .kt-team .kt-team-go:focus-visible { outline: none; }
-.kt-team .kt-team-go:focus-visible { box-shadow: 0 0 0 2px #070d1a, 0 0 0 4px #6ee7b7; }
+.kt-team .kt-team-go:focus-visible { box-shadow: var(--neu-raised-sm), 0 0 0 3px var(--neu-accent-soft), 0 0 0 4px var(--neu-accent); }
 
-/* The app's UI font for the headings too (a clean, modern look). */
+/* The app's UI font for the headings too. */
 .kt-team :is(h1, h2, h3),
 .kt-rules :is(h1, h2, h3) { font-family: var(--kt-font-ui); }
 
-/* A faint moving grid behind everything. */
-.kt-team-grid {
-  position: absolute;
-  inset: -64px;
-  background-image:
-    linear-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse at center, #000 35%, transparent 80%);
-  animation: ktGridPan 18s linear infinite;
-  pointer-events: none;
-}
-
-.kt-team-spark {
-  position: absolute;
-  width: 3px;
-  height: 3px;
-  border-radius: 999px;
-  background: #a7f3d0;
-  box-shadow: 0 0 10px 2px rgba(167, 243, 208, 0.7);
-  opacity: 0;
-  animation: ktSpark 6s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.kt-team-title {
-  background: linear-gradient(90deg, #ffffff 0%, #a7f3d0 45%, #93c5fd 75%, #c4b5fd 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+.kt-team-title { color: var(--neu-text); }
 
 .kt-team-in { opacity: 0; animation: ktTeamUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
 
-/* An agent's card: glass, lit with the agent's color (--agent) on hover. */
-.kt-agent {
-  position: relative;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(8px);
-  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+/* ── The three lanes of robot bubbles, with the flow between them ── */
+.kt-lanes { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 22px 10px; }
+.kt-lane { display: flex; flex-direction: column; align-items: center; }
+.kt-lane-title {
+  display: flex; align-items: center; gap: 5px; margin-bottom: 12px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--neu-accent-text);
 }
-.kt-agent:hover {
-  transform: translateY(-3px);
-  border-color: color-mix(in srgb, var(--agent) 60%, transparent);
-  box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--agent) 55%, transparent);
+.kt-lane-bots { display: flex; gap: 14px; }
+.kt-lane-flow { display: flex; align-items: center; width: 44px; padding-top: 62px; }
+@media (max-width: 860px) { .kt-lane-flow { display: none; } }
+
+/* A robot: a raised round bubble with its face, its name under it. */
+.kt-bot { position: relative; display: flex; flex-direction: column; align-items: center; width: 104px; }
+/* The robot being read sits above everything after it (its card covers the tiles below). */
+.kt-bot:hover, .kt-bot:focus-within { z-index: 40; }
+.kt-bot-bubble {
+  position: relative; width: 78px; height: 78px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--neu-bg); box-shadow: var(--neu-raised); cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s ease;
 }
-.kt-agent-face {
-  position: relative;
-  animation: ktFloat 4.5s ease-in-out infinite;
+.kt-bot-bubble::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 999px; pointer-events: none;
+  border: 2px solid var(--agent); opacity: 0; transform: scale(0.94);
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
-.kt-agent-face::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  border-radius: 999px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--agent) 45%, transparent), transparent 70%);
-  z-index: -1;
-  animation: ktGlow 3.2s ease-in-out infinite;
+.kt-bot:hover .kt-bot-bubble,
+.kt-bot:focus-within .kt-bot-bubble { transform: translateY(-3px); }
+.kt-bot:hover .kt-bot-bubble::after,
+.kt-bot:focus-within .kt-bot-bubble::after { opacity: 0.85; transform: scale(1); }
+.kt-team .kt-bot-bubble:focus { outline: none; }
+.kt-team .kt-bot-bubble:focus-visible { box-shadow: var(--neu-raised), 0 0 0 4px color-mix(in srgb, var(--agent) 35%, transparent); }
+.kt-bot-face { display: inline-flex; animation: ktFloat 4.5s ease-in-out infinite; }
+/* Ready (green) or its rules still to set (amber). */
+.kt-bot-dot {
+  position: absolute; right: 4px; bottom: 6px; width: 12px; height: 12px; border-radius: 999px;
+  border: 2px solid var(--neu-bg);
+}
+.kt-bot-dot.is-ready { background: #10b981; }
+.kt-bot-dot.is-new { background: #f59e0b; }
+.kt-bot-name {
+  margin-top: 9px; font-size: 12px; font-weight: 700; line-height: 1.2; text-align: center; color: var(--neu-text);
 }
 
-/* A card is a button: it opens the robot's rules. */
-button.kt-agent { width: 100%; text-align: left; cursor: pointer; font: inherit; color: inherit; }
-.kt-team button.kt-agent:focus { outline: none; }
-.kt-team button.kt-agent:focus-visible { box-shadow: 0 0 0 2px #070d1a, 0 0 0 4px var(--agent); }
+/* What it does, unfolding under the bubble: fades and slides in on hover or keyboard focus.
+   The top padding is a bridge, so the pointer can move into it without it closing. */
+.kt-bot-tip {
+  position: absolute; top: 100%; left: 50%; z-index: 20; width: 250px; padding-top: 8px;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, -6px) scale(0.97); transform-origin: top center;
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.26s;
+}
+.kt-bot:hover .kt-bot-tip,
+.kt-bot:focus-within .kt-bot-tip {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0) scale(1);
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+}
+.kt-bot-tip-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 11px 12px; border-radius: 14px; text-align: left;
+  background: var(--neu-bg); box-shadow: var(--neu-raised);
+  border-top: 3px solid var(--agent);
+}
+.kt-bot-fil { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--agent); filter: saturate(0.9); }
+.kt-bot-job { font-size: 12px; line-height: 1.4; color: var(--neu-text-2); }
+.kt-bot-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kt-bot-folder {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px; width: 100%; text-align: left;
+  font-size: 11.5px; font-weight: 700; color: var(--neu-accent-text);
+  padding: 6px 8px; border-radius: 10px; background: var(--neu-bg); box-shadow: var(--neu-raised-xs);
+}
+.kt-bot-folder:hover { background: var(--neu-hover); }
+.kt-bot-folder:active { box-shadow: var(--neu-inset-sm); }
+.kt-bot-path { flex-basis: 100%; font-size: 10px; font-weight: 500; color: var(--neu-muted); }
+.kt-team .kt-bot-tip :is(button):focus-visible { outline: 2px solid var(--agent); outline-offset: 2px; }
+
 .kt-agent-state {
-  display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
-  font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14); color: #cbd5e1;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; color: var(--neu-text-2);
 }
-.kt-agent-state.is-ready { color: #a7f3d0; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
-.kt-agent-state.is-new { color: #fde68a; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.08); }
-.kt-agent-power { display: inline-flex; align-items: center; gap: 3px; margin: 6px 0 0 6px; font-size: 10px; font-weight: 600; color: #94a3b8; }
+.kt-agent-state.is-ready { color: var(--neu-accent-text); background: var(--neu-accent-soft); }
+.kt-agent-state.is-new { color: var(--neu-amber-text); background: var(--neu-amber-soft); }
+.kt-agent-power { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--neu-muted); }
 
-/* The robot's rules: a panel that slides in from the right (full width in a narrow window). */
-.kt-rules-scrim { position: absolute; inset: 0; z-index: 5; background: rgba(3, 7, 18, 0.55); display: flex; justify-content: flex-end; animation: ktTeamFade 0.2s ease both; }
+/* ── The robot's rules: a panel that slides in from the right (full width in a narrow window) ── */
+.kt-rules-scrim { position: absolute; inset: 0; z-index: 30; background: var(--neu-overlay); display: flex; justify-content: flex-end; animation: ktTeamFade 0.2s ease both; }
 .kt-rules {
   width: min(540px, 100%); height: 100%; display: flex; flex-direction: column;
-  background: linear-gradient(180deg, #0d1626, #0a111f);
-  border-left: 1px solid color-mix(in srgb, var(--agent) 45%, rgba(255, 255, 255, 0.08));
-  box-shadow: -20px 0 50px -20px color-mix(in srgb, var(--agent) 45%, transparent);
+  background: var(--neu-bg); color: var(--neu-text);
+  border-left: 3px solid var(--agent);
+  box-shadow: -12px 0 30px -14px var(--neu-lo);
   animation: ktRulesIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes ktRulesIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-.kt-rules-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-.kt-rules-x { color: #94a3b8; border-radius: 10px; padding: 6px; }
-.kt-rules-x:hover { color: #ffffff; background: rgba(255, 255, 255, 0.07); }
+.kt-rules-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 12px; border-bottom: 1px solid var(--neu-line); }
+.kt-rules-x { color: var(--neu-muted); border-radius: 10px; padding: 6px; }
+.kt-rules-x:hover { color: var(--neu-text); background: var(--neu-hover); }
 .kt-rules-class { display: flex; align-items: center; gap: 10px; padding: 10px 18px 0; flex-wrap: wrap; }
 .kt-rules-class select, .kt-rule-stepper input {
-  color: #e6edf7; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
+  color: var(--neu-text); background: var(--neu-well); border: 0; box-shadow: var(--neu-inset-sm); border-radius: 10px;
 }
 .kt-rules-class select { padding: 5px 8px; font-size: 12.5px; max-width: 100%; }
-.kt-rules-class select option { color: #0b1220; }
-.kt-rules-warn { font-size: 12px; color: #fde68a; }
-.kt-rules-note { margin: 8px 18px 0; font-size: 11.5px; color: #fde68a; }
+.kt-rules-warn { font-size: 12px; color: var(--neu-amber-text); }
+.kt-rules-note { margin: 8px 18px 0; font-size: 11.5px; color: var(--neu-amber-text); }
 .kt-rules-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: grid; gap: 16px; align-content: start; }
-.kt-rule-list { display: grid; gap: 6px; }
+.kt-rule-list { display: grid; gap: 8px; }
 .kt-rule-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.035);
+  padding: 10px 12px; border-radius: 12px; background: var(--neu-bg); box-shadow: var(--neu-raised-xs);
 }
 .kt-rule-row.is-stacked { flex-direction: column; align-items: stretch; }
-.kt-rule-badge { flex-shrink: 0; font-size: 10.5px; font-weight: 700; color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.3); border-radius: 999px; padding: 2px 8px; }
-.kt-rule-switch { flex-shrink: 0; width: 40px; height: 22px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); position: relative; transition: background 0.2s ease; }
-.kt-rule-switch span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #ffffff; transition: transform 0.2s ease; }
-.kt-rule-switch.is-on { background: #10b981; }
+.kt-rule-badge { flex-shrink: 0; font-size: 10.5px; font-weight: 700; color: var(--neu-accent-text); background: var(--neu-accent-soft); border-radius: 999px; padding: 2px 8px; }
+.kt-rule-switch { flex-shrink: 0; width: 40px; height: 22px; border-radius: 999px; background: var(--neu-well); box-shadow: var(--neu-inset-sm); position: relative; transition: background 0.2s ease; }
+.kt-rule-switch span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #ffffff; box-shadow: var(--neu-raised-xs); transition: transform 0.2s ease; }
+.kt-rule-switch.is-on { background: var(--neu-accent); }
 .kt-rule-switch.is-on span { transform: translateX(18px); }
 .kt-rule-stepper { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; }
-.kt-rule-stepper button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: #e6edf7; background: rgba(255, 255, 255, 0.08); }
+.kt-rule-stepper button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: var(--neu-text); background: var(--neu-bg); box-shadow: var(--neu-raised-xs); }
 .kt-rule-stepper button:disabled { opacity: 0.35; cursor: default; }
 .kt-rule-stepper input { width: 52px; height: 26px; text-align: center; font-size: 13px; font-weight: 700; -moz-appearance: textfield; }
 .kt-rule-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .kt-rule-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .kt-rule-choices button {
   display: inline-flex; align-items: center; gap: 4px; text-align: left;
-  font-size: 12px; padding: 5px 10px; border-radius: 10px; color: #cbd5e1;
-  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.03);
+  font-size: 12px; padding: 5px 10px; border-radius: 10px; color: var(--neu-text-2);
+  background: var(--neu-bg); box-shadow: var(--neu-raised-xs);
 }
-.kt-rule-choices button.is-on { color: #ffffff; border-color: color-mix(in srgb, var(--agent) 70%, transparent); background: color-mix(in srgb, var(--agent) 22%, transparent); }
-.kt-rules-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
-.kt-rules-ghost { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: #cbd5e1; padding: 7px 10px; border-radius: 10px; }
-.kt-rules-ghost:hover { color: #ffffff; background: rgba(255, 255, 255, 0.07); }
+.kt-rule-choices button.is-on { color: var(--neu-text); box-shadow: var(--neu-inset-sm); background: color-mix(in srgb, var(--agent) 14%, var(--neu-bg)); }
+.kt-rules-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--neu-line); }
+.kt-rules-ghost { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--neu-text-2); padding: 7px 10px; border-radius: 10px; }
+.kt-rules-ghost:hover { color: var(--neu-text); background: var(--neu-hover); }
 .kt-rules :is(button, input, select):focus-visible { outline: 2px solid var(--agent); outline-offset: 2px; }
 
-/* Connectors: a line with a light running along it, from one teammate to the next. */
-.kt-flow-v,
-.kt-flow-h {
-  position: relative;
-  overflow: hidden;
-  background: rgba(148, 163, 184, 0.18);
-}
-.kt-flow-v { width: 2px; height: 18px; margin: 0 auto; }
-.kt-flow-h { height: 2px; width: 100%; }
-.kt-flow-v::after,
+/* Connector: a line with a light running along it, from one lane to the next. */
+.kt-flow-h { position: relative; overflow: hidden; height: 2px; width: 100%; background: var(--neu-line); }
 .kt-flow-h::after {
-  content: '';
-  position: absolute;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #6ee7b7, transparent);
+  content: ''; position: absolute; top: 0; height: 2px; width: 40%; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--neu-accent), transparent);
+  animation: ktRunRight 2.2s linear infinite;
 }
-.kt-flow-v::after { left: 0; width: 2px; height: 10px; background: linear-gradient(180deg, transparent, #6ee7b7, transparent); animation: ktRunDown 1.6s linear infinite; }
-.kt-flow-h::after { top: 0; height: 2px; width: 40%; animation: ktRunRight 2.2s linear infinite; }
 
 @keyframes ktTeamFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ktTeamOut { to { opacity: 0; transform: scale(1.02); } }
@@ -185,33 +182,18 @@ button.kt-agent { width: 100%; text-align: left; cursor: pointer; font: inherit;
   from { opacity: 0; transform: translateY(18px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes ktGridPan { to { transform: translate(64px, 64px); } }
 @keyframes ktFloat {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
+  50% { transform: translateY(-4px); }
 }
-@keyframes ktGlow {
-  0%, 100% { opacity: 0.55; transform: scale(0.95); }
-  50% { opacity: 1; transform: scale(1.08); }
-}
-@keyframes ktSpark {
-  0% { opacity: 0; transform: translateY(0); }
-  20% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-120px); }
-}
-@keyframes ktRunDown { from { transform: translateY(-12px); } to { transform: translateY(20px); } }
 @keyframes ktRunRight { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 
 @media (prefers-reduced-motion: reduce) {
   .kt-team,
   .kt-team-in,
-  .kt-team-grid,
-  .kt-team-spark,
-  .kt-agent-face,
-  .kt-agent-face::after,
-  .kt-flow-v::after,
+  .kt-bot-face,
   .kt-flow-h::after,
   .kt-rules,
   .kt-rules-scrim { animation: none !important; opacity: 1; }
-  .kt-team-spark { display: none; }
+  .kt-bot-bubble, .kt-bot-bubble::after, .kt-bot-tip { transition: none; }
 }

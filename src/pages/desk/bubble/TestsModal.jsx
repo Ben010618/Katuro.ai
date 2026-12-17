@@ -67,7 +67,7 @@ function checkArtifact({ test, quiz, check }) {
   return { id: `test-${at}`, createdAt: at, ...bubbleQuizArtifact(quiz, test.folder, keyOf(quiz, check) && test.photos ? 'check' : 'photos') };
 }
 
-/** Tests: every test (Lessons/Tests and the older Bubble Quizzes) with what is done so far. */
+/** Tests: every test (Lessons/Test Maker, and the older Lessons/Tests and Bubble Quizzes) with what is done so far. */
 export default function TestsModal({ open, onClose, onOpenCanvas }) {
   const { workspace, isGenerating, refreshFiles } = useDeskStore();
   const { user, profile } = useAuth();

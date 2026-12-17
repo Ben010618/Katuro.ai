@@ -12,7 +12,7 @@ import { WEIGHT_PRESETS } from '../desk/depedGrading.js';
 import { createDeskRequestHandler } from './deskRequests.js';
 import { createAssistantHandler, ASSISTANT_OPS } from './deskAssistant.js';
 
-const FOLDER = 'Lessons/Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
+const FOLDER = 'Lessons/Test Maker/Grade 7 - Rizal - Science/Mixtures Quiz';
 const PATH = `${FOLDER}/${QUIZ_FILE}`;
 const learners = [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { name: 'Santos, Maria L.', lrn: '136512340003' }];
 const photo = (shade) => new Uint8Array(jpeg.encode({ data: Buffer.alloc(16 * 16 * 4, shade), width: 16, height: 16 }, 90).data);
@@ -108,7 +108,7 @@ describe('phone Tests requests (KaTuroDesk side)', () => {
     const parts = [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10 }, { type: 'mc', items: 10, choices: 4 }];
     const made = await ask('testCreate', { recordPath: record, title: 'Summative Test 2', column: 'ww3', parts, paper: 'a4', perPage: 1, blanks: 2 });
     expect(made.test).toMatchObject({ title: 'Summative Test 2', className: 'Grade 7 - Rizal - Science', items: 25, learners: 2, hasKey: false, recordPath: record, column: 'ww3', parts: [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }] });
-    const folder = 'Lessons/Tests/Grade 7 - Rizal - Science/Summative Test 2';
+    const folder = 'Lessons/Test Maker/Grade 7 - Rizal - Science/Summative Test 2';
     expect(made.test.path).toBe(`${folder}/${QUIZ_FILE}`);
     expect(parseQuiz(JSON.stringify(await text(ws, made.test.path)))).toMatchObject({ layout: 2, blanks: 2 });
     expect((await readFileBytes(ws.handle, `${folder}/Summative Test 2 - Bubble Sheets.pdf`)).length).toBeGreaterThan(1000);

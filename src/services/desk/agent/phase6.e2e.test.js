@@ -1,6 +1,6 @@
 /**
- * Phase 6 (docs/AGENT_RULES_PLAN.md): each robot's rules, the class and week folders KaTuro
- * prepares, and the Test Maker's parts (true or false, matching, identification, essay) and TOS.
+ * Phase 6 (docs/AGENT_RULES_PLAN.md): each robot's rules, the robots' own folders
+ * and the Test Maker's parts (true or false, matching, identification, essay) and TOS.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { callGeminiProxy } from '../../geminiConfig';
@@ -14,8 +14,8 @@ import { normalizeDocumentSpec } from '../docSpec';
 import { WEIGHT_PRESETS } from '../depedGrading';
 import { QUIZ_FILE } from '../bubble/quiz';
 import {
-  AGENT_RULES, resolveRules, rulesReady, hasEditableRules, cleanValue, classOf, weekLabel, lessonPlaces,
-  applyAgentRules, weekLessonPath, rulesBrief,
+  AGENT_RULES, resolveRules, rulesReady, hasEditableRules, cleanValue, classOf, lessonPlaces,
+  applyAgentRules, latestLessonPath, classFolderOf, rulesBrief,
 } from '../agents/agentRules';
 import { partCounts, checkParts, bubbleParts, paperBlocks, keyBlocks, buildTos, essayRubric, itemRanges, objectiveCount, sharesOf, level } from './testParts';
 import { validateTestJson } from './testTools';
@@ -29,7 +29,6 @@ const LEARNERS = [
   { name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' },
   { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
 ];
-const localIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 async function home(extra = {}) {
   const ws = createVirtualWorkspace('KaTuro');
@@ -65,7 +64,9 @@ describe("each robot's rules", () => {
     expect(hasEditableRules('test-maker')).toBe(true);
     expect(rulesReady('test-maker', {})).toBe(false);
     expect(rulesReady('test-maker', { 'test-maker': { saved: true } })).toBe(true);
-    expect(resolveRules('test-maker')).toMatchObject({ mcItems: 20, mcChoices: 4, tfItems: 0, matchItems: 0, tos: true, saveTo: 'week' });
+    expect(resolveRules('test-maker')).toMatchObject({ mcItems: 20, mcChoices: 4, tfItems: 0, matchItems: 0, tos: true });
+    // Every robot names its own folder where it saves (not a choice).
+    for (const a of AGENTS) expect(AGENT_RULES[a.id].saves.some((r) => r.key === 'folder' && r.text.startsWith(`${a.home} › ${a.name.en}`)), a.id).toBe(true);
     // Out of range, wrong type → clamped or the default.
     const mc = AGENT_RULES['test-maker'].rules.find((r) => r.key === 'mcItems');
     expect(cleanValue(mc, 500)).toBe(100);
@@ -80,7 +81,7 @@ describe("each robot's rules", () => {
     expect(resolveRules('test-maker', stored, { classId: 'g7' })).toMatchObject({ mcChoices: 4 });
   });
 
-  it('class and week folders: My classes\' spelling, one folder for all sections, the term week', () => {
+  it('class folders: My classes\' spelling, one folder for all sections; the class\'s latest lesson plan', () => {
     const classes = [{ id: 'a', subject: 'Science', grade: 'Grade 7', section: 'Rizal' }, { id: 'b', subject: 'Science', grade: 'Grade 7', section: 'Bonifacio' }, { id: 'c', subject: 'Mathematics', grade: 'Grade 8' }];
     expect(classOf({ subject: 'science', gradeLevel: 'Grade 7' }, classes)).toEqual({ subject: 'Science', grade: '7' });
     // Two sections share the class folder; a class's own rules need its section.
@@ -88,43 +89,47 @@ describe("each robot's rules", () => {
     expect(classOf({ subject: 'Math' }, classes)).toMatchObject({ subject: 'Mathematics', grade: '8' });
     expect(classOf({ subject: 'Filipino', gradeLevel: '9' }, classes)).toEqual({ subject: 'Filipino', grade: '9' });
     expect(classOf({ subject: 'Filipino' }, classes)).toBeNull();
-    expect(weekLabel('2026-12-11')).toMatch(/^Term \d Week \d{1,2}$/);
-    expect(weekLabel('2040-01-10')).toBe('Week of 2040-01-09');
-    expect(lessonPlaces({ subject: 'Science', grade: '7' }, '2040-01-10')).toEqual({
-      classFolder: 'Lessons/Science 7', weekFolder: 'Lessons/Science 7/Week of 2040-01-09', materials: 'Lessons/Science 7/Materials',
-    });
+    expect(lessonPlaces({ subject: 'Science', grade: '7' })).toEqual({ lessons: 'Lessons/Lesson Plan Maker/Science 7', materials: 'Lessons/Science 7/Materials' });
+    // The class a job's files go under: its class record's name, else its subject and grade.
+    expect(classFolderOf({ recordPath: RECORD })).toBe('Grade 7 - Rizal - Science');
+    expect(classFolderOf({ subject: 'science', gradeLevel: 'Grade 7' }, classes)).toBe('Science 7');
+    expect(classFolderOf({ className: 'Grade 8 - A - Math' })).toBe('Grade 8 - A - Math');
+    expect(classFolderOf({ instructions: 'a letter' })).toBe('');
     // KaTuro's own file names ("_" for spaces) are found too.
-    expect(weekLessonPath(['Lessons/Science 7/W/DLL_Science_7_Week_3.docx'], 'Lessons/Science 7/W')).toBe('Lessons/Science 7/W/DLL_Science_7_Week_3.docx');
-    expect(weekLessonPath(['Lessons/Science 7/W/Detailed_Lesson_Plan_in_Science_7.docx'], 'Lessons/Science 7/W')).toBe('Lessons/Science 7/W/Detailed_Lesson_Plan_in_Science_7.docx');
+    const W = 'Lessons/Lesson Plan Maker/Science 7';
+    expect(latestLessonPath([`${W}/DLL_Science_7_Week_3.docx`], W)).toBe(`${W}/DLL_Science_7_Week_3.docx`);
+    expect(latestLessonPath([`${W}/Detailed_Lesson_Plan_in_Science_7.docx`], W)).toBe(`${W}/Detailed_Lesson_Plan_in_Science_7.docx`);
+    // The newest one when the files say when they changed.
+    expect(latestLessonPath([{ path: `${W}/DLL Week 9.docx`, lastModified: 2 }, { path: `${W}/DLL Week 10.docx`, lastModified: 1 }], W)).toBe(`${W}/DLL Week 9.docx`);
     // One class in My classes: another section never gets its own rules.
     expect(classOf({ subject: 'Science', gradeLevel: 'Grade 7', section: 'Mabini' }, [classes[0]])).toEqual({ subject: 'Science', grade: '7' });
     expect(classOf({ subject: 'Science', gradeLevel: 'Grade 7' }, [classes[0]])).toEqual({ subject: 'Science', grade: '7', id: 'a' });
-    expect(weekLessonPath(['Lessons/Science 7/W/DLL - Science 7.docx', 'Lessons/Science 7/W/Slides.pptx', 'Lessons/Science 7/W/Test - X/T.docx', 'Lessons/Science 7/W/Notes.docx'], 'Lessons/Science 7/W'))
-      .toBe('Lessons/Science 7/W/DLL - Science 7.docx');
+    expect(latestLessonPath([`${W}/DLL - Science 7.docx`, `${W}/Slides.pptx`, `${W}/Old/DLL.docx`, `${W}/Notes.docx`], W)).toBe(`${W}/DLL - Science 7.docx`);
   });
 
-  it('rules fill what a job leaves out; what the teacher said wins; week folders only in the KaTuro folder', () => {
-    const env = { stored: { powerpoint: { values: { animation: 'bullets' } } }, teaching: { slideCount: 12 }, today: '2040-01-10', home: true };
+  it('rules fill what a job leaves out; what the teacher said wins; the lesson plan is looked for only in the KaTuro folder', () => {
+    const env = { stored: { powerpoint: { values: { animation: 'bullets' } } }, teaching: { slideCount: 12 }, home: true };
     const slides = applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: 'Grade 7' }, env);
-    expect(slides.args).toMatchObject({ slideCount: 12, animation: 'bullets', outputFolder: 'Lessons/Science 7/Week of 2040-01-09' });
-    expect(slides.findLessonIn).toBe('Lessons/Science 7/Week of 2040-01-09');
+    expect(slides.args).toMatchObject({ slideCount: 12, animation: 'bullets' });
+    expect(slides.args.outputFolder).toBeUndefined(); // the PowerPoint Maker's own folder (deskAgent)
+    expect(slides.findLessonIn).toBe('Lessons/Lesson Plan Maker/Science 7');
     expect(slides.materials).toBe('Lessons/Science 7/Materials');
     expect(applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: '7', slideCount: 6, animation: 'none', outputFolder: 'Mine' }, env).args)
       .toMatchObject({ slideCount: 6, animation: 'none', outputFolder: 'Mine' });
-    expect(applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: '7' }, { ...env, home: false }).args.outputFolder).toBeUndefined();
+    expect(applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: '7' }, { ...env, home: false }).findLessonIn).toBeUndefined();
 
-    const plan = applyAgentRules('write_document', { docType: 'dlp', title: 'Mixtures', instructions: 'Grade 7', subject: 'Filipino', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 4, pdf: true } } }, today: '2040-01-10', home: true });
+    const plan = applyAgentRules('write_document', { docType: 'dlp', title: 'Mixtures', instructions: 'Grade 7', subject: 'Filipino', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 4, pdf: true } } }, home: true });
     expect(plan.args.instructions).toMatch(/Write 4 measurable objective/);
     expect(plan.args.instructions).toMatch(/Filipino for Filipino/);
     expect(plan.args.formats).toEqual(['docx', 'pdf']);
-    expect(plan.args.outputFolder).toBe('Lessons/Filipino 7/Week of 2040-01-09');
+    expect(plan.args.outputFolder).toBeUndefined();
     // The teacher's own template follows the same objectives and language (no PDF there).
     const fromTemplate = applyAgentRules('use_template', { templatePath: 'Templates/DLP.docx', instructions: 'Grade 7', subject: 'English', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 2, language: 'fil', pdf: true } } } });
     expect(fromTemplate.args.instructions).toMatch(/Write 2 measurable objective[\s\S]*Write it in Filipino\./);
     expect(fromTemplate.args.formats).toBeUndefined();
     // A letter or certificate from a template is not a lesson plan: untouched.
     const cert = { templatePath: 'Templates/Certificate.docx', instructions: 'Recognition for Ana', subject: 'English', gradeLevel: '7' };
-    expect(applyAgentRules('use_template', cert, { stored: { 'lesson-plan': { values: { language: 'fil' } } }, today: '2040-01-10', home: true })).toEqual({ args: cert });
+    expect(applyAgentRules('use_template', cert, { stored: { 'lesson-plan': { values: { language: 'fil' } } }, home: true })).toEqual({ args: cert });
     expect(applyAgentRules('use_template', { templatePath: 'Templates/DLP_Template.docx', instructions: 'Mixtures' }, {}).args.instructions).toMatch(/objective/);
     for (const name of ['LessonPlan.docx', 'DLPTemplate.docx', 'Banghay-Aralin.docx']) {
       expect(applyAgentRules('use_template', { templatePath: `Templates/${name}`, instructions: 'Mixtures' }, {}).args.instructions).toMatch(/objective/);
@@ -132,11 +137,11 @@ describe("each robot's rules", () => {
     // A letter is not a lesson plan: untouched.
     expect(applyAgentRules('write_document', { docType: 'letter', instructions: 'x' }, env).args).toEqual({ docType: 'letter', instructions: 'x' });
 
-    const test = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', items: 15 }, { stored: { 'test-maker': { values: { tfItems: 10, saveTo: 'tests' } } }, today: '2040-01-10', home: true });
+    const test = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', items: 15 }, { stored: { 'test-maker': { values: { tfItems: 10, saveTo: 'tests' } } }, home: true }); // an old saved place choice is ignored
     expect(test.args).toMatchObject({ items: 15, choices: 4, tfItems: 0, matchItems: 0, tos: true });
     expect(test.args.testsFolder).toBeUndefined();
     // Naming one part means only that part: "a 15-item true or false quiz".
-    const tfOnly = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', tfItems: 15 }, { stored: { 'test-maker': { values: { mcItems: 20, essayItems: 2 } } }, today: '2040-01-10', home: true });
+    const tfOnly = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', tfItems: 15 }, { stored: { 'test-maker': { values: { mcItems: 20, essayItems: 2 } } }, home: true });
     expect(tfOnly.args).toMatchObject({ items: 0, tfItems: 15, matchItems: 0, idItems: 0, essayItems: 0 });
     expect(rulesBrief({ 'test-maker': { values: { tfItems: 10 } }, powerpoint: { values: { handout: true } } }, {}))
       .toMatch(/20 multiple choice \(A to D\), 10 true or false.*Table of Specifications/s);
@@ -221,7 +226,7 @@ describe("the Test Maker's parts", () => {
     vi.unstubAllGlobals();
   });
 
-  it('end to end: the default rules put the test, key, TOS and parts sheets in the class\'s week folder', async () => {
+  it('end to end: the default rules put the test, key, TOS and parts sheets in the Test Maker\'s folder for the class', async () => {
     useDeskStore.setState({ agentRules: { 'test-maker': { values: { mcItems: 2, tfItems: 2, matchItems: 2 }, saved: true } } });
     const prompts = [];
     callGeminiProxy.mockImplementation(async (req) => {
@@ -237,7 +242,7 @@ describe("the Test Maker's parts", () => {
     expect(res.content, res.content).toMatch(/Made "Mixtures Test".*2 multiple choice \(A to D\), 2 true or false, 2 matching type/s);
     expect(prompts[0]).toMatch(/About 60% easy, 30% average and 10% difficult/);
     const art = res.artifacts.find((a) => a.type === 'files');
-    const folder = `Lessons/Science 7/${weekLabel(localIso())}/Test - Mixtures Test`;
+    const folder = 'Lessons/Test Maker/Grade 7 - Rizal - Science/Mixtures Test';
     expect(art.files.map((f) => f.path)).toEqual([
       `${folder}/Mixtures Test - Test.docx`, `${folder}/Mixtures Test - Answer Key.docx`, `${folder}/Mixtures Test - TOS.docx`, `${folder}/Mixtures Test - Bubble Sheets.pdf`,
     ]);
@@ -246,14 +251,15 @@ describe("the Test Maker's parts", () => {
     expect(manifest.parts.map((p) => p.type)).toEqual(['mc', 'tf', 'match']);
     expect(manifest.paper).toBe('a4');
     expect(manifest.skills).toHaveLength(6);
-    // KaTuro prepares the class's Materials folder next to the week folders.
-    expect(madeDirs).toHaveBeenCalledWith('Lessons/Science 7/Materials');
+    // No class or week folders are made any more (only the robot's own).
+    expect(madeDirs.mock.calls.flat().some((p) => /Materials|Week/.test(p))).toBe(false);
   });
 
-  it('end to end: the slides find the week\'s DLL by themselves and make the handout the rule asks for', async () => {
-    const week = `Lessons/Science 7/${weekLabel(localIso())}`;
+  it('end to end: the slides find the class\'s latest DLL by themselves and make the handout the rule asks for', async () => {
+    const lessons = 'Lessons/Lesson Plan Maker/Science 7';
+    const week = 'Lessons/PowerPoint Maker/Science 7';
     const dll = normalizeDocumentSpec({ title: 'DLL - Science 7', blocks: [{ type: 'paragraph', text: 'I. OBJECTIVES' }, { type: 'paragraph', text: 'Learning Competency: Separate mixtures (S7MT-Ie-f-4)' }, { type: 'paragraph', text: 'II. CONTENT' }] });
-    const ws = await home({ [`${week}/DLL - Science 7.docx`]: await buildDocx(dll) });
+    const ws = await home({ [`${lessons}/DLL - Science 7.docx`]: await buildDocx(dll) });
     useDeskStore.setState({ agentRules: { powerpoint: { values: { handout: true, animation: 'none' }, saved: true } } });
     const prompts = [];
     callGeminiProxy.mockImplementation(async (req) => {

@@ -119,11 +119,14 @@ describe('readiness: every learner needs a clear full name and a 12-digit LRN', 
 
 describe('default save places', () => {
   const date = '2026-11-16';
-  it('in the KaTuro folder: records into Records, everything else into Lessons', () => {
-    expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('Records/KaTuro Outputs/2026-11-16');
-    expect(defaultOutputFolder('check_attendance', { home: true, date })).toBe('Records/KaTuro Outputs/2026-11-16');
-    expect(defaultOutputFolder('write_document', { home: true, date })).toBe('Lessons/KaTuro Outputs/2026-11-16');
-    expect(defaultOutputFolder('make_slides', { home: true, date })).toBe('Lessons/KaTuro Outputs/2026-11-16');
+  it('in the KaTuro folder: the robot\'s own folder, by class', () => {
+    expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('Records/Test Encoder');
+    expect(defaultOutputFolder('check_attendance', { home: true, date, className: 'Grade 7 - Rizal - Science' })).toBe('Records/Intervention Teacher/Grade 7 - Rizal - Science');
+    expect(defaultOutputFolder('write_document', { home: true, date, className: 'Science 7' })).toBe('Lessons/Lesson Plan Maker/Science 7');
+    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('Lessons/PowerPoint Maker/Sci ence 7');
+    expect(defaultOutputFolder('analyze_scores', { home: true, date })).toBe('Records/Test Checker');
+    // The assistant's own tools have no robot folder.
+    expect(defaultOutputFolder('search_files', { home: true, date })).toBe('KaTuro Outputs/2026-11-16');
   });
   it('any other folder keeps "KaTuro Outputs"', () => {
     expect(defaultOutputFolder('make_class_record', { home: false, date })).toBe('KaTuro Outputs/2026-11-16');
@@ -262,11 +265,11 @@ describe('setup_class_record / check_class_record', () => {
     expect(res.content).toMatch(/is ready: 3 learners/);
   });
 
-  it('in the KaTuro folder new lesson files are saved in Lessons', async () => {
+  it('in the KaTuro folder new files are saved in the robot\'s own folder', async () => {
     const workspace = await katuroHome();
     aiAnswers({ title: 'Seat Plan', sheets: [{ name: 'Seats', columns: [{ header: 'Row' }], rows: [['1']] }] });
     const res = await run(workspace, 'make_spreadsheet', { request: 'a seat plan' });
     expect(res.createdFiles.length, res.content).toBeGreaterThan(0);
-    expect(res.createdFiles.every((f) => f.path.startsWith('Lessons/KaTuro Outputs/'))).toBe(true);
+    expect(res.createdFiles.every((f) => f.path.startsWith('Lessons/Doc Processing Head/'))).toBe(true);
   });
 });

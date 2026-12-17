@@ -5,7 +5,7 @@
  *     → planner (1 Gemini call, JSON)          — or the offline keyword planner
  *     → task graph (runner.js, 3 at a time)    — READ / THINK / WRITE tools (tools.js)
  *     → outputs saved to "KaTuro Outputs/<date>/" (never overwrites; auto-renames); in the
- *       KaTuro folder: "Lessons/KaTuro Outputs/<date>/" or, for records, "Records/KaTuro Outputs/<date>/"
+ *       KaTuro folder: the robot's own folder, by class ("Lessons/PowerPoint Maker/Science 7/")
  *     → reply + live checklist + Canvas artifacts
  *
  * Access is controlled by the teacher's plan (Free / Subscription) through the server's daily limits.
@@ -45,7 +45,7 @@ import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isKaturoHome } from '../records/classRecords.js';
-import { applyAgentRules, weekLessonPath, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, classFolderOf, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotLLMOptions } from '../agents/roster.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
@@ -266,11 +266,12 @@ export async function runDeskAgentTurn({
   const flat = flattenFileTree(tree);
   const today = new Date();
   // In the KaTuro folder new files go into Lessons (or Records, see runTaskGraph below).
-  const home = isKaturoHome(tree);
-  const outputPlace = (toolName) => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today) });
+  const home = isKaturoHome(tree) || Boolean(handle?.katuroHome);
+  // In the KaTuro folder each robot saves in its own folder, by class (roster.robotFolderOf).
+  const outputPlace = (toolName, className = '') => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today), className });
   // The robots' rules (KaturoBot Automation) and the teacher's classes: what a job leaves out comes from them.
   const saved = useDeskStore.getState?.() || {};
-  const ruleEnv = { stored: saved.agentRules || {}, teaching: saved.teachingSettings || {}, classes: saved.myClasses || [], today: localDateStamp(today), home: Boolean(handle?.katuroHome) || home };
+  const ruleEnv = { stored: saved.agentRules || {}, teaching: saved.teachingSettings || {}, classes: saved.myClasses || [], home };
   let outputFolder = outputPlace('');
   const createdFiles = [];
   let changedFiles = false; // files moved this turn: the folder list is read again
@@ -359,8 +360,8 @@ export async function runDeskAgentTurn({
       const clean = cleanReply(text);
       if (clean) emit({ reply: reply ? `${reply}\n\n${clean}` : clean });
     },
-    /** True when the open folder is the KaTuro folder (Records and Lessons): tests go in Lessons/Tests. */
-    katuroHome: Boolean(handle?.katuroHome) || home,
+    /** True when the open folder is the KaTuro folder (Records and Lessons): tests go in Lessons/Test Maker. */
+    katuroHome: home,
     /**
      * KaTuro's own data file in a folder KaTuro just made (a test's manifest, its check file):
      * written as is, not listed as an output for the teacher.
@@ -525,15 +526,14 @@ export async function runDeskAgentTurn({
   emit({ reply });
 
   /**
-   * A task's arguments with its robot's rules filled in (KaturoBot Automation), its week's lesson plan
-   * (slides and tests) and a few files of the class's Materials folder (lesson plans, slides).
-   * → { args, weekFolder? }
+   * A task's arguments with its robot's rules filled in (KaturoBot Automation), the class's latest
+   * lesson plan (slides and tests) and a few files of the class's Materials folder. → { args }
    */
   async function withAgentRules(task) {
     const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
     const args = ruled.args;
     if (ruled.findLessonIn && !(task.dependsOn || []).length) {
-      const found = weekLessonPath(ctx.allFiles(), ruled.findLessonIn);
+      const found = latestLessonPath(ctx.allFiles(), ruled.findLessonIn);
       if (found) args.lessonPath = found;
     }
     if (ruled.materials) {
@@ -545,7 +545,7 @@ export async function runDeskAgentTurn({
         if (picked.length) args.sourcePaths = picked;
       } catch { /* the job goes on without them */ }
     }
-    return { args, weekFolder: ruled.weekFolder };
+    return { args };
   }
 
   // ── 2. Run tasks (parallel where independent) ─────────────
@@ -559,19 +559,16 @@ export async function runDeskAgentTurn({
       tasks,
       async (task, deps, report) => {
         const tool = TOOLS[task.tool];
-        const { args, weekFolder } = await withAgentRules(task);
+        const { args } = await withAgentRules(task);
         const folder = typeof args.outputFolder === 'string'
           ? args.outputFolder.replace(/^\/+|\/+$/g, '')
-          : home && outputPlace(task.tool) !== outputFolder ? outputPlace(task.tool) : null;
+          : home ? outputPlace(task.tool, classFolderOf(args, ruleEnv.classes)) : null;
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         // Each robot's AI power: lite and fast, more power for the PowerPoint Maker (roster.aiTierOf).
         const taskCtx = { ...ctx, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
         if (folder) Object.assign(taskCtx, { saveOutput: (n, b, f, own) => ctx.saveOutput(n, b, f, own || folder), getOutputFolder: () => folder });
-        const result = await tool.run(args, taskCtx, report, deps);
-        // KaTuro prepares the class's Materials folder next to its week folders (once a file was saved there).
-        if (weekFolder) await ctx.makeDir(`${weekFolder.replace(/\/[^/]+$/, '')}/Materials`).catch(() => {});
-        return result;
+        return tool.run(args, taskCtx, report, deps);
       },
       {
         concurrency: TASK_CONCURRENCY,

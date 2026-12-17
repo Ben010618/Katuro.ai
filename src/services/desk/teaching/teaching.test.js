@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { classDay, lessonFor, periodsOn, dueEvents, lessonsToPrepare, classProblems, nextSchoolDay, inClassNow, pruneFired, clock, className, DEFAULT_SETTINGS, at } from './teachingDay';
 import { matatagSequence, matatagTerms, typedSequence, sequenceText, verifiedGuideItems } from './sequence';
 import { assistantLine } from './assistantLines';
-import { buildLessonTasks, lessonFolder, lessonInstructions, mondayOf, weekPlan } from './prepareLesson';
+import { buildLessonTasks, lessonInstructions, mondayOf, weekPlan } from './prepareLesson';
 
 const rizal = { id: 'r', subject: 'Science', grade: 'Grade 7', section: 'Rizal', days: [1, 2, 3, 4, 5], start: '07:30', end: '08:20' };
 const mabini = { ...rizal, id: 'm', section: 'Mabini', start: '08:30', end: '09:20' };
@@ -142,10 +142,11 @@ describe('what the persona says', () => {
 
 describe('lesson preparation tasks', () => {
   const job = { key: 'k', iso: '2026-10-26', cls: rizal, sections: [rizal, mabini], lesson: lessonFor(rizal, '2026-10-26', seq), minutes: 50 };
-  it('a lesson plan and slides, saved in the day\'s Lesson Prep folder; instructions carry the competency and the meeting number', () => {
+  it('a lesson plan and slides (each robot saves in its own folder); instructions carry the competency and the meeting number', () => {
     const tasks = buildLessonTasks(job, DEFAULT_SETTINGS, ['Science 7/Module 2.pdf']);
     expect(tasks.map((t) => t.tool)).toEqual(['write_document', 'make_slides']);
-    expect(tasks[0].args).toMatchObject({ docType: 'dlp', outputFolder: 'Lesson Prep/2026-10-26 Monday/Science 7 - Mixtures and solutions', sourcePaths: ['Science 7/Module 2.pdf'], gradeLevel: 'Grade 7' });
+    expect(tasks[0].args).toMatchObject({ docType: 'dlp', sourcePaths: ['Science 7/Module 2.pdf'], gradeLevel: 'Grade 7' });
+    expect(tasks.some((t) => 'outputFolder' in t.args)).toBe(false);
     expect(tasks[1].args.slideCount).toBe(10);
     const ins = lessonInstructions(job);
     expect(ins).toMatch(/sections Rizal, Mabini/);
@@ -163,6 +164,5 @@ describe('lesson preparation tasks', () => {
       'Thursday 2026-10-29: Term 2: Second Teacher-made Summative Test (no new lesson)',
       'Friday 2026-10-30: A3 Acids and bases (meeting 1 of 3)',
     ]);
-    expect(lessonFolder({ kind: 'dll', monday: '2026-10-26', cls: rizal })).toBe('Lesson Prep/Week of 2026-10-26/Science 7 - DLL');
   });
 });

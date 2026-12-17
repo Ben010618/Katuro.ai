@@ -3,16 +3,15 @@
  * the rules it follows, where it saves. The teacher sets them once (KaturoBot Automation → click a robot);
  * every job after that uses them, and what the teacher says in the chat still wins.
  *
- * Also the class / week folders KaTuro prepares: Lessons/<Subject Grade>/<Term 2 Week 3>/.
+ * Each robot saves in its own folder, by class (roster.robotFolderOf): Lessons/Lesson Plan Maker/Science 7/.
  * Pure code: rules in, task arguments out.
  */
-import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
 import { LESSONS_DIR } from '../records/classRecords.js';
-import { mondayOf, gradeNo } from '../teaching/teachingDay.js';
+import { gradeNo } from '../teaching/teachingDay.js';
+import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
-/** The two save places of the makers. */
-const SAVE_WEEK = ['week', 'The class and week folder (Lessons › Math 7 › Term 2 Week 3)'];
-const SAVE_DATED = ['outputs', 'Lessons › KaTuro Outputs › today\'s date'];
+/** Where a robot saves: its own folder (shown in its rules; not a choice). */
+const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its own folder', text: `${robotFolder(agentById(id)).replace(/\//g, ' › ')} › the class` });
 
 /**
  * Each robot's rules, in three parts. Rule types:
@@ -32,12 +31,13 @@ export const AGENT_RULES = {
     ],
     saves: [
       { key: 'sorted', type: 'info', label: 'The folder each file belongs in', text: 'Records, Lessons, Templates or your school papers.' },
+      ownFolder('doc-processing'),
     ],
   },
   'lesson-plan': {
     info: [
       { key: 'guide', type: 'info', label: 'Your curriculum guide', text: 'The competencies of each class (import the guide in My classes).' },
-      { key: 'materials', type: 'switch', label: "The class's Materials folder", text: 'Lessons › <class> › Materials: your books, modules and LAS.', default: true },
+      { key: 'materials', type: 'switch', label: "The class's Materials folder", text: 'Lessons › <class> › Materials, if you keep your books, modules and LAS there.', default: true },
     ],
     rules: [
       { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
@@ -47,13 +47,13 @@ export const AGENT_RULES = {
       { key: 'pdf', type: 'switch', label: 'Also save a PDF', default: false },
     ],
     saves: [
-      { key: 'saveTo', type: 'choice', label: 'Save in', default: 'week', options: [SAVE_WEEK, SAVE_DATED] },
+      ownFolder('lesson-plan'),
       { key: 'templates', type: 'locked', label: 'Your templates are copied, never changed' },
     ],
   },
   powerpoint: {
     info: [
-      { key: 'weekLesson', type: 'switch', label: "The week's lesson plan", text: 'The DLL or DLP in the same week folder.', default: true },
+      { key: 'weekLesson', type: 'switch', label: "The class's latest lesson plan", text: "The newest DLL or DLP in the Lesson Plan Maker's folder for the class.", default: true },
       { key: 'materials', type: 'switch', label: "The class's Materials folder", default: true },
     ],
     rules: [
@@ -63,12 +63,12 @@ export const AGENT_RULES = {
       { key: 'handout', type: 'switch', label: 'Also make a printable handout', default: false },
     ],
     saves: [
-      { key: 'saveTo', type: 'choice', label: 'Save in', default: 'week', options: [SAVE_WEEK, SAVE_DATED] },
+      ownFolder('powerpoint'),
     ],
   },
   'test-maker': {
     info: [
-      { key: 'weekLesson', type: 'switch', label: "The week's lesson plan", text: 'Its competencies become the skills of the items.', default: true },
+      { key: 'weekLesson', type: 'switch', label: "The class's latest lesson plan", text: 'Its competencies become the skills of the items.', default: true },
       { key: 'record', type: 'info', label: "The class's E-Class Record", text: 'Learner names and LRN for the bubble sheets.' },
     ],
     rules: [
@@ -84,7 +84,7 @@ export const AGENT_RULES = {
       { key: 'paper', type: 'locked', label: 'Paper: A4' },
     ],
     saves: [
-      { key: 'saveTo', type: 'choice', label: 'Save in', default: 'week', options: [SAVE_WEEK, ['tests', 'Lessons › Tests › class']] },
+      ownFolder('test-maker'),
     ],
   },
   'test-checker': {
@@ -97,7 +97,7 @@ export const AGENT_RULES = {
       { key: 'names', type: 'locked', label: 'Learner names are hidden from the AI' },
     ],
     saves: [
-      { key: 'outputs', type: 'info', label: 'Records › KaTuro Outputs › today\'s date' },
+      ownFolder('test-checker'),
     ],
   },
   'test-encoder': {
@@ -111,6 +111,7 @@ export const AGENT_RULES = {
     ],
     saves: [
       { key: 'record', type: 'info', label: "The class's E-Class Record in Records" },
+      ownFolder('test-encoder'),
     ],
   },
   intervention: {
@@ -122,7 +123,7 @@ export const AGENT_RULES = {
       { key: 'retest', type: 'locked', label: 'Re-test: the same skills, only the learners below the line' },
     ],
     saves: [
-      { key: 'plans', type: 'info', label: 'Interventions › class' },
+      ownFolder('intervention'),
     ],
   },
 };
@@ -194,30 +195,35 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
 /** "Math 7" (one folder for all sections: they share their lessons). */
 export const classFolderName = (cls) => safe(`${cls.subject} ${cls.grade}`);
 
-/** "Term 2 Week 3" from the DepEd school calendar, or "Week of 2026-12-14" outside a term. */
-export function weekLabel(iso) {
-  const pos = calendarPosition(iso);
-  const term = pos?.term ? CALENDARS[pos.schoolYear]?.terms.find((t) => t.term === pos.term) : null;
-  if (!term) return `Week of ${mondayOf(iso)}`;
-  const days = (Date.parse(mondayOf(iso)) - Date.parse(mondayOf(term.start))) / 86400000;
-  return `Term ${pos.term} Week ${Math.floor(days / 7) + 1}`;
+/** A class's places: the Lesson Plan Maker's folder for it, and the teacher's own Materials folder (read only). */
+export function lessonPlaces(cls) {
+  return { lessons: robotFolderOf('write_document', classFolderName(cls)), materials: `${LESSONS_DIR}/${classFolderName(cls)}/Materials` };
 }
 
-/** Lessons/<class>/<week> and the class's Materials folder. */
-export function lessonPlaces(cls, iso) {
-  const root = `${LESSONS_DIR}/${classFolderName(cls)}`;
-  return { classFolder: root, weekFolder: `${root}/${weekLabel(iso)}`, materials: `${root}/Materials` };
-}
-
-/** The lesson plan already in a week folder (newest name-wise last), or ''. */
-export function weekLessonPath(files = [], weekFolder = '') {
-  const dir = `${weekFolder.toLowerCase()}/`;
+/** The newest lesson plan (DLL or DLP) right in a folder, or ''. Files: paths or { path, lastModified }. */
+export function latestLessonPath(files = [], folder = '') {
+  const dir = `${folder.toLowerCase()}/`;
   const plans = files
-    .map((f) => (typeof f === 'string' ? f : f.path))
-    .filter((p) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
+    .map((f) => (typeof f === 'string' ? { path: f, at: 0 } : { path: f.path, at: Number(f.lastModified) || 0 }))
+    .filter(({ path: p }) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
     // KaTuro's own file names use "_" for spaces (DLL_Science_7_Week_3.docx).
-    .filter((p) => /\b(dll|dlp|lesson plan|lesson log|banghay)\b/i.test(p.split('/').pop().replace(/[_-]+/g, ' ')));
-  return plans.sort().pop() || '';
+    .filter(({ path: p }) => /\b(dll|dlp|lesson plan|lesson log|banghay)\b/i.test(p.split('/').pop().replace(/[_-]+/g, ' ')));
+  plans.sort((a, b) => a.at - b.at || (a.path < b.path ? -1 : 1));
+  return plans.pop()?.path || '';
+}
+
+/**
+ * The class a job is for, as its folder name: a class record's name ("Grade 7 - Rizal - Science")
+ * when the job names one, else the class from its subject and grade ("Science 7"), else ''.
+ */
+export function classFolderOf(args = {}, classes = []) {
+  for (const k of ['recordPath', 'path', 'targetPath', 'sourcePath', 'listPath']) {
+    const rec = recordClass(args[k]);
+    if (rec) return `${rec.gradeLevel} - ${rec.section} - ${rec.subject}`;
+  }
+  if (typeof args.className === 'string' && args.className.trim()) return args.className.trim();
+  const cls = classOf(args, classes);
+  return cls ? classFolderName(cls) : '';
 }
 
 // ── Rules into a job's arguments ───────────────────────────
@@ -236,15 +242,14 @@ const isLessonTemplate = (args) => LESSON_WORDS.test(`${String(args.templatePath
 /**
  * The job's arguments with the robot's rules filled in where the teacher (or the planner) said
  * nothing, and the places it uses. What is already in args always wins.
- *   env: { stored (agentRules), teaching, classes (My classes), today (YYYY-MM-DD), home (KaTuro folder) }
- * → { args, materials?, weekFolder?, findLessonIn? }
+ *   env: { stored (agentRules), teaching, classes (My classes), home (KaTuro folder) }
+ * → { args, materials?, findLessonIn? }
  */
 export function applyAgentRules(tool, args = {}, env = {}) {
-  const { stored = {}, teaching = {}, classes = [], today, home = false } = env;
+  const { stored = {}, teaching = {}, classes = [], home = false } = env;
   const out = { ...args };
   const extra = {};
-  const iso = today || new Date().toISOString().slice(0, 10);
-  const placesFor = (cls) => (home && cls ? lessonPlaces(cls, iso) : null);
+  const placesFor = (cls) => (home && cls ? lessonPlaces(cls) : null);
 
   if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || (tool === 'use_template' && isLessonTemplate(args))) {
     const cls = classOf(args, classes);
@@ -253,7 +258,6 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
     if (tool === 'write_document' && r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
     const places = placesFor(cls);
-    if (places && r.saveTo === 'week' && !has(args.outputFolder)) { out.outputFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
   } else if (tool === 'make_slides') {
     const cls = classOf(args, classes);
@@ -262,8 +266,7 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     if (!has(args.animation)) out.animation = r.animation;
     if (!has(args.handout)) out.handout = r.handout;
     const places = placesFor(cls);
-    if (places && r.saveTo === 'week' && !has(args.outputFolder)) { out.outputFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
-    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.weekFolder;
+    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.lessons;
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
   } else if (tool === 'make_test') {
     const rec = recordClass(args.recordPath);
@@ -276,8 +279,7 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     if (!has(args.choices)) out.choices = r.mcChoices;
     for (const k of ['essayPoints', 'mix', 'tos']) if (!has(args[k])) out[k] = r[k];
     const places = placesFor(cls);
-    if (places && r.saveTo === 'week' && !has(args.testsFolder)) { out.testsFolder = places.weekFolder; extra.weekFolder = places.weekFolder; }
-    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.weekFolder;
+    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.lessons;
   }
   return { args: out, ...extra };
 }

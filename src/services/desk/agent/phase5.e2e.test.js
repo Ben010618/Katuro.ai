@@ -60,8 +60,8 @@ const turn = (workspace, tasks) => runDeskAgentTurn({
 });
 
 beforeEach(() => {
-  // The Lessons/Tests layout these tests were written for (the Test Maker's rules; Phase 6 tests the week folders). No item count by rule: KaTuro asks.
-  useDeskStore.setState({ agentRules: { 'test-maker': { values: { saveTo: 'tests', tos: false, mcItems: 0 }, saved: true } } });
+  // No TOS in these tests (Phase 6 tests it). No item count by rule: KaTuro asks.
+  useDeskStore.setState({ agentRules: { 'test-maker': { values: { tos: false, mcItems: 0 }, saved: true } } });
   resetTaskActionSupport();
   clearAnswerMemory();
   callGeminiProxy.mockReset();
@@ -123,7 +123,7 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
     expect(prompts[0]).toMatch(/This follows the lesson plan/);
     expect(prompts[0]).toMatch(/Distinguish mixtures from substances/);
     expect(prompts[0]).not.toMatch(/RE-TEST/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Tests/Grade 7 - Rizal - Science/Mixtures Test/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Test Maker/Grade 7 - Rizal - Science/Mixtures Test/${QUIZ_FILE}`)));
     expect(manifest.skills).toEqual(['Distinguish mixtures from substances', 'Separate mixtures by simple methods']);
   });
 

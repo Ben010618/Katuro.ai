@@ -7,9 +7,10 @@
  *     Templates\ the teacher's own Word layouts (lesson plan, project proposal…): KaTuroDesk
  *                makes new documents from copies of them, keeping their exact formatting
  *     Inbox\     memos, scans and photos dropped in for the Doc Processing Head to sort
- *     Interventions\  the Intervention Teacher's plans, remedial slips and re-tests
  *     Records\Learner Progress\  each class's learner log (skill mastery)
- *     Lessons\Tests\  the Test Maker's tests, one folder per class and test
+ *     Lessons\<robot>\ and Records\<robot>\  each robot's own folder, one folder per class inside:
+ *                Doc Processing Head, Lesson Plan Maker, PowerPoint Maker and Test Maker in Lessons;
+ *                Test Checker, Test Encoder and Intervention Teacher in Records
  *
  * Records, Lessons and Templates are the main folders KaTuroDesk and the KaTuro App work on
  * together. Teachers can add more folders, and can move the whole home folder anywhere
@@ -29,8 +30,16 @@ const path = require('path');
 const HOME_NAME = 'Katuro Teaching Assistant';
 const LEGACY_NAME = 'KaTuro';
 // The same lists as src/services/desk/systemFolders.js (a test keeps them equal).
-const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', 'Interventions']);
-const SUB_FOLDERS = Object.freeze(['Records/Learner Progress', 'Lessons/Tests']);
+const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox']);
+const SUB_FOLDERS = Object.freeze([
+  'Records/Learner Progress',
+  // Each robot's own folder, the container of its work (src/services/desk/agents/roster.js ROBOT_FOLDERS).
+  'Lessons/Doc Processing Head', 'Lessons/Lesson Plan Maker', 'Lessons/PowerPoint Maker', 'Lessons/Test Maker',
+  'Records/Test Checker', 'Records/Test Encoder', 'Records/Intervention Teacher',
+]);
+
+// Folders older versions made (an empty old Documents\KaTuro with them is still "empty").
+const OLD_FOLDERS = Object.freeze(['Interventions', 'Lessons/Tests']);
 
 const samePath = (a, b) => {
   const x = path.resolve(a);
@@ -55,7 +64,7 @@ function hasTeacherFiles(dir) {
     for (const it of items) {
       if (it.name === 'desktop.ini' || it.name === 'Thumbs.db') continue;
       if (!it.isDirectory()) return true;
-      if (depth === 0 && !MAIN_FOLDERS.includes(it.name)) return true;
+      if (depth === 0 && !MAIN_FOLDERS.includes(it.name) && !OLD_FOLDERS.includes(it.name)) return true;
       if (depth > 12 || walk(path.join(d, it.name), depth + 1)) return true;
     }
     return false;
@@ -91,7 +100,7 @@ function chooseHome({ settingsFile, desktopDir, documentsDir }) {
       home = legacy;
     } else {
       // Only empty folders are removed; rmdirSync refuses anything with a file in it.
-      for (const name of [...SUB_FOLDERS, ...MAIN_FOLDERS]) { try { fs.rmdirSync(path.join(legacy, ...name.split('/'))); } catch { /* keep */ } }
+      for (const name of [...SUB_FOLDERS, ...OLD_FOLDERS, ...MAIN_FOLDERS]) { try { fs.rmdirSync(path.join(legacy, ...name.split('/'))); } catch { /* keep */ } }
       try { fs.rmdirSync(legacy); } catch { /* keep */ }
     }
   }
