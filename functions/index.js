@@ -1606,7 +1606,8 @@ async function streamGeminiToClient(key, contents, res, { temperature, maxTokens
     }
     console.error(`[streamGemini] ${activeModel} broke mid-stream (${err?.message})`);
     // Too slow to finish in its budget (a pro model on a long deck): the next calls skip it for a while.
-    if (timeoutSignal.aborted && preferPro) benchModel(activeModel, CONGESTED_COOLDOWN_MS);
+    // Only a pro model (never the standard or pinned model a power request fell back to).
+    if (timeoutSignal.aborted && preferPro && scoreProModel(activeModel)) benchModel(activeModel, CONGESTED_COOLDOWN_MS);
     throw midStreamError(
       timeoutSignal.aborted
         ? `The AI stopped responding mid-reply (${activeModel}). Please try again.`

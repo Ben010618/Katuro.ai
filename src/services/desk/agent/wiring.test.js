@@ -10,7 +10,7 @@ import { missingDetails, classInText } from './requiredDetails';
 import { lessonFileBase } from './tools';
 import { callDeskLLM } from './llm';
 import { classOfRobotFile } from '../agents/roster';
-import { latestLessonPath, lessonTemplateKind } from '../agents/agentRules';
+import { latestLessonPath, lessonTemplateKind, classOf } from '../agents/agentRules';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
@@ -57,7 +57,11 @@ describe('one request, one team', () => {
     expect(lessonTemplateKind({ templatePath: 'Templates/DLPTemplate.docx' })).toBe('dlp');
     expect(lessonTemplateKind({ templatePath: 'Templates/My Format.docx', instructions: 'DLP for Science 7' })).toBe('dlp');
     expect(lessonTemplateKind({ templatePath: 'Templates/Lesson Logistics Memo.docx' })).toBe('');
+    expect(lessonTemplateKind({ templatePath: 'Templates/LessonLogTemplate.docx' })).toBe('dll');
+    // The template's name wins over the job's words.
+    expect(lessonTemplateKind({ templatePath: 'Templates/DLP_Template.docx', instructions: 'Make my DLP from the attached DLL for week 3' })).toBe('dlp');
     expect(classInText('slides for Kinder Math')).toEqual({ subject: expect.any(String), gradeLevel: 'Kinder' });
+    expect(classOf({ subject: 'Math', gradeLevel: 'Kinder' }, [{ id: 'k', subject: 'Math', grade: 'Kindergarten' }])).toMatchObject({ subject: 'Math', grade: 'Kindergarten', id: 'k' });
   });
 
   it('the class of a file in a robot\'s folder', () => {

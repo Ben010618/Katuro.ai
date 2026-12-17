@@ -181,7 +181,9 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
   const g = gradeNo(gradeLevel);
   if (!s) return null;
   const same = (c) => String(c.subject || '').trim().toLowerCase();
-  const hits = classes.filter((c) => (same(c) === s || same(c).startsWith(s) || s.startsWith(same(c))) && same(c) && (!g || gradeNo(c.grade) === g));
+  // "Kinder", "Kindergarten", "K" are one grade.
+  const grade = (x) => (/^(k|kinder(garten)?)$/i.test(gradeNo(x)) ? 'kinder' : gradeNo(x).toLowerCase());
+  const hits = classes.filter((c) => (same(c) === s || same(c).startsWith(s) || s.startsWith(same(c))) && same(c) && (!g || grade(c.grade) === grade(gradeLevel)));
   const grades = new Set(hits.map((c) => gradeNo(c.grade)));
   if (hits.length && grades.size === 1) {
     const sec = String(section || '').trim().toLowerCase();
@@ -205,11 +207,12 @@ export function lessonPlaces(cls) {
  * test behind the lookup (latestLessonPath), the file names (tools lessonFileBase) and templates.
  * KaTuro's own file names use "_" for spaces (DLL_Science_7_Week_3.docx).
  */
-// Names run together still count ("LessonPlan.docx", "DLPTemplate.docx"); "Lesson Logistics" does not.
-const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?logs?\b|daily lesson|banghay)/i;
+// Names run together still count ("LessonPlan.docx", "LessonLogTemplate.docx", "DLPTemplate.docx");
+// "Lesson Logistics" does not.
+const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?log(?!istic)|daily lesson|banghay)/i;
 export const isLessonName = (name) => LESSON_NAME.test(String(name || '').replace(/[_-]+/g, ' '));
 /** A daily lesson LOG (DLL), not a detailed plan (DLP), by its name. */
-export const isLessonLogName = (name) => /\b(dll|lesson ?logs?\b|daily lesson logs?\b)/i.test(String(name || '').replace(/[_-]+/g, ' '));
+const isLessonLogName = (name) => /\b(dll|lesson ?log(?!istic))/i.test(String(name || '').replace(/[_-]+/g, ' '));
 
 /** The newest lesson plan (DLL or DLP) right in a folder, or ''. Files: paths or { path, lastModified }. */
 export function latestLessonPath(files = [], folder = '') {
@@ -254,7 +257,10 @@ export const isLessonTemplate = (args = {}) => isLessonName(`${String(args.templ
 /** That lesson plan's kind: 'dll' (a log), 'dlp', or '' when the job is not a lesson plan. */
 export const lessonTemplateKind = (args = {}) => {
   if (!isLessonTemplate(args)) return '';
-  return isLessonLogName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`) ? 'dll' : 'dlp';
+  // The template's own name decides ("DLP_Template.docx" + "from the attached DLL" is a DLP);
+  // the job's words only when the name says nothing ("My Format.docx" + "DLP for Science 7").
+  const name = String(args.templatePath || '').split('/').pop();
+  return isLessonLogName(isLessonName(name) ? name : String(args.instructions || '')) ? 'dll' : 'dlp';
 };
 
 /**
