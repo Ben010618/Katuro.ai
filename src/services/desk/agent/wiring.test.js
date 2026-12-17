@@ -36,6 +36,21 @@ describe('one request, one team', () => {
     expect(tasks[4].args).toEqual({});
   });
 
+  it('a letter keeps its own place; a template is never a reference; the class can come from the teacher\'s words', () => {
+    const tasks = [
+      { id: 't1', tool: 'use_template', args: { templatePath: 'Lessons/My DLL format.docx' } },
+      { id: 't2', tool: 'make_slides', args: {} },
+      { id: 't3', tool: 'write_document', args: { docType: 'letter' } },
+    ];
+    wireMakers(tasks, ['Lessons/My DLL format.docx', 'Inbox/Module.pdf'], 'Make a DLL and slides for Science 7 from my module');
+    expect(tasks[0].args).toMatchObject({ subject: 'Science', gradeLevel: 'Grade 7', sourcePaths: ['Inbox/Module.pdf'] });
+    expect(tasks[1].args).toMatchObject({ subject: 'Science', gradeLevel: 'Grade 7', sourcePaths: ['Inbox/Module.pdf'] });
+    expect(tasks[2].args.subject).toBeUndefined();
+    const none = [{ id: 't1', tool: 'make_slides', args: {} }];
+    wireMakers(none, [], 'make slides about volcanoes');
+    expect(none[0].args.subject).toBeUndefined();
+  });
+
   it('the class of a file in a robot\'s folder', () => {
     expect(classOfRobotFile('Lessons/Lesson Plan Maker/Science 7/DLL_-_Cells.docx')).toBe('Science 7');
     expect(classOfRobotFile('Lessons/Lesson Plan Maker/DLL.docx')).toBe('');
@@ -61,6 +76,11 @@ describe('lesson plans are named so the next robots find them', () => {
     expect(lessonFileBase('Daily Lesson Log – Science 7', 'dll')).toBe('Daily_Lesson_Log_–_Science_7');
     expect(lessonFileBase('Cells', 'dlp')).toBe('DLP_-_Cells');
     expect(lessonFileBase('Letter to parents', 'letter')).toBe('Letter_to_parents');
+    // Every name the lookup must find later, with or without a prefix.
+    for (const title of ['Lesson Plans in Science 7', 'Daily Lesson in Photosynthesis', 'Lessonplan Photosynthesis', 'Photosynthesis']) {
+      const f = `Lessons/Lesson Plan Maker/Science 7/${lessonFileBase(title, 'dlp')}.docx`;
+      expect(latestLessonPath([f], 'Lessons/Lesson Plan Maker/Science 7')).toBe(f);
+    }
     const dir = 'Lessons/Lesson Plan Maker/Science 7';
     expect(latestLessonPath([`${dir}/${lessonFileBase('Photosynthesis', 'dll')}.docx`], dir)).toBe(`${dir}/DLL_-_Photosynthesis.docx`);
   });
@@ -74,6 +94,15 @@ describe('a reply cut off at the limit', () => {
     await expect(callDeskLLM({ prompt: 'x', json: true, maxTokens: 8192 })).resolves.toEqual({ slides: [] });
     const asked = callGeminiProxy.mock.calls.map((c) => JSON.stringify(c)).map((s) => Number(s.match(/"maxTokens":(\d+)/)?.[1]));
     expect(asked).toEqual([8192, 12288]);
+  });
+
+  it('a failed pro call (PowerPoint Maker) is retried once on the standard model', async () => {
+    callGeminiProxy
+      .mockRejectedValueOnce(Object.assign(new Error('Gemini stream error: deadline'), { code: 'internal' }))
+      .mockResolvedValueOnce({ text: '{"slides": [1]}', finishReason: 'STOP' });
+    await expect(callDeskLLM({ prompt: 'x', json: true, tier: 'power' })).resolves.toEqual({ slides: [1] });
+    const tiers = callGeminiProxy.mock.calls.map((c) => JSON.stringify(c).match(/"tier":"(\w+)"/)?.[1]);
+    expect(tiers).toEqual(['power', 'standard']);
   });
 
   it('stops at the ceiling instead of paying for the same cut-off reply', async () => {

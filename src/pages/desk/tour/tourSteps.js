@@ -78,6 +78,11 @@ export const WHATS_NEW = [
         title: 'Your robots work as one team',
         body: 'Give the Doc Processing Head your request and attach your references (module, book, LAS) once: every robot gets them. The lesson plan, its slides and its test land in the same class folders, the slides and test follow the lesson plan made just before them, and the test asks for its class and score column before anything starts.',
       },
+      {
+        target: 'team',
+        title: 'Stronger AI where it counts',
+        body: 'The PowerPoint Maker now writes with the strongest AI (and the standard AI if that one is busy), and you see each slide being written. The Lesson Plan Maker uses the standard AI, because the slides and the test follow its lesson plan. The other robots stay lite and fast.',
+      },
     ],
   },
   {

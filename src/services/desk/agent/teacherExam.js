@@ -10,7 +10,8 @@
 import { callDeskLLM } from './llm.js';
 import { buildFileIndex, buildPlannerSystem, buildPlannerPrompt, sanitizePlan } from './planner.js';
 import { fastRoute } from './fastRoute.js';
-import { teacherFromProfile, personaFor, plannerKnowledge, readPlanCheck, decideAction, schoolYearFor } from './deskAgent.js';
+import { teacherFromProfile, personaFor, plannerKnowledge, readPlanCheck, decideAction, schoolYearFor, wireMakers } from './deskAgent.js';
+import { isClassRecordPath } from '../records/classRecords.js';
 
 const file = (path, size = 24000) => ({ kind: 'file', path, name: path.split('/').pop(), size, lastModified: 0 });
 
@@ -118,7 +119,8 @@ export async function examineCase(c, { call = callDeskLLM, cards = [], now = new
   }
   const { tasks } = sanitizePlan(plan, EXAM_FILES, attachedPaths);
   const check = fast ? null : readPlanCheck(plan);
-  const decision = decideAction({ tasks, check, prompt: c.prompt, teacher });
+  wireMakers(tasks, attachedPaths, c.prompt); // as a real chat turn does, before deciding
+  const decision = decideAction({ tasks, check, prompt: c.prompt, teacher, records: EXAM_FILES.filter(isClassRecordPath) });
   return { outcome: examOutcome(decision, check, plan?.reply), tasks, reply: String(plan?.reply || '') };
 }
 

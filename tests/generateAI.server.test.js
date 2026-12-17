@@ -167,6 +167,34 @@ describe('model choice', () => {
   });
 });
 
+describe('tier "power" (the KaTuroDesk PowerPoint Maker)', () => {
+  const withPro = (fn) => async () => {
+    MODELS.push('gemini-3.1-pro', 'gemini-3.5-pro');
+    try { await fn(); } finally { MODELS.splice(MODELS.indexOf('gemini-3.1-pro'), 2); }
+  };
+
+  it('uses the newest pro model first', withPro(async () => {
+    const calls = stubGemini(() => ok('slides'));
+    const out = await server.__test.callGeminiRaw('k', contents, { maxTokens: 512, preferPro: true });
+    expect(out.text).toBe('slides');
+    expect(calls).toEqual(['gemini-3.5-pro']);
+  }));
+
+  it('a busy pro model falls back to the standard flash model (never fails for the tier)', withPro(async () => {
+    const calls = stubGemini((m) => (/-pro$/.test(m) ? busy() : ok('slides')));
+    const out = await server.__test.callGeminiRaw('k', contents, { maxTokens: 512, preferPro: true });
+    expect(out.text).toBe('slides');
+    expect(calls[0]).toBe('gemini-3.5-pro');
+    expect(calls[1]).toBe('gemini-3.6-flash');
+  }));
+
+  it('with no pro model listed, the standard model answers', async () => {
+    const calls = stubGemini(() => ok('slides'));
+    await server.__test.callGeminiRaw('k', contents, { maxTokens: 512, preferPro: true });
+    expect(calls).toEqual(['gemini-3.6-flash']);
+  });
+});
+
 describe('Vertex AI backup', () => {
   // Routes: AI Studio (generativelanguage) busy; metadata token; Vertex scripted per model.
   function stubRoutes({ vertex = () => ok('from vertex'), gemini = () => busy() } = {}) {

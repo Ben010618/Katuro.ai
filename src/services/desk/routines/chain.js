@@ -22,9 +22,13 @@ function sampleTask(def) {
 
 const DO_CARDS = CARDS.filter((d) => d.kind === 'do').map((def) => ({ def, sample: sampleTask(def) })).filter((x) => x.sample?.tool);
 
-/** The card that does this task, or null. write_document is a Daily Lesson Log card only for a DLL. */
+// The lesson plan card writes either kind (its "Kind" setting).
+const LESSON_KINDS = new Set(['dll', 'dlp']);
+const sameKind = (a, b) => a === b || (LESSON_KINDS.has(a) && LESSON_KINDS.has(b));
+
+/** The card that does this task, or null. write_document is the lesson plan card only for a DLL or DLP. */
 export function cardForTask(task) {
-  const hit = DO_CARDS.find(({ sample }) => sample.tool === task?.tool && (!sample.args?.docType || sample.args.docType === task.args?.docType));
+  const hit = DO_CARDS.find(({ sample }) => sample.tool === task?.tool && (!sample.args?.docType || sameKind(sample.args.docType, task.args?.docType)));
   return hit ? hit.def : null;
 }
 

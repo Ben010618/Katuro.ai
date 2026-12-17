@@ -43,10 +43,11 @@ const STATIC_FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-
 const MODEL_CACHE_TTL = 60 * 60 * 1000; // 1h per instance
 
 let _modelCache = { name: null, at: 0 };
-// Separate cache for the `tier: 'fast'` resolver (newest flash-lite). `none`
-// marks "this key has no usable lite model" so discovery isn't repeated on
-// every fast call while that is true.
-let _liteModelCache = { name: null, none: false, at: 0 };
+// Separate caches for the tier resolvers: `fast` (newest flash-lite) and `power`
+// (newest pro, KaTuroDesk's PowerPoint Maker). `none` marks "this key has no
+// usable model of that kind" so discovery isn't repeated on every call while true.
+const emptyTierCache = () => ({ name: null, none: false, at: 0 });
+let _tierModelCache = { fast: emptyTierCache(), power: emptyTierCache() };
 const LITE_NEGATIVE_TTL = 5 * 60 * 1000;
 
 // ListModels is NOT proof a model is usable. Two distinct failures were seen
@@ -65,7 +66,7 @@ const _benchStrikes = new Map(); // model -> consecutive bench count
 
 function invalidateModelCache() {
   _modelCache = { name: null, at: 0 };
-  _liteModelCache = { name: null, none: false, at: 0 };
+  _tierModelCache = { fast: emptyTierCache(), power: emptyTierCache() };
 }
 
 /**
@@ -185,14 +186,14 @@ function isGeneralTextModel(id) {
  * can actually reach. `exclude` skips models already known to be dead this
  * request (a 404 on the resolved model re-resolves rather than giving up).
  */
-async function resolveGeminiModel(key, exclude = [], { preferLite = false } = {}) {
-  // tier:'fast' — try the newest flash-lite first. Anything that goes wrong in
-  // the lite lookup (none listed, all benched/excluded, discovery failed)
-  // returns null and we fall through to the normal resolution below, so the
-  // fast tier can never be LESS available than the standard one.
-  if (preferLite) {
-    const lite = await resolveLiteGeminiModel(key, exclude);
-    if (lite) return lite;
+async function resolveGeminiModel(key, exclude = [], { preferLite = false, preferPro = false } = {}) {
+  // tier:'fast' — try the newest flash-lite first; tier:'power' — the newest pro.
+  // Anything that goes wrong in that lookup (none listed, all benched/excluded,
+  // discovery failed) returns null and we fall through to the normal resolution
+  // below, so a tier can never be LESS available than the standard one.
+  if (preferLite || preferPro) {
+    const picked = await resolveTierGeminiModel(key, exclude, preferPro ? 'power' : 'fast');
+    if (picked) return picked;
   }
   await loadSharedBench();
   const skip = id => exclude.includes(id) || isBenched(id);
@@ -244,29 +245,51 @@ async function resolveGeminiModel(key, exclude = [], { preferLite = false } = {}
   return fallback;
 }
 
+/** 'gemini-3.5-pro' -> {major:3, minor:5}; null if not a numbered pro model. */
+function scoreProModel(id) {
+  const m = /^gemini-(\d+)(?:\.(\d+))?-pro$/.exec(id);
+  return m ? { major: Number(m[1]), minor: Number(m[2] || 0) } : null;
+}
+
+// What each tier prefers, newest first, from the ListModels ids.
+const TIER_PICK = {
+  fast: (available) => available
+    .map(id => ({ id, s: scoreFlashModel(id) }))
+    .filter(x => x.s && x.s.lite)
+    .sort((a, b) => b.s.major - a.s.major || b.s.minor - a.s.minor)[0]?.id
+    || available.find(id => id === 'gemini-flash-lite-latest'),
+  power: (available) => available
+    .map(id => ({ id, s: scoreProModel(id) }))
+    .filter(x => x.s)
+    .sort((a, b) => b.s.major - a.s.major || b.s.minor - a.s.minor)[0]?.id
+    || available.find(id => id === 'gemini-pro-latest'),
+};
+
 /**
- * Lite-preferring resolver for `tier: 'fast'` (small JSON jobs: planning,
- * layout recognition, column mapping, short remarks). Same authority order as
- * resolveGeminiModel — the admin pin still wins, because a pin is how an admin
- * steers ALL traffic away from a misbehaving model — then the newest
- * `gemini-X.Y-flash-lite` from ListModels, then `gemini-flash-lite-latest`.
+ * Tier resolver: `fast` (small JSON jobs: planning, layout recognition, column
+ * mapping, short remarks) prefers the newest `gemini-X.Y-flash-lite`; `power`
+ * (KaTuroDesk's PowerPoint Maker) prefers the newest `gemini-X.Y-pro`. Same
+ * authority order as resolveGeminiModel — the admin pin still wins, because a
+ * pin is how an admin steers ALL traffic away from a misbehaving model.
  * Benched/excluded models are skipped exactly like the standard path, so a
- * lite model that 404s/503s/stalls gets benched by callGeminiRaw and the next
- * call moves on. Returns null when no lite model is usable.
+ * model that 404s/503s/stalls gets benched by callGeminiRaw and the next call
+ * moves on (and every model switch there drops the tier preference).
+ * Returns null when no model of that kind is usable.
  */
-async function resolveLiteGeminiModel(key, exclude = []) {
+async function resolveTierGeminiModel(key, exclude = [], tier = 'fast') {
   await loadSharedBench();
   const skip = id => exclude.includes(id) || isBenched(id);
+  const cache = _tierModelCache[tier];
 
-  if (!exclude.length && Date.now() - _liteModelCache.at < (_liteModelCache.none ? LITE_NEGATIVE_TTL : MODEL_CACHE_TTL)) {
-    if (_liteModelCache.none) return null;
-    if (_liteModelCache.name && !skip(_liteModelCache.name)) return _liteModelCache.name;
+  if (!exclude.length && Date.now() - cache.at < (cache.none ? LITE_NEGATIVE_TTL : MODEL_CACHE_TTL)) {
+    if (cache.none) return null;
+    if (cache.name && !skip(cache.name)) return cache.name;
   }
 
   try {
     const pinned = (await db.doc('adminConfig/gemini').get()).data()?.model;
     if (pinned && !skip(pinned)) {
-      _liteModelCache = { name: pinned, none: false, at: Date.now() };
+      _tierModelCache[tier] = { name: pinned, none: false, at: Date.now() };
       return pinned;
     }
   } catch {
@@ -275,21 +298,17 @@ async function resolveLiteGeminiModel(key, exclude = []) {
 
   try {
     const available = (await listGeminiModels(key)).filter(id => !skip(id));
-    const lite = available
-      .map(id => ({ id, s: scoreFlashModel(id) }))
-      .filter(x => x.s && x.s.lite)
-      .sort((a, b) => b.s.major - a.s.major || b.s.minor - a.s.minor);
-    const picked = lite[0]?.id || available.find(id => id === 'gemini-flash-lite-latest');
+    const picked = TIER_PICK[tier](available);
     if (picked) {
-      console.info(`[resolveLiteGeminiModel] Using ${picked} for tier=fast${exclude.length ? ` (excluded: ${exclude.join(', ')})` : ''}`);
-      if (!exclude.length) _liteModelCache = { name: picked, none: false, at: Date.now() };
+      console.info(`[resolveTierGeminiModel] Using ${picked} for tier=${tier}${exclude.length ? ` (excluded: ${exclude.join(', ')})` : ''}`);
+      if (!exclude.length) _tierModelCache[tier] = { name: picked, none: false, at: Date.now() };
       return picked;
     }
-    console.warn('[resolveLiteGeminiModel] No usable flash-lite model — tier=fast uses the standard model.');
+    console.warn(`[resolveTierGeminiModel] No usable model for tier=${tier} — it uses the standard model.`);
   } catch (err) {
-    console.warn(`[resolveLiteGeminiModel] Discovery failed (${err.message}) — tier=fast uses the standard model.`);
+    console.warn(`[resolveTierGeminiModel] Discovery failed (${err.message}) — tier=${tier} uses the standard model.`);
   }
-  if (!exclude.length) _liteModelCache = { name: null, none: true, at: Date.now() };
+  if (!exclude.length) _tierModelCache[tier] = { name: null, none: true, at: Date.now() };
   return null;
 }
 
@@ -1267,6 +1286,8 @@ function buildGenerationConfig(activeModel, { temperature, maxTokens, responseMi
 // stalls / hits its daily cap is benched (by the same logic as any model) and
 // the request continues on the normal standard model — a bad lite model can
 // cost one attempt, never the whole call.
+// preferPro (tier:'power', the PowerPoint Maker) works the same way: only the first
+// attempt prefers the newest pro model; every switch leaves it out (false).
 // "High demand" spikes on Gemini usually last seconds. When EVERY model we tried is
 // congested, wait briefly and try the best one again (bounded by the overall budget)
 // instead of failing the teacher on the first round. Seen 2026-09-28..10-02:
@@ -1278,8 +1299,8 @@ function busyError(activeModel) {
   return new HttpsError('unavailable', BUSY_MESSAGE, { busy: true, retryable: true, model: activeModel });
 }
 
-async function callGeminiRaw(key, contents, { temperature = 0.5, maxTokens = 2048, responseMimeType, preferLite = false, model, _attempt = 0, deadlineAt, overallDeadlineAt, _tried = [], _busyRetry = 0 } = {}) {
-  const activeModel = model || await resolveGeminiModel(key, _tried, { preferLite });
+async function callGeminiRaw(key, contents, { temperature = 0.5, maxTokens = 2048, responseMimeType, preferLite = false, preferPro = false, model, _attempt = 0, deadlineAt, overallDeadlineAt, _tried = [], _busyRetry = 0 } = {}) {
+  const activeModel = model || await resolveGeminiModel(key, _tried, { preferLite, preferPro });
   const effectiveMaxTokens = withThinkingHeadroom(maxTokens);
   const genConfig = buildGenerationConfig(activeModel, { temperature, maxTokens, responseMimeType });
 
@@ -1502,7 +1523,7 @@ function geminiStreamUrl(key, model) {
  * applied to the WHOLE stream (connect + body) via AbortSignal, combined with
  * the callable's own signal so a client disconnect also stops the Gemini fetch.
  */
-async function streamGeminiToClient(key, contents, res, { temperature, maxTokens, responseMimeType, preferLite = false }) {
+async function streamGeminiToClient(key, contents, res, { temperature, maxTokens, responseMimeType, preferLite = false, preferPro = false }) {
   const overallEndsAt = Date.now() + OVERALL_GEMINI_MS;
   const fallback = { fallback: true, overallEndsAt };
   const clientSignal = res?.signal;
@@ -1511,7 +1532,7 @@ async function streamGeminiToClient(key, contents, res, { temperature, maxTokens
 
   let activeModel;
   try {
-    activeModel = await resolveGeminiModel(key, [], { preferLite });
+    activeModel = await resolveGeminiModel(key, [], { preferLite, preferPro });
   } catch {
     return fallback;
   }
@@ -1793,11 +1814,13 @@ exports.generateAI = onCall(
 
     const { action, contents, temperature, maxTokens, responseMimeType, isRetry, unitCount } = req.data || {};
     // Opt-in, additive request fields (absent = exactly the previous behavior):
-    //   tier:   'fast' -> prefer the newest flash-lite model; anything else = standard
+    //   tier:   'fast' -> prefer the newest flash-lite model; 'power' -> the newest
+    //           pro model (KaTuroDesk's PowerPoint Maker); anything else = standard
     //   stream: true   -> stream text deltas via res.sendChunk({ text }) when the
     //                     client used httpsCallable(...).stream(); the return
     //                     value is the same { text, finishReason } either way
     const preferLite = req.data?.tier === 'fast';
+    const preferPro = req.data?.tier === 'power' && action === 'desk_agent_task';
     const wantsStream = req.data?.stream === true && req.acceptsStreaming === true && typeof res?.sendChunk === 'function';
 
     if (!action || !(action in PROXY_LIMITS)) {
@@ -1869,6 +1892,7 @@ exports.generateAI = onCall(
           maxTokens: clampedMaxTokens,
           responseMimeType,
           preferLite,
+          preferPro,
         });
         if (streamed.result) return streamed.result;
         // Failed before any chunk was sent: the normal path below runs inside
@@ -1880,6 +1904,7 @@ exports.generateAI = onCall(
         maxTokens: clampedMaxTokens,
         responseMimeType,
         preferLite,
+        preferPro,
         ...(overallDeadlineAt ? { overallDeadlineAt } : {}),
       });
     } catch (geminiErr) {

@@ -6,7 +6,7 @@
  * Each robot saves in its own folder, by class (roster.robotFolderOf): Lessons/Lesson Plan Maker/Science 7/.
  * Pure code: rules in, task arguments out.
  */
-import { LESSONS_DIR } from '../records/classRecords.js';
+import { LESSONS_DIR, parseClassRecordFileName } from '../records/classRecords.js';
 import { gradeNo } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
@@ -200,14 +200,24 @@ export function lessonPlaces(cls) {
   return { lessons: robotFolderOf('write_document', classFolderName(cls)), materials: `${LESSONS_DIR}/${classFolderName(cls)}/Materials` };
 }
 
+/**
+ * True for a lesson plan's name or words: DLL, DLP, lesson plan/log, daily lesson, banghay. The one
+ * test behind the lookup (latestLessonPath), the file names (tools lessonFileBase) and templates.
+ * KaTuro's own file names use "_" for spaces (DLL_Science_7_Week_3.docx).
+ */
+// No word end after the name, so names run together still count ("LessonPlan.docx", "DLPTemplate.docx").
+const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?logs?|daily lesson|banghay)/i;
+export const isLessonName = (name) => LESSON_NAME.test(String(name || '').replace(/[_-]+/g, ' '));
+/** A daily lesson LOG (DLL), not a detailed plan (DLP), by its name. */
+export const isLessonLogName = (name) => /\b(dll|lesson ?logs?|daily lesson)/i.test(String(name || '').replace(/[_-]+/g, ' '));
+
 /** The newest lesson plan (DLL or DLP) right in a folder, or ''. Files: paths or { path, lastModified }. */
 export function latestLessonPath(files = [], folder = '') {
   const dir = `${folder.toLowerCase()}/`;
   const plans = files
     .map((f) => (typeof f === 'string' ? { path: f, at: 0 } : { path: f.path, at: Number(f.lastModified) || 0 }))
     .filter(({ path: p }) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
-    // KaTuro's own file names use "_" for spaces (DLL_Science_7_Week_3.docx).
-    .filter(({ path: p }) => /\b(dll|dlp|lesson plan|lesson log|banghay)\b/i.test(p.split('/').pop().replace(/[_-]+/g, ' ')));
+    .filter(({ path: p }) => isLessonName(p.split('/').pop()));
   plans.sort((a, b) => a.at - b.at || (a.path < b.path ? -1 : 1));
   return plans.pop()?.path || '';
 }
@@ -239,8 +249,7 @@ const LANGUAGE = {
 const LESSON_TYPES = new Set(['dll', 'dlp']);
 const has = (v) => v !== undefined && v !== null && v !== '';
 /** A template job is a lesson plan only when its template or words say so (not a letter or certificate). */
-const LESSON_WORDS = new RegExp('\\b(dl[lp]|lesson ?plans?|lesson ?logs?|daily lesson|banghay)', 'i');
-const isLessonTemplate = (args) => LESSON_WORDS.test(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`.replace(/[_-]+/g, ' '));
+const isLessonTemplate = (args) => isLessonName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`);
 
 /**
  * The job's arguments with the robot's rules filled in where the teacher (or the planner) said
@@ -293,9 +302,8 @@ export function applyAgentRules(tool, args = {}, env = {}) {
  */
 const GRADE_PART = /^(grade\s*\d{1,2}|kinder(garten)?)$/i;
 function recordClass(path) {
-  const name = String(path || '').split('/').pop().replace(/\.(xlsx|xlsm|docx|pdf|csv)$/i, '');
-  const parts = name.split(' - ').map((p) => p.trim());
-  return parts.length === 3 && parts.every(Boolean) && GRADE_PART.test(parts[0]) ? { gradeLevel: parts[0], section: parts[1], subject: parts[2] } : null;
+  const rec = parseClassRecordFileName(String(path || '').split('/').pop().replace(/\.[a-z0-9]{2,5}$/i, ''));
+  return rec && GRADE_PART.test(rec.gradeLevel) ? rec : null;
 }
 
 /** The rules the planner should know (it plans; the tools fill the numbers in). '' when nothing is saved. */

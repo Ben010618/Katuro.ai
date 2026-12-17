@@ -6,6 +6,7 @@
  * Never filled with a typical value.
  */
 import { matchLearningArea, gradeNumber } from '../knowledge/gradingRules.js';
+import { classNameOfRecord } from '../records/classRecords.js';
 
 const LESSON_DOCS = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
 const DOC_NAMES = { dll: 'Daily Lesson Log', dlp: 'lesson plan', tos_test: 'test and TOS', quiz: 'quiz', worksheet: 'worksheet' };
@@ -48,6 +49,13 @@ export function gradeNearSubject(text) {
   return null;
 }
 
+/** The class the teacher named in words ("slides for Science 7") → { subject, gradeLevel: 'Grade 7' }, or null. */
+export function classInText(text) {
+  const subject = subjectInText(text);
+  const grade = gradeInText(text) ?? gradeNearSubject(text);
+  return subject && grade !== null ? { subject, gradeLevel: `Grade ${grade}` } : null;
+}
+
 /** What the teacher actually wrote: this message and their last few messages. */
 function teacherWords(prompt, history) {
   const recent = (history || []).filter((m) => m?.role === 'user').slice(-4).map((m) => m.content || '');
@@ -81,7 +89,7 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
   if (task?.tool === 'make_test') {
     const missing = [!String(a.recordPath || '').trim() && 'class', !String(a.column || '').trim() && 'score column'].filter(Boolean);
     if (!missing.length) return null;
-    const names = (records || []).map((p) => String(p).split('/').pop().replace(/\.(xlsx|xlsm)$/i, '')).slice(0, 6);
+    const names = (records || []).map(classNameOfRecord).slice(0, 6);
     const question = missing.length === 2
       ? 'Which class is the test for, and where should its scores go (e.g. Written Work 3)?'
       : missing[0] === 'class' ? 'Which class is the test for?' : 'Where should the test\'s scores go in the class record (e.g. Written Work 3)?';

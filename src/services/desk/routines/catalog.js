@@ -345,14 +345,24 @@ export const CARDS = [
   },
   {
     type: 'do.dll', kind: 'do', icon: 'NotebookPen', accepts: ['start'], gives: 'docs', keep: DOCS, makesLesson: true,
-    label: { en: 'Write a Daily Lesson Log', fil: 'Sumulat ng Daily Lesson Log' },
-    help: { en: 'A DLL draft in Lessons for you to check (the AI writes it; your learners\' names are never sent).', fil: 'Draft ng DLL sa Lessons para suriin mo (AI ang sumusulat; hindi ipinapadala ang pangalan ng mag-aaral).' },
+    label: { en: 'Write a lesson plan (DLL or DLP)', fil: 'Sumulat ng banghay-aralin (DLL o DLP)' },
+    help: { en: 'A DLL or DLP draft in the Lesson Plan Maker\'s folder for you to check (the AI writes it; your learners\' names are never sent).', fil: 'Draft ng DLL o DLP sa folder ng Lesson Plan Maker para suriin mo (AI ang sumusulat; hindi ipinapadala ang pangalan ng mag-aaral).' },
     fields: [
+      F.choice('docType', 'Kind', 'Uri', [
+        { value: 'dll', label: { en: 'Daily Lesson Log (DLL)', fil: 'Daily Lesson Log (DLL)' } },
+        { value: 'dlp', label: { en: 'Detailed Lesson Plan (DLP)', fil: 'Detailed Lesson Plan (DLP)' } },
+      ], { default: 'dll' }),
       F.text('subject', 'Subject', 'Asignatura', { required: true }),
       F.text('gradeLevel', 'Grade', 'Baitang', { required: true }),
       F.text('topic', 'Topic or lessons', 'Paksa o aralin', { required: true }),
+      F.text('instructions', 'More details (optional)', 'Iba pang detalye (opsyonal)'),
     ],
-    toTasks: (s) => [{ tool: 'write_document', args: { docType: 'dll', title: `Daily Lesson Log – ${clean(s.subject)} ${clean(s.gradeLevel)}`.trim(), instructions: `Daily Lesson Log for ${clean(s.subject)}, ${clean(s.gradeLevel)}: ${clean(s.topic)}`, subject: clean(s.subject), gradeLevel: clean(s.gradeLevel) } }],
+    toTasks: (s) => {
+      const dlp = s.docType === 'dlp';
+      const kind = dlp ? 'Detailed Lesson Plan' : 'Daily Lesson Log';
+      const details = clean(s.instructions);
+      return [{ tool: 'write_document', args: { docType: dlp ? 'dlp' : 'dll', title: `${kind} – ${clean(s.subject)} ${clean(s.gradeLevel)}`.trim(), instructions: `${kind} for ${clean(s.subject)}, ${clean(s.gradeLevel)}: ${clean(s.topic)}${details ? `\n${details}` : ''}`, subject: clean(s.subject), gradeLevel: clean(s.gradeLevel) } }];
+    },
   },
   {
     // The PowerPoint Maker: after the Lesson Plan Maker it follows that lesson plan; alone it needs a topic.

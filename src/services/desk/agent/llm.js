@@ -170,14 +170,15 @@ async function proxyCall({ action, contents, json, maxTokens, temperature, isRet
   return { text, finishReason: res?.finishReason || null };
 }
 
-/**
- * Calls the model. Returns text, or parsed JSON when `json` is true.
- * Retries once on malformed JSON / truncation (marked isRetry so it doesn't burn a daily unit).
- * Throws AIUnavailableError when the gateway can't be reached at all.
- */
 /** The server's ceiling on one reply (functions MAX_TOKENS_CEILING). */
 const MAX_REPLY_TOKENS = 20000;
 
+/**
+ * Calls the model. Returns text, or parsed JSON when `json` is true.
+ * Retries once on malformed JSON (marked isRetry so it doesn't burn a daily unit); a reply cut off
+ * at the limit is retried with more room, up to the server's ceiling, or not at all.
+ * Throws AIUnavailableError when the gateway can't be reached at all.
+ */
 export async function callDeskLLM({
   system,
   history,
@@ -187,12 +188,12 @@ export async function callDeskLLM({
   maxTokens = 4096,
   temperature = 0.4,
   kind = 'task', // 'plan' | 'task'
-  tier, // 'fast' (flash-lite) | 'standard' | 'power' (PowerPoint Maker; the server uses its standard model for it); planner defaults to fast
+  tier, // 'fast' (flash-lite) | 'standard' | 'power' (PowerPoint Maker: the server's newest pro model, else standard); planner defaults to fast
   onText, // optional: receives the reply text as it streams in
 }) {
   const contents = buildContents({ system, history, prompt, parts });
   let action = kind === 'plan' || !taskActionSupported ? 'desk_agent_run' : 'desk_agent_task';
-  const effectiveTier = tier || (kind === 'plan' ? 'fast' : 'standard');
+  let effectiveTier = tier || (kind === 'plan' ? 'fast' : 'standard');
 
   let lastErr = null;
   let rateRetries = 0;
@@ -253,6 +254,12 @@ export async function callDeskLLM({
         throw new AIUnavailableError('Please sign in to your KaTuro account to use the AI features.', err);
       }
       lastErr = err;
+      // The pro model (PowerPoint Maker) failed or ran out of time, even mid-reply: the one retry
+      // goes to the standard model, so the slides are still made.
+      if (effectiveTier === 'power') {
+        effectiveTier = 'standard';
+        continue;
+      }
       const transient = TRANSIENT_RE.test(`${err?.code} ${err?.message}`) || err?.status === 408;
       if (!transient) break;
     }

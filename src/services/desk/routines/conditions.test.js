@@ -68,7 +68,7 @@ describe('KaturoBot Automation: conditions on wires', () => {
 
   it('the board says when a condition cannot work on its wire', () => {
     const r = chain([['when.manual'], ['do.dll', { subject: 'Science', gradeLevel: 'Grade 7', topic: 'Mixtures' }], ['do.slides']], { 2: { kind: 'someoneBelow' } });
-    expect(checkRoutine(r).map((p) => p.text).join(' ')).toMatch(/"Make slides": the condition on its wire: "Write a Daily Lesson Log" cannot tell/);
+    expect(checkRoutine(r).map((p) => p.text).join(' ')).toMatch(/"Make slides": the condition on its wire: "Write a lesson plan \(DLL or DLP\)" cannot tell/);
     const words = chain([['when.manual'], ['do.dll', { subject: 'S', gradeLevel: 'G', topic: 'T' }], ['do.slides']], { 2: { kind: 'mentions', text: '' } });
     expect(checkRoutine(words).map((p) => p.text).join(' ')).toMatch(/type the words to look for/);
   });

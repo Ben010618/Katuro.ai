@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { aiTierOf, robotLLMOptions } from './roster.js';
 
 describe('AI power per robot', () => {
-  it('gives the PowerPoint Maker more power and every other robot lite and fast', () => {
+  it('gives the PowerPoint Maker the most power, the Lesson Plan Maker the standard model, every other robot lite and fast', () => {
     expect(aiTierOf('make_slides')).toBe('power');
     expect(aiTierOf('make_test')).toBe('fast');
-    expect(aiTierOf('write_document')).toBe('fast');
+    expect(aiTierOf('write_document')).toBe('standard');
     expect(aiTierOf('search_files')).toBeNull(); // the assistant's own tool keeps its usual model
   });
 

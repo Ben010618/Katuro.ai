@@ -27,6 +27,7 @@ export const AGENTS = [
   {
     id: 'lesson-plan',
     home: 'Lessons', // its own folder: Lessons/<its name>/<class>
+    power: 'standard', // the slides and the test follow its lesson plan: the standard model, not lite
     name: { en: 'Lesson Plan Maker', fil: 'Gumagawa ng Banghay-Aralin' },
     job: 'Writes your DLL and lesson plans, aligned with MATATAG, and hands their objectives to the slides and the test.',
     icon: 'NotebookPen',
@@ -43,7 +44,7 @@ export const AGENTS = [
     color: '#16a34a',
     tools: ['make_slides', 'edit_slides', 'slides_handout'],
     cards: ['do.slides'],
-    power: 'power', // the one robot given more AI power (see aiTierOf)
+    power: 'power', // the robot given the most AI power: the newest pro model (see aiTierOf)
   },
   {
     id: 'test-maker',
@@ -112,9 +113,10 @@ export const agentOfCard = (type) => byCard.get(type) || null;
 export const agentById = (id) => byId.get(id) || null;
 
 /**
- * AI power per robot (KaturoBot Automation). The PowerPoint Maker gets more power (tier 'power',
- * a longer reply); every other robot works lite and fast (tier 'fast'). The assistant's own tools
- * keep their usual model (null). The server treats any tier but 'fast' as its standard model.
+ * AI power per robot (KaturoBot Automation). The PowerPoint Maker gets the most power (tier 'power':
+ * the server's newest pro model, a longer reply); the Lesson Plan Maker the standard model (the
+ * slides and test follow its lesson plan); every other robot works lite and fast (tier 'fast').
+ * The assistant's own tools keep their usual model (null).
  */
 export const aiTierOf = (tool) => {
   const agent = byTool.get(tool);

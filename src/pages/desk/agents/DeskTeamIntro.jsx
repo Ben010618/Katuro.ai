@@ -19,6 +19,13 @@ const LANE_START = LANES.map((_, i) => LANES.slice(0, i).reduce((n, l) => n + l.
 
 const greeting = (d = new Date()) => (d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
 
+/** The AI each robot uses (roster.aiTierOf), in words. */
+const POWER = {
+  power: { label: 'Extra AI power', tip: 'This robot gets the strongest AI for richer work.' },
+  standard: { label: 'Standard AI', tip: 'The robots after it follow its work, so it uses the standard AI.' },
+  fast: { label: 'Lite & fast AI', tip: 'This robot uses a lite, fast AI to save time and your daily limit.' },
+};
+
 /**
  * One robot as a bubble: its face and name. Hovering it (or the keyboard reaching it) unfolds what
  * it does: its job, its rules, its AI power and its own folder. Clicking the bubble opens its rules.
@@ -40,8 +47,8 @@ function RobotBubble({ agent, order, ready, onOpen, onOpenFolder }) {
             <button type="button" onClick={() => onOpen(agent)} className={`kt-agent-state ${ready ? 'is-ready' : 'is-new'}`}>
               {ready ? <CheckCircle2 size={11} /> : <SlidersHorizontal size={11} />} {ready ? 'Ready · Rules' : 'Set up rules'}
             </button>
-            <span className="kt-agent-power" title={agent.power ? 'This robot gets more AI power for richer work.' : 'This robot uses a lite, fast AI to save time and your daily limit.'}>
-              {agent.power ? <Zap size={10} aria-hidden="true" /> : <Feather size={10} aria-hidden="true" />} {agent.power ? 'Extra AI power' : 'Lite & fast AI'}
+            <span className="kt-agent-power" title={POWER[agent.power || 'fast'].tip}>
+              {agent.power === 'power' ? <Zap size={10} aria-hidden="true" /> : <Feather size={10} aria-hidden="true" />} {POWER[agent.power || 'fast'].label}
             </span>
           </span>
           {onOpenFolder ? (

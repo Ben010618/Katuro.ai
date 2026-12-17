@@ -8,6 +8,7 @@ describe('a chat chain as a routine', () => {
   it('finds the card for a task; a letter is not a Daily Lesson Log', () => {
     expect(cardForTask({ tool: 'make_slides' })?.type).toBe('do.slides');
     expect(cardForTask({ tool: 'write_document', args: { docType: 'dll' } })?.type).toBe('do.dll');
+    expect(cardForTask({ tool: 'write_document', args: { docType: 'dlp' } })?.type).toBe('do.dll');
     expect(cardForTask({ tool: 'write_document', args: { docType: 'letter' } })).toBeNull();
     expect(cardForTask({ tool: 'search_files' })).toBeNull();
   });
@@ -23,6 +24,9 @@ describe('a chat chain as a routine', () => {
     expect(wiresOf(r).sort()).toEqual(['do.dll>do.slides', 'do.dll>do.test', 'when.manual>do.dll']);
     expect(r.cards.find((c) => c.type === 'do.dll').settings).toMatchObject({ subject: 'Science', topic: 'Mixtures' });
     expect(out.leftOut).toEqual([]);
+    // A DLP with the teacher's details keeps both on the card.
+    const dlp = chainToRoutine([{ id: 't1', tool: 'write_document', args: { docType: 'dlp', subject: 'Math', gradeLevel: 'Grade 8', title: 'Slopes', instructions: 'Use the 4As' } }]).routine;
+    expect(dlp.cards.find((c) => c.type === 'do.dll').settings).toMatchObject({ docType: 'dlp', instructions: 'Use the 4As' });
     expect(chainName(r)).toContain('→');
   });
 

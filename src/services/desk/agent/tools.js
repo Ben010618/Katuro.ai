@@ -33,6 +33,7 @@ import * as Org from './organizeFolder.js';
 import { runPool } from './pool.js';
 import { needsInfo } from './needsInfo.js';
 import { lessonFromSpec, findLesson, lessonBrief, lessonFromDeps } from '../agents/lessonHandoff.js';
+import { isLessonName } from '../agents/agentRules.js';
 
 /** A DLL/DLP just written: its lesson for the next agents, and the next steps in the reply. */
 function lessonHandoff(spec, files, docType) {
@@ -94,10 +95,9 @@ function savedNote(file, originalName) {
  * and Test Maker find the newest one in the Lesson Plan Maker's folder on a later day.
  * kind: 'dll' | 'dlp' (other documents keep their title).
  */
-const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?logs?|daily lesson|banghay)\b/i;
 function lessonFileBase(title, kind) {
   const label = { dll: 'DLL', dlp: 'DLP' }[kind];
-  return label && !LESSON_NAME.test(String(title || '').replace(/[_-]+/g, ' ')) ? slug(`${label} - ${title}`) : slug(title);
+  return label && !isLessonName(title) ? slug(`${label} - ${title}`) : slug(title);
 }
 
 function slug(s, max = 60) {
@@ -561,15 +561,35 @@ export const TOOLS = {
       report(paths.length ? 'Reading the source files…' : 'Planning the slides…');
       const { text, visionParts } = await gatherSourceText(paths, ctx, handedBudget(deps));
       report('Writing the slides…');
-      const raw = await ctx.llm({
+      const want = numberOr(slideCount, 10);
+      const prompt = `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (the lesson's objectives, in learner-friendly words), then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each.\n` : ''}About ${want} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`;
+      // The teacher sees the deck grow ("Writing slide 4 of about 10…") while the AI writes it.
+      let shown = 0;
+      const onText = (full) => {
+        const n = (String(full).match(/"layout"\s*:/g) || []).length;
+        if (n > shown) {
+          shown = n;
+          report(`Writing slide ${n} of about ${want}…`);
+        }
+      };
+      const write = (extra = '') => ctx.llm({
         system: `You create clear, engaging DepEd classroom slide decks (MATATAG-aligned). Short bullets (max 6 per slide, max 12 words each), age-appropriate language, include an activity slide, a generalization slide and a short check-for-understanding slide.\n${GROUNDING_RULES}`,
-        prompt: `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (the lesson's objectives, in learner-friendly words), then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each.\n` : ''}About ${numberOr(slideCount, 10)} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`,
+        prompt: `${prompt}${extra}`,
         parts: visionParts,
         json: true,
         maxTokens: 8192,
+        onText,
       });
-      const checkedSlides = verifySpec(ctx.masker.unmask(raw), { allowedText: allowedTextFor(ctx, topic, instructions, text), knownNames: ctx.masker.names() });
-      const spec = normalizeSlidesSpec(checkedSlides.spec);
+      const deck = (raw) => {
+        const checked = verifySpec(ctx.masker.unmask(raw), { allowedText: allowedTextFor(ctx, topic, instructions, text), knownNames: ctx.masker.names() });
+        return { checked, spec: normalizeSlidesSpec(checked.spec) };
+      };
+      let { checked: checkedSlides, spec } = deck(await write());
+      // No slides in the reply: once more, saying what was wrong (not the same request again).
+      if (!spec.slides.length) {
+        report('Writing the slides again…');
+        ({ checked: checkedSlides, spec } = deck(await write(`\n\nYour last reply had no slides. Return the "slides" array with about ${want} slides.`)));
+      }
       if (!spec.slides.length) throw new Error('The AI returned no slides. Please try again.');
       report('Building the PowerPoint…');
       const { buildPptx } = await import('../generators/pptxFromSpec.js');

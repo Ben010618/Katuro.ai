@@ -23,6 +23,8 @@ import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, t
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, isInRecords, readinessText } from '../records/classRecords.js';
 import { inRobotFolder } from '../agents/roster.js';
+import { isLessonName, isLessonLogName } from '../agents/agentRules.js';
+import { lessonFromParsed } from '../agents/lessonHandoff.js';
 
 /**
  * The records rule: nothing is recorded into a class record in Records/ unless every learner
@@ -552,8 +554,8 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 150, maxChars: 30000 }))
   use_template: {
     label: 'Make from template',
     description: "Make a NEW Word document from the teacher's own Word template (usually in the Templates folder: lesson plan/DLP/DLL, project proposal, letter, report, certificate…). The template is copied: its exact page size, margins, fonts, sizes, headers/footers, logos and tables stay; only the content is written for the new request (paragraphs and table rows added or removed as needed). The template file itself never changes.",
-    args: '{ "templatePath": string (a .docx), "instructions": string, "title"?: string, "sourcePaths"?: [string] }',
-    async run({ templatePath, instructions = '', title, sourcePaths = [] }, ctx, report) {
+    args: '{ "templatePath": string (a .docx), "instructions": string, "title"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string }',
+    async run({ templatePath, instructions = '', title, sourcePaths = [], subject = '', gradeLevel = '' }, ctx, report) {
       if (!/\.docx$/i.test(String(templatePath || ''))) throw new Error('Templates for new documents are Word files (.docx). Save the template as .docx in the Templates folder.');
       const name = templatePath.split('/').pop();
       report(`Reading the template ${name}…`);
@@ -596,14 +598,22 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 200, maxChars: 40000 }))
       report('Saving the new document…');
       const docTitle = String(title || ctx.masker.unmask(raw?.title || '') || name.replace(/\.docx$/i, '')).trim();
       // A lesson plan from the teacher's template is named as one (the next robots look for it).
-      const words = name.replace(/[_-]+/g, ' ');
-      const kind = /\b(dll|lesson ?log|daily lesson log)\b/i.test(words) ? 'dll' : /\b(dlp|lesson ?plan|banghay)\b/i.test(words) ? 'dlp' : '';
+      const kind = !isLessonName(name) ? '' : isLessonLogName(name) ? 'dll' : 'dlp';
       const file = await ctx.saveOutput(`${lessonFileBase(docTitle, kind)}.docx`, res.bytes, 'docx');
       const warnings = res.skipped.length ? [`${res.skipped.length} part(s) of the template were left as they were (special content such as pictures, equations or fields, or a change that did not fit the layout). Check them in Word.`] : [];
+      // A lesson plan hands its lesson to the slides and test after it, as a written DLL does.
+      let lesson = null;
+      if (kind) {
+        try {
+          const found = lessonFromParsed(await ctx.readParsed(file.path), { path: file.path });
+          if (found) lesson = { ...found, title: docTitle, subject: String(subject || ''), gradeLevel: String(gradeLevel || '') };
+        } catch { /* the next robots look for it in the Lesson Plan Maker's folder instead */ }
+      }
       return {
         summary: `Made ${file.name} from your template ${name}: same layout, fonts and margins, new content.`,
         warnings,
         artifacts: [{ type: 'files', title: docTitle, subtitle: `From the template ${name}`, files: [file] }],
+        ...(lesson ? { data: { lesson } } : {}),
       };
     },
   },

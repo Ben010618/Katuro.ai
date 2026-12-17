@@ -39,13 +39,13 @@ import { dataUrlBytes } from '../signature.js';
 import { getPersona, timeOfDay } from '../personas.js';
 import { formKnowledgeFor, talksAboutGrades } from '../knowledge/schoolForms.js';
 import { gradingRulesBrief } from '../knowledge/gradingRules.js';
-import { firstMissingDetails } from './requiredDetails.js';
+import { firstMissingDetails, classInText } from './requiredDetails.js';
 import { calendarContext, calendarFacts } from '../knowledge/schoolCalendar.js';
 import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
-import { applyAgentRules, classFolderOf, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, classFolderOf, isLessonName, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
@@ -205,24 +205,29 @@ function hashString(str) {
 
 // ── The front door: one request, wired together ──────────────
 const MAKERS = new Set(['write_document', 'use_template', 'make_slides', 'make_test']);
-/** References the teacher attaches: not a class record (data) and not a template (it is filled, not read). */
-const isReference = (p) => !/\.(xlsx|xlsm|xls|csv)$/i.test(p) && !/^templates\//i.test(p);
+const LESSON_TYPES = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
+/** A maker whose work belongs to a class (a letter or a report keeps its own place). */
+const classWork = (t) => t.tool === 'make_slides'
+  || (t.tool === 'write_document' && LESSON_TYPES.has(t.args?.docType))
+  || (t.tool === 'use_template' && isLessonName(String(t.args?.templatePath || '').split('/').pop()));
 
 /**
  * The makers of one request work as one team (in place, before they run):
- *  - one class: a maker the planner left without a subject and grade takes the request's, so the
- *    DLL, its slides and its test land in the same class's folders;
+ *  - one class: a lesson plan or slides the planner left without a subject and grade take the
+ *    request's (another task's, else the class the teacher named), so they share the class's folders;
  *  - the teacher's references: files attached to the request are every maker's sources when the
  *    planner named none (the Doc Processing Head takes them in once, every robot gets them).
  */
-export function wireMakers(tasks = [], attachedPaths = []) {
+export function wireMakers(tasks = [], attachedPaths = [], prompt = '') {
   const makers = tasks.filter((t) => MAKERS.has(t.tool));
-  const known = makers.map((t) => t.args || {}).find((a) => a.subject && a.gradeLevel);
-  const refs = attachedPaths.filter(isReference);
+  const known = makers.map((t) => t.args || {}).find((a) => a.subject && a.gradeLevel) || classInText(prompt);
+  // References: not a class record or other sheet (data), not a template (it is filled, not read).
+  const templates = new Set(tasks.map((t) => t.args?.templatePath).filter(Boolean));
+  const refs = attachedPaths.filter((p) => !/\.(xlsx|xlsm|xls|csv)$/i.test(p) && !/^templates\//i.test(p) && !templates.has(p));
   for (const t of makers) {
     const a = t.args || (t.args = {});
-    if (known && !a.subject && !a.gradeLevel && !a.recordPath) Object.assign(a, { subject: known.subject, gradeLevel: known.gradeLevel });
-    const own = new Set([a.lessonPath, a.templatePath, a.recordPath].filter(Boolean));
+    if (known && classWork(t) && !a.subject && !a.gradeLevel) Object.assign(a, { subject: known.subject, gradeLevel: known.gradeLevel });
+    const own = new Set([a.lessonPath, a.recordPath].filter(Boolean));
     const mine = refs.filter((p) => !own.has(p));
     if (mine.length && !(a.sourcePaths || []).length) a.sourcePaths = mine;
   }
@@ -527,7 +532,7 @@ export async function runDeskAgentTurn({
 
   // ── 1c. Think before acting: required details (code), then ask when unsure, confirm big jobs ──
   // The front door first: one class and the attached references for every maker (kept in an approved plan too).
-  wireMakers(tasks, attachedPaths);
+  wireMakers(tasks, attachedPaths, prompt);
   const records = flat.map((f) => f.path).filter(isClassRecordPath);
   const decision = decideAction({ tasks, check, prompt, history, teacher, records, confirmed: Boolean(confirmedPlan), autoApprove });
   if (decision.action === 'ask' && decision.gap) {
