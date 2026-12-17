@@ -23,7 +23,8 @@ import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, t
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, isInRecords, readinessText } from '../records/classRecords.js';
 import { inRobotFolder } from '../agents/roster.js';
-import { isLessonName, isLessonLogName } from '../agents/agentRules.js';
+import { lessonTemplateKind } from '../agents/agentRules.js';
+import { readDocument } from '../readers/index.js';
 import { lessonFromParsed } from '../agents/lessonHandoff.js';
 
 /**
@@ -598,14 +599,14 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 200, maxChars: 40000 }))
       report('Saving the new document…');
       const docTitle = String(title || ctx.masker.unmask(raw?.title || '') || name.replace(/\.docx$/i, '')).trim();
       // A lesson plan from the teacher's template is named as one (the next robots look for it).
-      const kind = !isLessonName(name) ? '' : isLessonLogName(name) ? 'dll' : 'dlp';
+      const kind = lessonTemplateKind({ templatePath, instructions });
       const file = await ctx.saveOutput(`${lessonFileBase(docTitle, kind)}.docx`, res.bytes, 'docx');
       const warnings = res.skipped.length ? [`${res.skipped.length} part(s) of the template were left as they were (special content such as pictures, equations or fields, or a change that did not fit the layout). Check them in Word.`] : [];
       // A lesson plan hands its lesson to the slides and test after it, as a written DLL does.
       let lesson = null;
       if (kind) {
         try {
-          const found = lessonFromParsed(await ctx.readParsed(file.path), { path: file.path });
+          const found = lessonFromParsed(await readDocument({ bytes: res.bytes, name: file.name }), { path: file.path });
           if (found) lesson = { ...found, title: docTitle, subject: String(subject || ''), gradeLevel: String(gradeLevel || '') };
         } catch { /* the next robots look for it in the Lesson Plan Maker's folder instead */ }
       }

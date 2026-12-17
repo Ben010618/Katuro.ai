@@ -8,7 +8,8 @@
 import { matchLearningArea, gradeNumber } from '../knowledge/gradingRules.js';
 import { classNameOfRecord } from '../records/classRecords.js';
 
-const LESSON_DOCS = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
+/** Documents for a class's lessons (they need its learning area and grade; they go in its folders). */
+export const LESSON_DOCS = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
 const DOC_NAMES = { dll: 'Daily Lesson Log', dlp: 'lesson plan', tos_test: 'test and TOS', quiz: 'quiz', worksheet: 'worksheet' };
 
 /** "Grade 7", "G7", "Gr. 10", "Kinder" in free text → number (0 = Kindergarten) or null. */
@@ -53,7 +54,7 @@ export function gradeNearSubject(text) {
 export function classInText(text) {
   const subject = subjectInText(text);
   const grade = gradeInText(text) ?? gradeNearSubject(text);
-  return subject && grade !== null ? { subject, gradeLevel: `Grade ${grade}` } : null;
+  return subject && grade !== null ? { subject, gradeLevel: grade === 0 ? 'Kinder' : `Grade ${grade}` } : null;
 }
 
 /** What the teacher actually wrote: this message and their last few messages. */

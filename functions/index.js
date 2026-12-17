@@ -1605,6 +1605,8 @@ async function streamGeminiToClient(key, contents, res, { temperature, maxTokens
       return { result: { text: parser.text, finishReason: parser.finishReason } };
     }
     console.error(`[streamGemini] ${activeModel} broke mid-stream (${err?.message})`);
+    // Too slow to finish in its budget (a pro model on a long deck): the next calls skip it for a while.
+    if (timeoutSignal.aborted && preferPro) benchModel(activeModel, CONGESTED_COOLDOWN_MS);
     throw midStreamError(
       timeoutSignal.aborted
         ? `The AI stopped responding mid-reply (${activeModel}). Please try again.`
@@ -1904,7 +1906,8 @@ exports.generateAI = onCall(
         maxTokens: clampedMaxTokens,
         responseMimeType,
         preferLite,
-        preferPro,
+        // The stream already tried the pro model: the non-streaming call does not try it again.
+        preferPro: preferPro && !overallDeadlineAt,
         ...(overallDeadlineAt ? { overallDeadlineAt } : {}),
       });
     } catch (geminiErr) {

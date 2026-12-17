@@ -567,7 +567,8 @@ export const TOOLS = {
       let shown = 0;
       const onText = (full) => {
         const n = (String(full).match(/"layout"\s*:/g) || []).length;
-        if (n > shown) {
+        // Any change, also back down: a retry starts its reply (and the count) again.
+        if (n && n !== shown) {
           shown = n;
           report(`Writing slide ${n} of about ${want}…`);
         }

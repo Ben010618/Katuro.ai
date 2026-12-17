@@ -205,11 +205,11 @@ export function lessonPlaces(cls) {
  * test behind the lookup (latestLessonPath), the file names (tools lessonFileBase) and templates.
  * KaTuro's own file names use "_" for spaces (DLL_Science_7_Week_3.docx).
  */
-// No word end after the name, so names run together still count ("LessonPlan.docx", "DLPTemplate.docx").
-const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?logs?|daily lesson|banghay)/i;
+// Names run together still count ("LessonPlan.docx", "DLPTemplate.docx"); "Lesson Logistics" does not.
+const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?logs?\b|daily lesson|banghay)/i;
 export const isLessonName = (name) => LESSON_NAME.test(String(name || '').replace(/[_-]+/g, ' '));
 /** A daily lesson LOG (DLL), not a detailed plan (DLP), by its name. */
-export const isLessonLogName = (name) => /\b(dll|lesson ?logs?|daily lesson)/i.test(String(name || '').replace(/[_-]+/g, ' '));
+export const isLessonLogName = (name) => /\b(dll|lesson ?logs?\b|daily lesson logs?\b)/i.test(String(name || '').replace(/[_-]+/g, ' '));
 
 /** The newest lesson plan (DLL or DLP) right in a folder, or ''. Files: paths or { path, lastModified }. */
 export function latestLessonPath(files = [], folder = '') {
@@ -249,7 +249,13 @@ const LANGUAGE = {
 const LESSON_TYPES = new Set(['dll', 'dlp']);
 const has = (v) => v !== undefined && v !== null && v !== '';
 /** A template job is a lesson plan only when its template or words say so (not a letter or certificate). */
-const isLessonTemplate = (args) => isLessonName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`);
+/** A use_template job that makes a lesson plan: by the template's name or the job's words. */
+export const isLessonTemplate = (args = {}) => isLessonName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`);
+/** That lesson plan's kind: 'dll' (a log), 'dlp', or '' when the job is not a lesson plan. */
+export const lessonTemplateKind = (args = {}) => {
+  if (!isLessonTemplate(args)) return '';
+  return isLessonLogName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`) ? 'dll' : 'dlp';
+};
 
 /**
  * The job's arguments with the robot's rules filled in where the teacher (or the planner) said

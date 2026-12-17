@@ -39,13 +39,13 @@ import { dataUrlBytes } from '../signature.js';
 import { getPersona, timeOfDay } from '../personas.js';
 import { formKnowledgeFor, talksAboutGrades } from '../knowledge/schoolForms.js';
 import { gradingRulesBrief } from '../knowledge/gradingRules.js';
-import { firstMissingDetails, classInText } from './requiredDetails.js';
+import { firstMissingDetails, classInText, LESSON_DOCS } from './requiredDetails.js';
 import { calendarContext, calendarFacts } from '../knowledge/schoolCalendar.js';
 import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
-import { applyAgentRules, classFolderOf, isLessonName, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, classFolderOf, isLessonTemplate, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
@@ -205,11 +205,10 @@ function hashString(str) {
 
 // ── The front door: one request, wired together ──────────────
 const MAKERS = new Set(['write_document', 'use_template', 'make_slides', 'make_test']);
-const LESSON_TYPES = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
 /** A maker whose work belongs to a class (a letter or a report keeps its own place). */
 const classWork = (t) => t.tool === 'make_slides'
-  || (t.tool === 'write_document' && LESSON_TYPES.has(t.args?.docType))
-  || (t.tool === 'use_template' && isLessonName(String(t.args?.templatePath || '').split('/').pop()));
+  || (t.tool === 'write_document' && LESSON_DOCS.has(t.args?.docType))
+  || (t.tool === 'use_template' && isLessonTemplate(t.args));
 
 /**
  * The makers of one request work as one team (in place, before they run):

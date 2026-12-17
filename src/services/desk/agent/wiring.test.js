@@ -6,11 +6,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { callGeminiProxy } from '../../geminiConfig';
 import { wireMakers } from './deskAgent';
-import { missingDetails } from './requiredDetails';
+import { missingDetails, classInText } from './requiredDetails';
 import { lessonFileBase } from './tools';
 import { callDeskLLM } from './llm';
 import { classOfRobotFile } from '../agents/roster';
-import { latestLessonPath } from '../agents/agentRules';
+import { latestLessonPath, lessonTemplateKind } from '../agents/agentRules';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
@@ -49,6 +49,15 @@ describe('one request, one team', () => {
     const none = [{ id: 't1', tool: 'make_slides', args: {} }];
     wireMakers(none, [], 'make slides about volcanoes');
     expect(none[0].args.subject).toBeUndefined();
+  });
+
+  it('lesson templates: a Daily Lesson Plan is a DLP, a Lesson Logistics memo is no lesson; Kinder is a class', () => {
+    expect(lessonTemplateKind({ templatePath: 'Templates/Daily Lesson Plan.docx' })).toBe('dlp');
+    expect(lessonTemplateKind({ templatePath: 'Templates/Daily_Lesson_Log.docx' })).toBe('dll');
+    expect(lessonTemplateKind({ templatePath: 'Templates/DLPTemplate.docx' })).toBe('dlp');
+    expect(lessonTemplateKind({ templatePath: 'Templates/My Format.docx', instructions: 'DLP for Science 7' })).toBe('dlp');
+    expect(lessonTemplateKind({ templatePath: 'Templates/Lesson Logistics Memo.docx' })).toBe('');
+    expect(classInText('slides for Kinder Math')).toEqual({ subject: expect.any(String), gradeLevel: 'Kinder' });
   });
 
   it('the class of a file in a robot\'s folder', () => {
