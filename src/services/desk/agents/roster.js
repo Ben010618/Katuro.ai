@@ -5,6 +5,8 @@
  * Pure data.
  */
 
+import { safeClassName } from './learnerLog.js';
+
 export const AGENTS = [
   {
     id: 'doc-processing',
@@ -139,12 +141,17 @@ export function robotLLMOptions(tool, opts = {}) {
  */
 export const robotFolder = (agent) => (agent ? `${agent.home}/${agent.name.en}` : '');
 export const ROBOT_FOLDERS = AGENTS.map(robotFolder);
-const folderName = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80);
 /** The folder a tool's new files go in: "Lessons/PowerPoint Maker/Science 7", or '' for the assistant's own tools. */
 export function robotFolderOf(tool, className = '') {
   const base = robotFolder(byTool.get(tool));
-  const cls = folderName(className);
+  const cls = safeClassName(className);
   return base && cls ? `${base}/${cls}` : base;
+}
+/** The class folder a robot's file sits in ("Lessons/Lesson Plan Maker/Science 7/DLL.docx" → "Science 7"), or ''. */
+export function classOfRobotFile(path) {
+  const parts = String(path || '').split('/');
+  const base = parts.slice(0, 2).join('/').toLowerCase();
+  return parts.length >= 4 && ROBOT_FOLDERS.some((f) => f.toLowerCase() === base) ? parts[2] : '';
 }
 /** True for a path inside a robot's folder (robots' work, not the teacher's own files). */
 export const inRobotFolder = (path) => {

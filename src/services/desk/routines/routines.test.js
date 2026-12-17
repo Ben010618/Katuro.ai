@@ -287,7 +287,7 @@ describe('running a routine', () => {
 
   it('"Ask me first" before a green card and its folder: nothing is made until yes; then saved there', async () => {
     const r = chain([['when.manual'], ['get.sheet', { path: 'Records/SF2 October.xlsx' }], ['ask.approve', {}], ['do.attendance', {}], ['save.folder', { folder: 'Reports' }]]);
-    const { deps, calls } = fake();
+    const { deps, calls } = fake({ check_attendance: { status: 'done', summary: 'ok', files: ['Reports/Absences.xlsx'] } });
     const waiting = await advanceRun(createRun(r), deps);
     expect(waiting.waiting.preview).toContain('Next: Find frequent absences');
     expect(calls).toHaveLength(0); // nothing made, nothing saved yet
@@ -298,6 +298,10 @@ describe('running a routine', () => {
     const no = await advanceRun(decideRun(await advanceRun(createRun(r), d2), false), d2);
     expect(no.steps.c4.status).toBe('skipped');
     expect(c2).toHaveLength(0); // "no": nothing written anywhere
+    // A robot that always saves in its own folder: the card says where the files really are.
+    const { deps: d3 } = fake({ check_attendance: { status: 'done', summary: 'ok', files: ['Records/Test Checker/Absences.xlsx'] } });
+    const own = await advanceRun(decideRun(await advanceRun(createRun(r), d3), true), d3);
+    expect(own.steps.c4.summary).toBe("1 file(s) stay in the robot's own folder (Records/Test Checker)");
   });
 
   it('a file a card names that is gone stops the card (never a different file with the same name)', async () => {

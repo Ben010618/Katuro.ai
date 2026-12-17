@@ -72,7 +72,7 @@ describe('hide learner details in a copy', () => {
     expect(res.content).toMatch(/Made Grade 5 Rizal \(privacy copy\)\.xlsx/);
     expect(res.content).toMatch(/names shown as Learner 1 to Learner 3; LRNs removed; cleared: Birthdate/);
     expect(res.content).toMatch(/I checked the copy: no learner names or LRNs are left/);
-    expect(res.content).toMatch(/privacy key \(keep private\)\.xlsx; keep it private/);
+    expect(res.content).toMatch(/privacy key \(keep private\)\.xlsx \(a folder the phone does not see\); keep it private/);
     const copy = res.createdFiles.find((f) => /privacy copy/.test(f.name));
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await readFileBytes(ws.handle, copy.path));
@@ -92,6 +92,7 @@ describe('hide learner details in a copy', () => {
     // The original file is exactly as it was.
     expect(Buffer.from(await readFileBytes(ws.handle, 'Grade 5 Rizal.xlsx')).equals(Buffer.from(original))).toBe(true);
     const key = res.createdFiles.find((f) => /privacy key/.test(f.name));
+    expect(key.path).toMatch(/^KaTuro Outputs\/Privacy keys\//); // hidden from the phone and routines
     const kb = XLSX.read(await readFileBytes(ws.handle, key.path));
     expect(XLSX.utils.sheet_to_json(kb.Sheets[kb.SheetNames[0]], { header: 1 }).flat()).toEqual(expect.arrayContaining(['Learner 1', 'Dela Cruz, Juan P.']));
   });

@@ -225,7 +225,12 @@ async function runCard(card, def, input, run, deps) {
       if (card.type === 'save.folder') {
         const from = parentOf(run.routine, card.id);
         const made = (from && run.steps[from]?.files) || [];
-        return { status: 'done', summary: made.length ? `Saved in ${s.folder}` : 'Nothing new to save' };
+        // Some robots always save in their own folder (the Test Maker's test folder): say where they are.
+        const dir = `${String(s.folder || '').toLowerCase()}/`;
+        const inIt = made.filter((p) => String(p).toLowerCase().startsWith(dir)).length;
+        const elsewhere = made.length - inIt;
+        const where = elsewhere ? `${elsewhere} file(s) stay in the robot's own folder (${String(made.find((p) => !String(p).toLowerCase().startsWith(dir))).split('/').slice(0, -1).join('/')})` : '';
+        return { status: 'done', summary: !made.length ? 'Nothing new to save' : [inIt ? `Saved in ${s.folder}` : '', where].filter(Boolean).join('; ') };
       }
       if (card.type === 'save.notify') {
         const done = Object.values(run.steps).filter((x) => x.status === 'done' && x.summary).map((x) => x.summary);

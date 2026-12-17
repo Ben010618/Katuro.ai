@@ -32,7 +32,7 @@ import { base64ToBytes } from '../../../utils/bytes.js';
 import * as Org from './organizeFolder.js';
 import { runPool } from './pool.js';
 import { needsInfo } from './needsInfo.js';
-import { lessonFromSpec, findLesson, lessonBrief } from '../agents/lessonHandoff.js';
+import { lessonFromSpec, findLesson, lessonBrief, lessonFromDeps } from '../agents/lessonHandoff.js';
 
 /** A DLL/DLP just written: its lesson for the next agents, and the next steps in the reply. */
 function lessonHandoff(spec, files, docType) {
@@ -43,6 +43,9 @@ function lessonHandoff(spec, files, docType) {
   const name = docx?.name || 'this lesson plan';
   return { data: { lesson }, next: `Next: the PowerPoint Maker ("Make slides from ${name}") and the Test Maker ("Make a test for <class> from ${name}") follow its ${lesson.competencies.length ? 'competencies' : 'objectives'}.` };
 }
+
+/** Where privacy keys go: KaTuro Outputs is hidden from the phone, the file lists and routines. */
+const PRIVACY_KEYS_DIR = 'KaTuro Outputs/Privacy keys';
 
 const DOC_SPEC_GUIDE = `Return ONLY a JSON object (a "DocumentSpec"):
 {
@@ -86,6 +89,17 @@ function savedNote(file, originalName) {
     : `The original ${originalName} was backed up (${where}) and not changed.`;
 }
 
+/**
+ * A lesson plan's file name says what it is ("DLL_-_Photosynthesis.docx"), so the PowerPoint Maker
+ * and Test Maker find the newest one in the Lesson Plan Maker's folder on a later day.
+ * kind: 'dll' | 'dlp' (other documents keep their title).
+ */
+const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?logs?|daily lesson|banghay)\b/i;
+function lessonFileBase(title, kind) {
+  const label = { dll: 'DLL', dlp: 'DLP' }[kind];
+  return label && !LESSON_NAME.test(String(title || '').replace(/[_-]+/g, ' ')) ? slug(`${label} - ${title}`) : slug(title);
+}
+
 function slug(s, max = 60) {
   return String(s || 'KaTuro')
     .replace(/[\\/:*?"<>|]+/g, ' ')
@@ -110,6 +124,14 @@ function baseMeta(ctx, extra = []) {
 
 function headerFor(ctx) {
   return { deped: true, region: ctx.teacher.region || undefined, division: ctx.teacher.division || undefined, school: ctx.teacher.school || undefined };
+}
+
+/**
+ * Less of the sources when a robot this one waited for handed a lesson over: that lesson plan was
+ * written from the same sources just now, and its objectives come in the prompt (fewer tokens).
+ */
+function handedBudget(deps) {
+  return lessonFromDeps(deps) ? { perFile: 6000, total: 18000, maxVision: 2 } : undefined;
 }
 
 /**
@@ -462,7 +484,7 @@ export const TOOLS = {
           const checked = verifySpec(built.spec, { allowedText: allowedTextFor(ctx, instructions, curriculum, text), knownNames: ctx.masker.names() });
           const spec = normalizeDocumentSpec({ ...checked.spec, header: headerFor(ctx), signatures: teacherSignatures(ctx) });
           report('Building the file…');
-          const files = await saveDocumentOutputs(spec, slug(spec.title), formats, ctx);
+          const files = await saveDocumentOutputs(spec, lessonFileBase(spec.title, docType), formats, ctx);
           const hand = lessonHandoff(spec, files, docType);
           return { summary: [`Created ${files.map((f) => f.name).join(' and ')}`, hand.next].filter(Boolean).join('. '), warnings: [...built.warnings, ...checked.warnings], artifacts: [documentArtifact(spec, files, { docType })], ...(hand.data ? { data: hand.data } : {}) };
         } catch (err) {
@@ -499,7 +521,7 @@ export const TOOLS = {
       if (!spec.blocks.length) throw new Error('The AI returned an empty document. Please try again with more detail.');
       if (title) spec.title = title;
       report('Building the file…');
-      const files = await saveDocumentOutputs(spec, slug(spec.title), formats, ctx);
+      const files = await saveDocumentOutputs(spec, lessonFileBase(spec.title, docType), formats, ctx);
       const hand = lessonHandoff(spec, files, docType);
       return { summary: [`Created ${files.map((f) => f.name).join(' and ')}`, hand.next].filter(Boolean).join('. '), warnings: checked.warnings, artifacts: [documentArtifact(spec, files, { docType })], ...(hand.data ? { data: hand.data } : {}) };
     },
@@ -537,7 +559,7 @@ export const TOOLS = {
       // The lesson plan itself is read too (a file this turn just wrote is read from the disk).
       const paths = [...new Set([...sourcePaths, ...(lesson?.path ? [lesson.path] : [])])];
       report(paths.length ? 'Reading the source files…' : 'Planning the slides…');
-      const { text, visionParts } = await gatherSourceText(paths, ctx);
+      const { text, visionParts } = await gatherSourceText(paths, ctx, handedBudget(deps));
       report('Writing the slides…');
       const raw = await ctx.llm({
         system: `You create clear, engaging DepEd classroom slide decks (MATATAG-aligned). Short bullets (max 6 per slide, max 12 words each), age-appropriate language, include an activity slide, a generalization slide and a short check-for-understanding slide.\n${GROUNDING_RULES}`,
@@ -2359,13 +2381,14 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
           sheets: [{ name: 'Key', columns: [{ header: 'Shown as' }, { header: 'Learner' }, { header: 'LRN' }], rows: learners.map((l, i) => [matcher.labels[i], l.name, l.lrn || '']) }],
         });
         const { buildSheetWorkbook } = await import('../generators/xlsxWriters.js');
-        files.push(await ctx.saveOutput(`${base} privacy key (keep private).xlsx`, await buildSheetWorkbook(spec), 'xlsx'));
+        // The key stays out of the robot's folder (the phone and routines see those): KaTuro Outputs is hidden from both.
+        files.push(await ctx.saveOutput(`${base} privacy key (keep private).xlsx`, await buildSheetWorkbook(spec), 'xlsx', PRIVACY_KEYS_DIR));
       }
       const shownAs = !hideNames ? '' : mode === 'blank' ? 'names removed' : mode === 'initials' ? 'names shown as initials' : `names shown as Learner 1 to Learner ${learners.length}`;
       const parts = [shownAs, hideLrn && 'LRNs removed', extraColumns.length && `cleared: ${extraColumns.join(', ')}`].filter(Boolean).join('; ');
       const checked = ext === 'pdf' ? 'Please look over the copy before sharing.' : left ? `Warning: ${left} place(s) still look like a learner's name or LRN; please check the copy before sharing.` : 'I checked the copy: no learner names or LRNs are left in its text.';
       return {
-        summary: `Made ${files[0].name}: ${count} place(s) hidden (${parts}).${note} ${checked} Pictures inside the file (photos, signatures) are not changed. ${keepKey && files[1] ? `The key (who is who) is in ${files[1].name}; keep it private and do not send it with the copy. ` : ''}Your original file was not changed. Done by code; nothing was sent to the AI.`,
+        summary: `Made ${files[0].name}: ${count} place(s) hidden (${parts}).${note} ${checked} Pictures inside the file (photos, signatures) are not changed. ${keepKey && files[1] ? `The key (who is who) is in ${files[1].path} (a folder the phone does not see); keep it private and do not send it with the copy. ` : ''}Your original file was not changed. Done by code; nothing was sent to the AI.`,
         artifacts: [{ type: 'files', title: 'Privacy copy', subtitle: `${count} place(s) hidden`, files }],
       };
     },
@@ -2446,8 +2469,10 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 export {
   documentSpecToText,
   gatherSourceText,
+  handedBudget,
   base64ToBytes,
   slug,
+  lessonFileBase,
   extractTableWithAI,
   documentArtifact,
   saveDocumentOutputs,

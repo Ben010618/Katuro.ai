@@ -73,6 +73,11 @@ export const WHATS_NEW = [
         title: 'Each robot has its own folder',
         body: 'Every robot now saves its work in its own folder, one folder per class inside: Lessons › Lesson Plan Maker, PowerPoint Maker, Test Maker and Doc Processing Head; Records › Test Checker, Test Encoder and Intervention Teacher. No more dated or week folders. Point at a robot on the team screen to see what it does and open its folder.',
       },
+      {
+        target: 'team',
+        title: 'Your robots work as one team',
+        body: 'Give the Doc Processing Head your request and attach your references (module, book, LAS) once: every robot gets them. The lesson plan, its slides and its test land in the same class folders, the slides and test follow the lesson plan made just before them, and the test asks for its class and score column before anything starts.',
+      },
     ],
   },
   {

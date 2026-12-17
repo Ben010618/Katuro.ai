@@ -29,6 +29,7 @@ import { isInRecords, parseClassRecordFileName, classNameOfRecord } from '../des
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder } from '../desk/bubble/quiz.js';
 import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress } from '../desk/bubble/tests.js';
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
+import { inRobotFolder } from '../desk/agents/roster.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
 import { attendancePathFor, isAttendanceFile, newAttendanceWorkbook, readAttendance, writeAttendance, MARKS } from '../desk/records/attendance.js';
@@ -95,7 +96,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const files = await allFiles();
     const paths = new Set(files.map((f) => f.path));
     return files
-      .filter((f) => isInRecords(f.path) && RECORD_FILE.test(f.path) && !isWorkingCopy(f.path) && !isAttendanceFile(f.path) && !f.name.startsWith('~$'))
+      .filter((f) => isInRecords(f.path) && RECORD_FILE.test(f.path) && !isWorkingCopy(f.path) && !isAttendanceFile(f.path) && !inRobotFolder(f.path) && !f.name.startsWith('~$'))
       .map((f) => {
         // A record is edited in place (backup first). A "(KaTuro edit)" copy made by an earlier
         // version, or for a file outside Lessons/Records, holds the latest scores: work goes on there.

@@ -95,6 +95,11 @@ describe("each robot's rules", () => {
     expect(classFolderOf({ subject: 'science', gradeLevel: 'Grade 7' }, classes)).toBe('Science 7');
     expect(classFolderOf({ className: 'Grade 8 - A - Math' })).toBe('Grade 8 - A - Math');
     expect(classFolderOf({ instructions: 'a letter' })).toBe('');
+    // Not a class: a file whose name has three parts but no grade, or a class named loosely.
+    expect(classFolderOf({ targetPath: 'Records/SF2 - October - 2026.xlsx' })).toBe('');
+    expect(classFolderOf({ className: 'Grade 7 Rizal' })).toBe('');
+    expect(classFolderOf({ className: 'Grade 7 Rizal', subject: 'science', gradeLevel: '7' }, classes)).toBe('Science 7');
+    expect(classFolderOf({ className: 'Kinder - Sampaguita - Reading' })).toBe('Kinder - Sampaguita - Reading');
     // KaTuro's own file names ("_" for spaces) are found too.
     const W = 'Lessons/Lesson Plan Maker/Science 7';
     expect(latestLessonPath([`${W}/DLL_Science_7_Week_3.docx`], W)).toBe(`${W}/DLL_Science_7_Week_3.docx`);

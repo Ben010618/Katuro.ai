@@ -23,7 +23,7 @@ const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
 const cleanId = (id) => clean(id).slice(0, MAX_ID);
 const pct = (s) => Math.round((s.correct / s.total) * 100);
 
-/** A class name as a file or folder name (the learner log, the class's Interventions folder). */
+/** A class name as a file or folder name (the learner log, a robot's class folder). */
 export function safeClassName(className) {
   return clean(className).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 80).trim();
 }

@@ -175,6 +175,9 @@ async function proxyCall({ action, contents, json, maxTokens, temperature, isRet
  * Retries once on malformed JSON / truncation (marked isRetry so it doesn't burn a daily unit).
  * Throws AIUnavailableError when the gateway can't be reached at all.
  */
+/** The server's ceiling on one reply (functions MAX_TOKENS_CEILING). */
+const MAX_REPLY_TOKENS = 20000;
+
 export async function callDeskLLM({
   system,
   history,
@@ -209,6 +212,13 @@ export async function callDeskLLM({
           : parseErr;
         lastErr.rawText = text; // the readable part can still be shown (e.g. the planner's reply)
         lastErr.cutOff = finishReason === 'MAX_TOKENS';
+        // Cut off at the limit: the same request would be cut off again, so the retry gets more room
+        // (up to the server's ceiling); with no more room, stop rather than pay for the same reply.
+        if (lastErr.cutOff) {
+          const more = Math.min(Math.round(maxTokens * 1.5), MAX_REPLY_TOKENS);
+          if (more <= maxTokens) break;
+          maxTokens = more;
+        }
         continue;
       }
     } catch (err) {

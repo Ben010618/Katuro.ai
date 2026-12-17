@@ -19,18 +19,19 @@ import { planTransfer, compareTables, mapColumns, locationLabel } from '../under
 import { mapFromGrids } from '../understand/gridMap.js';
 import { sharedTemplateMemory } from '../understand/templateMemory.js';
 import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
-import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, needsInfo, gatherSourceText } from './tools.js';
+import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, isInRecords, readinessText } from '../records/classRecords.js';
+import { inRobotFolder } from '../agents/roster.js';
 
 /**
  * The records rule: nothing is recorded into a class record in Records/ unless every learner
  * has a clear full name and a 12-digit LRN (see records/classRecords.js). Files outside
- * Records/ are the teacher's own working papers and are not checked here.
+ * Records/, and robots' work in their own folders, are working papers and are not checked here.
  * Throws a NEEDS_INFO error listing what to fix; returns the check when the record is ready.
  */
 export async function requireReadyClassRecord(path, ctx, table) {
-  if (!isInRecords(path)) return null;
+  if (!isInRecords(path) || inRobotFolder(path)) return null;
   const t = table || pickTable((await understandFile(path, ctx)).data, 'class_record');
   const check = checkClassList(t?.learners || []);
   if (!check.ready) throw needsInfo(readinessText(path.split('/').pop(), check));
@@ -594,7 +595,10 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 200, maxChars: 40000 }))
       if (!res.applied.length) throw new Error('The template could not be filled (its layout is unusual). Ask me to write the document instead.');
       report('Saving the new document…');
       const docTitle = String(title || ctx.masker.unmask(raw?.title || '') || name.replace(/\.docx$/i, '')).trim();
-      const file = await ctx.saveOutput(`${slug(docTitle)}.docx`, res.bytes, 'docx');
+      // A lesson plan from the teacher's template is named as one (the next robots look for it).
+      const words = name.replace(/[_-]+/g, ' ');
+      const kind = /\b(dll|lesson ?log|daily lesson log)\b/i.test(words) ? 'dll' : /\b(dlp|lesson ?plan|banghay)\b/i.test(words) ? 'dlp' : '';
+      const file = await ctx.saveOutput(`${lessonFileBase(docTitle, kind)}.docx`, res.bytes, 'docx');
       const warnings = res.skipped.length ? [`${res.skipped.length} part(s) of the template were left as they were (special content such as pictures, equations or fields, or a change that did not fit the layout). Check them in Word.`] : [];
       return {
         summary: `Made ${file.name} from your template ${name}: same layout, fonts and margins, new content.`,

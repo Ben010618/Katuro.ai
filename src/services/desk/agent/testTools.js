@@ -15,7 +15,7 @@
 import { normalizeDocumentSpec } from '../docSpec.js';
 import { readClassRecord, columnLabelOf } from '../records/recordSheet.js';
 import { isClassRecordPath, classNameOfRecord, parseClassRecordFileName, checkClassList, readinessText } from '../records/classRecords.js';
-import { needsInfo, gatherSourceText, headerFor, teacherSignatures, baseMeta } from './tools.js';
+import { needsInfo, gatherSourceText, handedBudget, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
 import { readPlan } from './interventionTools.js';
@@ -178,7 +178,7 @@ export const TEST_TOOLS = {
 
       // 3. The questions (AI; the teacher's words masked), checked by code; one retry.
       report(sourcePaths.length ? `Reading ${sourcePaths.length} source file(s)…` : 'Writing the questions…');
-      const { text, visionParts } = await gatherSourceText(sourcePaths, ctx);
+      const { text, visionParts } = await gatherSourceText(sourcePaths, ctx, handedBudget(deps));
       const curriculum = ctx.curriculumHint(area, grade, `${topic} ${instructions}`);
       const letters = LETTERS.slice(0, k).join(', ');
       const ask = (fix = '') => ctx.llm({

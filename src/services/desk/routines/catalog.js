@@ -320,6 +320,8 @@ export const CARDS = [
     fields: [],
     // convert_to_pdf takes Word files and photos (not Excel): only those are given to it.
     toTasks: (s, input) => [{ tool: 'convert_to_pdf', args: input?.folder ? { folder: input.folder } : { paths: (input?.paths || []).filter((p) => TO_PDF.test(p)).slice(0, 40) } }],
+    // Slides and Excel files come in too (from the PowerPoint Maker, say): say so instead of failing.
+    ready: (s, input) => (input?.folder || (input?.paths || []).some((p) => TO_PDF.test(p)) ? '' : 'Only Word files and photos can be turned into PDF; the card before it gave none (PowerPoint and Excel files stay as they are).'),
     needsFiles: true,
   },
   {
@@ -383,7 +385,7 @@ export const CARDS = [
     // The Intervention Teacher: after scores are typed into a class record, or on a schedule for a chosen class.
     type: 'do.intervention', kind: 'do', icon: 'HeartHandshake', accepts: ['start', 'record'], gives: 'docs', keep: DOCS,
     label: { en: 'Plan the intervention', fil: 'Planuhin ang interbensyon' },
-    help: { en: 'Finds the learners below 75% on a skill in the tests recorded so far and writes an Intervention Plan (Interventions folder). Joined after "Type scores into my class record", it uses that class.', fil: 'Hinahanap ang mga mag-aaral na mababa sa 75% sa isang kasanayan sa mga naitalang test at sumusulat ng Intervention Plan (folder na Interventions). Kapag kasunod ng "I-type ang iskor sa class record ko", ang klaseng iyon ang gagamitin.' },
+    help: { en: 'Finds the learners below 75% on a skill in the tests recorded so far and writes an Intervention Plan (in the Intervention Teacher folder). Joined after "Type scores into my class record", it uses that class.', fil: 'Hinahanap ang mga mag-aaral na mababa sa 75% sa isang kasanayan sa mga naitalang test at sumusulat ng Intervention Plan (sa folder ng Intervention Teacher). Kapag kasunod ng "I-type ang iskor sa class record ko", ang klaseng iyon ang gagamitin.' },
     fields: [
       F.file('recordPath', 'Class record (not needed after typing scores)', 'Class record (hindi kailangan kung kasunod ng pag-type ng iskor)', RECORD, { records: true }),
     ],

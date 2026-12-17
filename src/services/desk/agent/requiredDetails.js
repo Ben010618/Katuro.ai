@@ -56,11 +56,11 @@ function teacherWords(prompt, history) {
 
 /**
  * What a task still needs. → null, or { question, missing: [string], choices: [string] }.
- * `context` = { prompt, history, teacher: { teachingLoad, advisoryClass } }.
+ * `context` = { prompt, history, teacher: { teachingLoad, advisoryClass }, records (class record paths) }.
  * The learning area and grade must be in the teacher's own words (or the source files):
  * a value the AI filled in by itself, even from the profile, is not enough.
  */
-export function missingDetails(task, { prompt = '', history = [], teacher = {} } = {}) {
+export function missingDetails(task, { prompt = '', history = [], teacher = {}, records = [] } = {}) {
   const a = task?.args || {};
   if (task?.tool === 'write_document' && LESSON_DOCS.has(a.docType) && !(Array.isArray(a.sourcePaths) && a.sourcePaths.length)) {
     const text = teacherWords(prompt, history);
@@ -77,7 +77,18 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {} }
       choices,
     };
   }
-  if (task?.tool === 'make_slides' && !String(a.topic || '').trim()) {
+  // The test's class and score column, asked before any robot starts (not after the DLL and slides spent their AI calls).
+  if (task?.tool === 'make_test') {
+    const missing = [!String(a.recordPath || '').trim() && 'class', !String(a.column || '').trim() && 'score column'].filter(Boolean);
+    if (!missing.length) return null;
+    const names = (records || []).map((p) => String(p).split('/').pop().replace(/\.(xlsx|xlsm)$/i, '')).slice(0, 6);
+    const question = missing.length === 2
+      ? 'Which class is the test for, and where should its scores go (e.g. Written Work 3)?'
+      : missing[0] === 'class' ? 'Which class is the test for?' : 'Where should the test\'s scores go in the class record (e.g. Written Work 3)?';
+    return { question, missing, choices: missing[0] === 'class' ? names : [] };
+  }
+  // Slides after a lesson plan (or from one) take the lesson's topic.
+  if (task?.tool === 'make_slides' && !String(a.topic || '').trim() && !(task.dependsOn || []).length && !String(a.lessonPath || '').trim()) {
     return { question: 'What topic should the slides be about?', missing: ['topic'], choices: [] };
   }
   return null;

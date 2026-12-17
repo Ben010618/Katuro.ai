@@ -221,7 +221,10 @@ export function classFolderOf(args = {}, classes = []) {
     const rec = recordClass(args[k]);
     if (rec) return `${rec.gradeLevel} - ${rec.section} - ${rec.subject}`;
   }
-  if (typeof args.className === 'string' && args.className.trim()) return args.className.trim();
+  // A class named in words counts only as a full class name ("Grade 7 - Rizal - Science"), so one
+  // class never gets two folders ("Grade 7 Rizal" beside it).
+  const named = recordClass(args.className);
+  if (named) return `${named.gradeLevel} - ${named.section} - ${named.subject}`;
   const cls = classOf(args, classes);
   return cls ? classFolderName(cls) : '';
 }
@@ -284,11 +287,15 @@ export function applyAgentRules(tool, args = {}, env = {}) {
   return { args: out, ...extra };
 }
 
-/** "Grade 7 - Rizal - Science.xlsx" → { subject, gradeLevel } (Records' file name), or null. */
+/**
+ * "Grade 7 - Rizal - Science.xlsx" → { gradeLevel, section, subject } (Records' file name), or null.
+ * The first part must be a grade ("SF2 - October - 2026.xlsx" is not a class).
+ */
+const GRADE_PART = /^(grade\s*\d{1,2}|kinder(garten)?)$/i;
 function recordClass(path) {
-  const name = String(path || '').split('/').pop().replace(/\.[^.]+$/, '');
+  const name = String(path || '').split('/').pop().replace(/\.(xlsx|xlsm|docx|pdf|csv)$/i, '');
   const parts = name.split(' - ').map((p) => p.trim());
-  return parts.length === 3 && parts.every(Boolean) ? { gradeLevel: parts[0], section: parts[1], subject: parts[2] } : null;
+  return parts.length === 3 && parts.every(Boolean) && GRADE_PART.test(parts[0]) ? { gradeLevel: parts[0], section: parts[1], subject: parts[2] } : null;
 }
 
 /** The rules the planner should know (it plans; the tools fill the numbers in). '' when nothing is saved. */

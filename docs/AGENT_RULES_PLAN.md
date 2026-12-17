@@ -22,26 +22,32 @@ The teacher sets the rules **once**. They are saved and used for every job after
 | Lesson plan format | **The teacher's template in Templates, otherwise the DepEd DLL/DLP layout.** |
 | Test types | **Multiple choice, True or false, Matching type, Identification / essay.** |
 
-## 3. The folder plan (KaTuro prepares it)
+## 3. The folder plan (KaTuro prepares it) — changed in 1.32.0
+
+Each robot has its own folder, the container of its work, with one folder per class inside.
 
 ```
 Documents/KaTuro/
   Lessons/
-    Math 7/                         one folder per class (from My classes)
-      Q2 Week 3/                    one folder per quarter week
-        DLL - Math 7 - Q2 Week 3.docx       Lesson Plan Maker
-        Slides - Adding Fractions.pptx      PowerPoint Maker
-        Test - Adding Fractions/            Test Maker (test, key, bubble sheets)
-      Materials/                    the teacher's own sources for this class (books, modules, LAS)
+    Doc Processing Head/<class>/    papers it made or tidied
+    Lesson Plan Maker/<class>/      DLL / DLP (the PowerPoint and Test Makers read the newest one)
+    PowerPoint Maker/<class>/       slides and handouts
+    Test Maker/<class>/<test>/      test, key, TOS, bubble sheets
+    <class>/Materials/              optional: the teacher's own books, modules, LAS (read, never made)
+  Records/                          E-Class Records stay here, as before
+    Learner Progress/               mastery per learner (data)
+    Test Checker/<class>/           checks, item analyses
+    Test Encoder/<class>/           sheets it made
+    Intervention Teacher/<class>/   intervention plans and remedial slips
   Templates/                        the teacher's DLL / DLP / test templates (cloned, never edited)
-  Records/                          E-Class Records (Test Encoder)
-  Inbox/                            new papers and memos (Doc Processing Head)
-  Interventions/                    intervention plans (Intervention Teacher)
+  Inbox/                            new papers and memos
 ```
 
-- The class folders and their **Materials** folder are made when a class is added in **My classes**; the week folder is made the first time a job needs it.
-- The **lesson, slides and test of one week sit together**, so the PowerPoint Maker and Test Maker find the DLL without being told. This answers "the same folder where the DLL comes from?": **yes**.
-- Tests made before Phase 6 stay in `Lessons/Tests/…`; the phone still finds them. Only new tests go in the week folder.
+- `<class>` is the class record's name ("Grade 7 - Rizal - Science") when the job names one, else the subject and grade from My classes ("Science 7"); work with no class stays in the robot's folder.
+- Files in robot folders are robots' work, never class records: the phone's class list and "record scores" skip them.
+- Privacy keys (who is who in a privacy copy) go to `KaTuro Outputs/Privacy keys`, which the phone and routines do not see.
+- Outside the KaTuro folder, work goes to `KaTuro Outputs/<date>` as before.
+- Older places are still read: tests in `Lessons/Tests/…`, plans in `Interventions/…`. Dated, week and `Lesson Prep` folders are no longer made.
 
 ## 4. Each robot's rules
 
@@ -59,7 +65,7 @@ Each rule has a default, so a teacher who just clicks **Save** still gets good w
 | | Minutes per meeting | from My classes (e.g. 50) |
 | | Language | English / Filipino / mixed (by subject) |
 | | Objectives | measurable (Bloom verbs), 3 per lesson |
-| Saves to | Week folder | `Lessons/<class>/Q<n> Week <w>/` |
+| Saves to | Its own folder | `Lessons/Lesson Plan Maker/<class>/` |
 | | Files | Word (.docx), PDF optional |
 | Hands off to | PowerPoint Maker and Test Maker | "Make slides / a test from this?" button |
 
@@ -75,7 +81,7 @@ Each rule has a default, so a teacher who just clicks **Save** still gets good w
 | | Teacher notes | on |
 | | Handout | off (on → a printable handout too) |
 | | Look | KaTuro theme / a .pptx design in Templates |
-| Saves to | The same week folder | `Slides - <topic>.pptx` |
+| Saves to | `Lessons/PowerPoint Maker/<class>/` | `Slides - <topic>.pptx` |
 
 ### Test Maker
 
@@ -93,7 +99,7 @@ Each rule has a default, so a teacher who just clicks **Save** still gets good w
 | | Difficulty mix | easy 60 / average 30 / hard 10 |
 | | Paper size | A4 |
 | | Score column | asked once per test (e.g. "Written Work 3") |
-| Saves to | The same week folder | `Test - <title>/` with the test (Word), key (Word), bubble sheets (PDF) |
+| Saves to | `Lessons/Test Maker/<class>/` | `<title>/` with the test (Word), key (Word), bubble sheets (PDF) |
 
 Bubble sheets cover **multiple choice, true or false and matching** (already supported since 1.28.0). **Identification and essay** answers are written on the test paper. The key lists the accepted answers and the essay rubric, and the Test Checker suggests those scores separately.
 
@@ -125,7 +131,7 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 | Follows | Mastery line | **75%** per skill |
 | | Plan length | 1 week |
 | | Re-test | the same skills, only the learners below the line |
-| Saves to | `Interventions/<class>/` | — |
+| Saves to | `Records/Intervention Teacher/<class>/` | — |
 
 ### Doc Processing Head
 
@@ -142,14 +148,14 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 - The robot cards on **My team** get a small **Rules** button, and the whole card is clickable. A robot that has never been set up shows **Set up** instead of **Ready**.
 - Clicking opens a panel in the KaTuro theme with three sections, **Gets info from**, **Follows these rules** and **Saves to**, each a short list of plain choices (switches, number boxes, folder pickers). No free text is needed.
 - **Save** stores the rules; **Back to defaults** resets one robot.
-- Folders show the real path (e.g. `Lessons › Math 7 › Q2 Week 3`) with a **Change** button.
+- Each robot's folder is shown as a fixed place (e.g. `Lessons › PowerPoint Maker › the class`); the team screen has an **Open its folder** button.
 - The rules must fit a narrow window and work with Ctrl +/−, like the rest of KaTuroDesk.
 
 ## 6. How the robots use the rules (for building)
 
 - The rules are saved per teacher in KaTuroDesk's settings (the same store as My classes), one object per robot with a version number so new rules get their defaults.
 - When the assistant plans a job, it is given the robot's rules. Each tool fills any missing argument from them: Test Maker's `choices`, `items` and parts; PowerPoint Maker's `animation` and `slideCount`; the save folder. A rule never overrides what the teacher says in the chat ("make it 30 items" wins over the saved 20).
-- The week folder is worked out from My classes and today's date (the quarter week). It is made only when a file is about to be saved there.
+- The class folder is worked out from the job (its class record, or subject and grade matched to My classes). It is made only when a file is about to be saved there.
 - Safety rules that already exist (ask before recording, back up first, never guess names, Templates never edited) show as **locked** rules, so the teacher sees them but cannot turn them off.
 - New in the Test Maker: **true or false, matching and identification/essay parts**, and the TOS.
 
@@ -164,16 +170,15 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 
 ## 8. Decided (2026-12-12)
 
-1. **Week folders:** quarter weeks ("Q2 Week 3") from the term dates in KaTuroDesk. When no term covers the date, the folder is "Week of <Monday's date>" (e.g. "Week of 2026-12-14").
+1. **Week folders** (replaced by robot folders in 1.32.0): quarter weeks ("Q2 Week 3") from the term dates in KaTuroDesk. When no term covers the date, the folder is "Week of <Monday's date>" (e.g. "Week of 2026-12-14").
 2. **Paper:** A4 only for tests and bubble sheets.
 3. **Rules:** one set per teacher for every robot. The Test Maker alone may differ per class (choices, parts), because grade levels test differently.
 
 ## 9. As built (2026-12-12)
 
-- **Code:** `src/services/desk/agents/agentRules.js` (the rules, defaults, class/week folders, rules into a job's arguments, the planner's brief), `src/services/desk/agent/testParts.js` (the Test Maker's parts, paper, key, rubric, TOS), `src/pages/desk/agents/AgentRulesPanel.jsx` (the Rules panel), the store's `agentRules`. Tests: `src/services/desk/agent/phase6.e2e.test.js`.
+- **Code:** `src/services/desk/agents/agentRules.js` (the rules, defaults, class folders, rules into a job's arguments, the planner's brief), `src/services/desk/agent/testParts.js` (the Test Maker's parts, paper, key, rubric, TOS), `src/pages/desk/agents/AgentRulesPanel.jsx` (the Rules panel), the store's `agentRules`. Tests: `src/services/desk/agent/phase6.e2e.test.js`.
 - **Where the rules act:** `deskAgent.js` fills each task's missing arguments from its robot's rules just before it runs (`withAgentRules`): the save folder, the week's lesson plan for slides and tests, a few matching files of the class's Materials folder, the slide count, animation and handout, the test parts and the TOS. What the planner or the teacher gave is never replaced.
-- **Week folders:** "Term 2 Week 3" counts weeks from the term's first Monday in the DepEd calendar KaTuroDesk knows; outside a term, "Week of <Monday>". One folder per subject and grade (all sections share their lessons). The Materials folder is made the first time a week folder is used.
-- **Lessons prepared in the background** (My classes → prepare tomorrow's lessons) still go to `Lesson Prep/…`, as before.
+- **Robot folders (1.32.0):** week folders, dated folders and `Lesson Prep/` were replaced by each robot's own folder (section 3). Lessons prepared in the background go to the Lesson Plan Maker's and PowerPoint Maker's folders.
 - **Shown, not changeable:** the Test Encoder's, Intervention Teacher's, Test Checker's and Doc Processing Head's safety rules and fixed places (ask before writing, back up first, never guess a name, the 75% line, names hidden from the AI, ask before moving). Those robots are always "Ready".
 - **Tests made before 1.30.0** stay in `Lessons/Tests/…`; the Tests list and the phone find a test by its `KaTuro bubble quiz.json` wherever it is.
 - **Identification and essay** are on the test paper only; the bubble sheet scores the objective items, and the reply says to add the written points.

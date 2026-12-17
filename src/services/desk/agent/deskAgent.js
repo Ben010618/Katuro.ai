@@ -44,9 +44,10 @@ import { calendarContext, calendarFacts } from '../knowledge/schoolCalendar.js';
 import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
-import { defaultOutputFolder, isKaturoHome } from '../records/classRecords.js';
+import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
 import { applyAgentRules, classFolderOf, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
-import { agentOfTool, robotLLMOptions } from '../agents/roster.js';
+import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
+import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
@@ -161,11 +162,11 @@ export function needsConfirmation(tasks) {
  * so the exam measures exactly what teachers get.
  * → { action: 'answer'|'run'|'ask'|'confirm', gap? }
  */
-export function decideAction({ tasks = [], check = null, prompt = '', history = [], teacher = {}, confirmed = false, autoApprove = false }) {
+export function decideAction({ tasks = [], check = null, prompt = '', history = [], teacher = {}, records = [], confirmed = false, autoApprove = false }) {
   if (!tasks.length) return { action: 'answer' };
   if (confirmed) return { action: 'run' };
   // Required details, checked by code (no AI tokens).
-  const gap = firstMissingDetails(tasks, { prompt, history, teacher });
+  const gap = firstMissingDetails(tasks, { prompt, history, teacher, records });
   if (gap) return { action: 'ask', gap };
   if (check && (check.confidence === 'low' || check.missing.length)) return { action: 'ask' };
   if (!autoApprove && tasks.some((t) => ALWAYS_CONFIRM.has(t.tool))) return { action: 'confirm' };
@@ -200,6 +201,32 @@ function hashString(str) {
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(36);
+}
+
+// ── The front door: one request, wired together ──────────────
+const MAKERS = new Set(['write_document', 'use_template', 'make_slides', 'make_test']);
+/** References the teacher attaches: not a class record (data) and not a template (it is filled, not read). */
+const isReference = (p) => !/\.(xlsx|xlsm|xls|csv)$/i.test(p) && !/^templates\//i.test(p);
+
+/**
+ * The makers of one request work as one team (in place, before they run):
+ *  - one class: a maker the planner left without a subject and grade takes the request's, so the
+ *    DLL, its slides and its test land in the same class's folders;
+ *  - the teacher's references: files attached to the request are every maker's sources when the
+ *    planner named none (the Doc Processing Head takes them in once, every robot gets them).
+ */
+export function wireMakers(tasks = [], attachedPaths = []) {
+  const makers = tasks.filter((t) => MAKERS.has(t.tool));
+  const known = makers.map((t) => t.args || {}).find((a) => a.subject && a.gradeLevel);
+  const refs = attachedPaths.filter(isReference);
+  for (const t of makers) {
+    const a = t.args || (t.args = {});
+    if (known && !a.subject && !a.gradeLevel && !a.recordPath) Object.assign(a, { subject: known.subject, gradeLevel: known.gradeLevel });
+    const own = new Set([a.lessonPath, a.templatePath, a.recordPath].filter(Boolean));
+    const mine = refs.filter((p) => !own.has(p));
+    if (mine.length && !(a.sourcePaths || []).length) a.sourcePaths = mine;
+  }
+  return tasks;
 }
 
 function answerKey({ prompt, personaId, workspace, tree, attachedPaths, activePath, history, voice = false }) {
@@ -499,7 +526,10 @@ export async function runDeskAgentTurn({
   }
 
   // ── 1c. Think before acting: required details (code), then ask when unsure, confirm big jobs ──
-  const decision = decideAction({ tasks, check, prompt, history, teacher, confirmed: Boolean(confirmedPlan), autoApprove });
+  // The front door first: one class and the attached references for every maker (kept in an approved plan too).
+  wireMakers(tasks, attachedPaths);
+  const records = flat.map((f) => f.path).filter(isClassRecordPath);
+  const decision = decideAction({ tasks, check, prompt, history, teacher, records, confirmed: Boolean(confirmedPlan), autoApprove });
   if (decision.action === 'ask' && decision.gap) {
     const content = `**Needs your input** — ${decision.gap.question}`; // the plan's "doing it now" reply is dropped: nothing runs yet
     return { content, steps: [], artifacts: [], createdFiles: [], aiOffline: null, choices: decision.gap.choices, asked: true };
@@ -529,11 +559,14 @@ export async function runDeskAgentTurn({
    * A task's arguments with its robot's rules filled in (KaturoBot Automation), the class's latest
    * lesson plan (slides and tests) and a few files of the class's Materials folder. → { args }
    */
-  async function withAgentRules(task) {
+  async function withAgentRules(task, handed) {
     const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
     const args = ruled.args;
-    if (ruled.findLessonIn && !(task.dependsOn || []).length) {
-      const found = latestLessonPath(ctx.allFiles(), ruled.findLessonIn);
+    // The class's latest lesson plan, unless a robot this one waited for handed its lesson over.
+    // A plan saved earlier in this turn counts too (a template DLL hands no lesson over).
+    if (ruled.findLessonIn && !handed && !args.lessonPath) {
+      const made = createdFiles.map((f, i) => ({ path: f.path, lastModified: Date.now() + i }));
+      const found = latestLessonPath([...ctx.allFiles(), ...made], ruled.findLessonIn);
       if (found) args.lessonPath = found;
     }
     if (ruled.materials) {
@@ -559,10 +592,15 @@ export async function runDeskAgentTurn({
       tasks,
       async (task, deps, report) => {
         const tool = TOOLS[task.tool];
-        const { args } = await withAgentRules(task);
+        const handed = lessonFromDeps(deps);
+        const { args } = await withAgentRules(task, handed);
+        // The class folder: the job's own class, else the class of the lesson it was handed.
+        const className = classFolderOf(args, ruleEnv.classes)
+          || (handed ? classFolderOf({ subject: handed.subject, gradeLevel: handed.gradeLevel }, ruleEnv.classes) : '')
+          || classOfRobotFile(args.lessonPath);
         const folder = typeof args.outputFolder === 'string'
           ? args.outputFolder.replace(/^\/+|\/+$/g, '')
-          : home ? outputPlace(task.tool, classFolderOf(args, ruleEnv.classes)) : null;
+          : home ? outputPlace(task.tool, className) : null;
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         // Each robot's AI power: lite and fast, more power for the PowerPoint Maker (roster.aiTierOf).

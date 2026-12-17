@@ -12,7 +12,7 @@ import { createVirtualWorkspace, readFileBytes, editsInPlace } from '../../local
 import { buildClassRecordWorkbook } from '../generators/xlsxWriters.js';
 import {
   classRecordFileName, parseClassRecordFileName, gradeLabel, isInRecords, isKaturoHome,
-  unclearNameReason, checkClassList, readinessText, defaultOutputFolder,
+  unclearNameReason, checkClassList, readinessText, defaultOutputFolder, isClassRecordPath,
 } from './classRecords.js';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
@@ -36,6 +36,18 @@ describe('class record file names', () => {
     expect(classRecordFileName({ gradeLevel: 'G8', section: 'A/B', subject: 'TLE: ICT' })).toBe('Grade 8 - A B - TLE ICT.xlsx');
     expect(gradeLabel('Kinder')).toBe('Kinder');
     expect(() => classRecordFileName({ gradeLevel: '7', section: '', subject: 'Math' })).toThrow(/section/);
+  });
+
+  it("a robot's work in Records is not a class record (no one records scores into an item analysis)", () => {
+    expect(isClassRecordPath('Records/Grade 7 - Rizal - Science.xlsx')).toBe(true);
+    expect(isClassRecordPath('Records/SY 2025-2026/Grade 7 - Rizal - Science.xlsx')).toBe(true);
+    for (const p of [
+      'Records/Test Checker/Grade 7 - Rizal - Science/Item_Analysis_Quiz_1.xlsx',
+      'Records/Test Encoder/Grade 7 - Rizal - Science/e-Class_Record_Science.xlsx',
+      'Records/intervention teacher/Grade 7 - Rizal - Science/Plan.xlsx',
+      'Records/KaTuro Outputs/2026-01-05/Grade_Check.xlsx',
+      'Records/Attendance/Grade 7 - Rizal - Science.xlsx',
+    ]) expect(isClassRecordPath(p)).toBe(false);
   });
 
   it('files in Lessons and Records of the KaTuro folder are edited in place (after a backup); everything else gets a copy', () => {
@@ -123,7 +135,7 @@ describe('default save places', () => {
     expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('Records/Test Encoder');
     expect(defaultOutputFolder('check_attendance', { home: true, date, className: 'Grade 7 - Rizal - Science' })).toBe('Records/Intervention Teacher/Grade 7 - Rizal - Science');
     expect(defaultOutputFolder('write_document', { home: true, date, className: 'Science 7' })).toBe('Lessons/Lesson Plan Maker/Science 7');
-    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('Lessons/PowerPoint Maker/Sci ence 7');
+    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('Lessons/PowerPoint Maker/Sci-ence- 7');
     expect(defaultOutputFolder('analyze_scores', { home: true, date })).toBe('Records/Test Checker');
     // The assistant's own tools have no robot folder.
     expect(defaultOutputFolder('search_files', { home: true, date })).toBe('KaTuro Outputs/2026-11-16');

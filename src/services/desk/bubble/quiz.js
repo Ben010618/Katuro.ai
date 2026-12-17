@@ -11,6 +11,7 @@
  * Nothing leaves the computer: no AI and no internet are used to check.
  */
 
+import { safeClassName } from '../agents/learnerLog.js';
 import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
 import { parseAnswerKey, scoreSheet, hardestItems } from '../generators/answerSheets.js';
 
@@ -36,7 +37,7 @@ const OLD_TESTS_ROOT = 'Lessons/Tests'; // tests made before 1.32.0
 export function quizFolder(quiz, { home = false, base = '' } = {}) {
   const root = String(base || '').replace(/^\/+|\/+$/g, '');
   if (home && root) return `${root}/Test - ${safeName(quiz.title) || 'Test'}`;
-  if (home && safeName(quiz.className)) return `${TESTS_ROOT}/${safeName(quiz.className)}/${safeName(quiz.title) || 'Test'}`;
+  if (home && safeClassName(quiz.className)) return `${TESTS_ROOT}/${safeClassName(quiz.className)}/${safeName(quiz.title) || 'Test'}`;
   const name = [safeName(quiz.title), safeName(quiz.section)].filter(Boolean).join(' - ');
   return `${QUIZ_ROOT}/${name || 'Quiz'}`;
 }
