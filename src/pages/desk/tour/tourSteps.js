@@ -66,6 +66,16 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.34.1',
+    steps: [
+      {
+        target: 'team',
+        title: 'Your own AI key comes first',
+        body: 'When you saved your own AI key, KaTuroDesk always asks it first and asks again when its service is busy for a moment. If it cannot answer, you see why (for example no credit left), not KaTuro\'s daily limit. With no internet, the work that needs no AI still runs.',
+      },
+    ],
+  },
+  {
     version: '1.34.0',
     steps: [
       {
