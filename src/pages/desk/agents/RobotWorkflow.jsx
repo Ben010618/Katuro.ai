@@ -1,7 +1,6 @@
 import { ArrowRight, FolderOpen, Workflow } from 'lucide-react';
 import AgentAvatar from './AgentAvatar';
-import { agentOfTool, agentName, robotFolder } from '../../../services/desk/agents/roster';
-import { useDeskStore } from '../../../store/deskStore';
+import { agentOfTool, agentName } from '../../../services/desk/agents/roster';
 
 // Each robot's light while it works on the request (a status color, the same in every theme).
 const LIGHT = {
@@ -27,11 +26,9 @@ function columnsOf(steps) {
 /**
  * KaturoBot Automation in the chat: when a request needs two or more robots, the workflow is drawn
  * as it runs: the robots one after another (left to right), each with its light, and once a robot
- * is done, the folder its work landed in (Lesson Plans, Slides, Tests…; in the KaTuro folder only:
- * elsewhere the work goes to KaTuro Outputs).
+ * is done, the folder it saved its work in (step.savedIn: Lesson Plans › Science 7, Tests…).
  */
 export default function RobotWorkflow({ steps }) {
-  const home = useDeskStore((s) => Boolean(s.workspace?.handle?.katuroHome));
   const robots = (steps || []).filter((s) => agentOfTool(s.tool));
   if (robots.length < 2) return null;
   const cols = columnsOf(robots);
@@ -58,10 +55,10 @@ export default function RobotWorkflow({ steps }) {
                         <span className={`inline-block h-1.5 w-1.5 rounded-full flex-none${light.pulse ? ' animate-pulse' : ''}`} style={{ backgroundColor: light.color }} aria-hidden="true" />
                         <span className="truncate">{light.en}</span>
                       </span>
-                      {home && s.status === 'done' && (
+                      {s.status === 'done' && s.savedIn && (
                         <span className="flex items-center gap-1 text-[10px] text-gray-500">
                           <FolderOpen size={10} aria-hidden="true" className="flex-none" />
-                          <span className="truncate">{robotFolder(agent)}</span>
+                          <span className="truncate" title={s.savedIn}>{s.savedIn.replace(/\//g, ' › ')}</span>
                         </span>
                       )}
                     </span>

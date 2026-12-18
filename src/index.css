@@ -573,7 +573,7 @@ h1, h2, h3, .doc-heading, .editorial-heading {
   -webkit-app-region: no-drag;
 }
 
-/* A full-screen layer (Routine Builder, dialogs). In the desktop window it starts below the
+/* A full-screen layer (dialogs, the team screen). In the desktop window it starts below the
    title bar strip, where Windows draws minimize / maximize / close and the window is dragged
    (--kt-titlebar is set by KaTuroDeskPage). While one is open the top bar is only the drag area. */
 .kt-layer {

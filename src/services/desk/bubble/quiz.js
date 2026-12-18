@@ -27,7 +27,7 @@ const safeName = (s) => clean(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\.+$/, 
 /** Tests made in the KaTuro folder: the Tests folder, Tests/<Class name>/<Test title>/. */
 export const TESTS_ROOT = 'Tests';
 // Where older versions put them (KaTuroDesk moves them into Tests; a test still there is found).
-const OLD_TESTS_ROOTS = ['Lessons/Tests', 'Tests'];
+const OLD_TESTS_ROOTS = ['Lessons/Tests', 'Lessons/Test Maker'];
 
 /**
  * The quiz's folder in the workspace. In the KaTuro folder (home), a quiz for a class

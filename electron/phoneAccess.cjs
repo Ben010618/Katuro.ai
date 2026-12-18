@@ -39,15 +39,27 @@ const outKey = (id) => `out:${id}`;
 
 function defaultLevel(key) {
   if (key === 'home:records') return 'view';
-  if (key === 'home:lessons' || key === 'home:inbox' || key === 'home:tests') return 'add';
+  if (key === 'home:lessons' || key === 'home:inbox') return 'add';
   return 'view';
 }
 const maxLevel = (key) => (key === homeKey(BACKUPS) ? 'view' : 'full');
 
-/** The level of `key` for a phone (its own setting, or the default), never above the folder's max. */
+// The robots' output folders were inside Records or Lessons before 1.33: until the teacher sets
+// one on its own, it follows that folder's level (Records hidden → learners' scores stay hidden).
+const FOLLOWS = Object.freeze({
+  'home:checked papers': 'home:records',
+  'home:score sheets': 'home:records',
+  'home:intervention plans': 'home:records',
+  'home:lesson plans': 'home:lessons',
+  'home:slides': 'home:lessons',
+  'home:tests': 'home:lessons',
+  'home:documents': 'home:lessons',
+});
+
+/** The level of `key` for a phone (its own setting, the folder it follows, or the default), never above the folder's max. */
 function levelFor(device, key) {
   const own = device?.access?.[key];
-  const level = validLevel(own) ? own : defaultLevel(key);
+  const level = validLevel(own) ? own : FOLLOWS[key] ? levelFor(device, FOLLOWS[key]) : defaultLevel(key);
   return rank(level) > rank(maxLevel(key)) ? maxLevel(key) : level;
 }
 

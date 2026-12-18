@@ -590,6 +590,7 @@ export async function runDeskAgentTurn({
   const lines = [];
   const extraReplies = [];
   const facts = []; // what each finished tool reported as data (the result's data, e.g. for tests and checks)
+  const savedIn = new Map(); // task id → the folder its work was saved in (the chat shows it)
 
   if (tasks.length) {
     const results = await runTaskGraph(
@@ -609,14 +610,20 @@ export async function runDeskAgentTurn({
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         // Each robot's AI power: lite and fast, more power for the PowerPoint Maker (roster.aiTierOf).
         const taskCtx = { ...ctx, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
-        if (folder) Object.assign(taskCtx, { saveOutput: (n, b, f, own) => ctx.saveOutput(n, b, f, own || folder), getOutputFolder: () => folder });
+        if (folder) {
+          Object.assign(taskCtx, {
+            saveOutput: (n, b, f, own) => { savedIn.set(task.id, own || folder); return ctx.saveOutput(n, b, f, own || folder); },
+            getOutputFolder: () => folder,
+          });
+        }
         return tool.run(args, taskCtx, report, deps);
       },
       {
         concurrency: TASK_CONCURRENCY,
         onChange: (list) => {
-          // after: the steps this one waits for (the chat draws the robots' chain from it, live).
-          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, after: tasks.find((t) => t.id === s.id)?.dependsOn || [], detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
+          // after: the steps this one waits for (the chat draws the robots' chain from it, live);
+          // savedIn: the folder the step really saved its work in (none when it saved nothing there).
+          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, after: tasks.find((t) => t.id === s.id)?.dependsOn || [], ...(savedIn.has(s.id) ? { savedIn: savedIn.get(s.id) } : {}), detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
           emit({ reply });
         },
       },

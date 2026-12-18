@@ -621,7 +621,7 @@ export default function KaTuroDeskPage() {
                 plan={plan}
                 onOpenCanvas={openCanvas}
                 onSchedule={(draft) => setSchedule(draft)}
-                  />
+              />
             </div>
           )}
           {activeMobileTab === 'canvas' && (

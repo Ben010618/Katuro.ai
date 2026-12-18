@@ -85,11 +85,6 @@ export const WHATS_NEW = [
     steps: [
       {
         target: 'team',
-        title: 'Each robot has its own folder',
-        body: 'Every robot now saves its work in its own folder, one folder per class inside: Lessons › Lesson Plan Maker, PowerPoint Maker, Test Maker and Doc Processing Head; Records › Test Checker, Test Encoder and Intervention Teacher. No more dated or week folders. Point at a robot on the team screen to see what it does and open its folder.',
-      },
-      {
-        target: 'team',
         title: 'Your robots work as one team',
         body: 'Give the Doc Processing Head your request and attach your references (module, book, LAS) once: every robot gets them. The lesson plan, its slides and its test land in the same class folders, the slides and test follow the lesson plan made just before them, and the test asks for its class and score column before anything starts.',
       },
@@ -97,31 +92,6 @@ export const WHATS_NEW = [
         target: 'team',
         title: 'Stronger AI where it counts',
         body: 'The PowerPoint Maker now writes with the strongest AI (and the standard AI if that one is busy), and you see each slide being written. The Lesson Plan Maker uses the standard AI, because the slides and the test follow its lesson plan. The other robots stay lite and fast.',
-      },
-    ],
-  },
-  {
-    version: '1.31.0',
-    steps: [
-      {
-        target: 'team',
-        title: 'New: KaturoBot Automation',
-        body: 'My team and Routines are now one: KaturoBot Automation. It opens on your seven robots (click one to set its rules), and "Open Wiring Board" shows your routines, ready-made ones, what waits for your OK and the history. Your routines are all there and keep working.',
-      },
-      {
-        target: 'team',
-        title: 'Wire your robots together',
-        body: 'On the Wiring Board each robot is a card with its face and a Rules button. Wire the Lesson Plan Maker to the PowerPoint Maker and the Test Maker, and the lesson plan travels down the wire. Click a wire to add a condition (only when some learners are below 75%, only on school days…): KaTuro suggests ones that fit.',
-      },
-      {
-        target: 'team',
-        title: 'New triggers: a date or a place',
-        body: '"On a date" runs on a day you choose, once or every year. "When I am at a place" runs once a day when KaTuroDesk is on that place\'s Wi-Fi (for example your school), on the days you pick. The Wi-Fi name stays on this computer.',
-      },
-      {
-        target: 'chat',
-        title: 'See the robots work, then save it',
-        body: 'When a request needs two or more robots, the chat shows them wired together, working live. When they finish, "Save as routine" puts the chain on the Wiring Board. The PowerPoint Maker now gets extra AI power; the other robots use a lite, fast AI.',
       },
     ],
   },
@@ -197,11 +167,6 @@ export const WHATS_NEW = [
         target: 'settings',
         title: 'New: any window size, bigger or smaller',
         body: 'Drag the window to any size: KaTuroDesk fits itself. Make everything bigger or smaller with Ctrl + and Ctrl − (Ctrl 0 = back to 100%), or in Settings › Screen size. KaTuroDesk remembers your choice.',
-      },
-      {
-        target: 'team',
-        title: 'Routines: safer, and a way back',
-        body: '"Back to KaTuroDesk" is always at the top of the Routine Builder. "Ask me first" now sits right before a card that changes your class record, so you see the record and column before saying yes.',
       },
     ],
   },

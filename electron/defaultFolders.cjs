@@ -35,7 +35,8 @@ const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', 
 const SUB_FOLDERS = Object.freeze(['Records/Learner Progress']);
 
 // Where older versions put the robots' work → its output folder now. moveOldOutputs() moves what
-// is in them (once; a file already there is kept, the moved one gets " (2)") and removes them empty.
+// is in them (whenever the KaTuro folder is made sure of: on start and for phone requests; a file or
+// work folder already there is kept, the moved one gets " (2)") and removes them empty.
 const OLD_OUTPUTS = Object.freeze([
   ['Lessons/Doc Processing Head', 'Documents'],
   ['Lessons/Lesson Plan Maker', 'Lesson Plans'],
@@ -76,8 +77,13 @@ function freeName(dir, name) {
   return `${stem} (${Date.now()})${ext}`;
 }
 
-/** Moves everything in `from` into `to` (folders merged), then removes `from` when it is empty. Never overwrites. */
-function mergeInto(from, to) {
+/**
+ * Moves everything in `from` into `to`, then removes `from` when it is empty. Never overwrites.
+ * Folders are merged only `levels` deep (the class folders); below that, a work folder (a test with
+ * its key, check file and photos) moves whole, under a free name when the name is taken, so two
+ * tests' files are never mixed.
+ */
+function mergeInto(from, to, levels = 1) {
   let items;
   try { items = fs.readdirSync(from, { withFileTypes: true }); } catch { return; }
   fs.mkdirSync(to, { recursive: true });
@@ -85,7 +91,7 @@ function mergeInto(from, to) {
     const src = path.join(from, it.name);
     const dest = path.join(to, it.name);
     try {
-      if (it.isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) mergeInto(src, dest);
+      if (levels > 0 && it.isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) mergeInto(src, dest, levels - 1);
       else fs.renameSync(src, fs.existsSync(dest) ? path.join(to, freeName(to, it.name)) : dest);
     } catch { /* a file open in another app stays; it is moved on a later start */ }
   }
@@ -95,7 +101,7 @@ function mergeInto(from, to) {
 /**
  * The robots' work from older versions (Lessons\Lesson Plan Maker, Lessons\Tests, Interventions…)
  * moves into the output folders, so the teacher finds everything in one place. Nothing is deleted:
- * files are moved, only empty folders are removed. Safe to run on every start.
+ * files are moved, only empty folders are removed. Safe to run again (it finds nothing to move).
  */
 function moveOldOutputs(home) {
   for (const [from, to] of OLD_OUTPUTS) {
@@ -260,7 +266,6 @@ module.exports = {
   chooseHome,
   saveHome,
   ensureHomeFolder,
-  moveOldOutputs,
   isHomeFolder,
   isInsideFolder,
   isProtectedPath,

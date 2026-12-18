@@ -77,6 +77,7 @@ describe('KaTuro home folder', () => {
     put('Lessons/Lesson Plan Maker/Science 7/DLL_-_Cells.docx', 'dll');
     put('Lessons/Test Maker/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'quiz');
     put('Lessons/Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'older quiz');
+    put('Lessons/Tests/Grade 7 - Rizal - Science/Quiz 1/Photos/Paper 1.jpg', 'older photo');
     put('Interventions/Grade 7 - Rizal - Science/Plan.docx', 'plan');
     put('Records/Test Checker/Item analysis.xlsx', 'analysis');
     put('Lessons/Week 1/My notes.docx', 'mine');
@@ -86,7 +87,10 @@ describe('KaTuro home folder', () => {
     const read = (rel) => fs.readFileSync(path.join(home, rel), 'utf-8');
     expect(read('Lesson Plans/Science 7/DLL_-_Cells.docx')).toBe('dll');
     expect(read('Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json')).toBe('quiz');
-    expect(read('Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz (2).json')).toBe('older quiz'); // never over another
+    // A test with the same name moves whole under a free name: its key and photos are never mixed in.
+    expect(read('Tests/Grade 7 - Rizal - Science/Quiz 1 (2)/KaTuro bubble quiz.json')).toBe('older quiz');
+    expect(read('Tests/Grade 7 - Rizal - Science/Quiz 1 (2)/Photos/Paper 1.jpg')).toBe('older photo');
+    expect(fs.existsSync(path.join(home, 'Tests/Grade 7 - Rizal - Science/Quiz 1/Photos'))).toBe(false);
     expect(read('Intervention Plans/Grade 7 - Rizal - Science/Plan.docx')).toBe('plan');
     expect(read('Checked Papers/Item analysis.xlsx')).toBe('analysis');
     // The old robot folders are gone once empty; the teacher's own files stay where they are.
@@ -178,5 +182,19 @@ describe('KaTuro folder lists', () => {
     const shared = await import('../src/services/desk/systemFolders.js');
     expect([...folders.MAIN_FOLDERS]).toEqual([...shared.MAIN_FOLDERS]);
     expect([...folders.SUB_FOLDERS]).toEqual([...shared.SUB_FOLDERS]);
+  });
+});
+
+describe('Phone levels of the robots\' output folders', () => {
+  const access = require('../electron/phoneAccess.cjs');
+
+  it('follow Records or Lessons until set on their own', () => {
+    const phone = { access: { 'home:records': 'hidden', 'home:lessons': 'view' } };
+    for (const name of ['Checked Papers', 'Score Sheets', 'Intervention Plans']) expect(access.levelFor(phone, access.homeKey(name))).toBe('hidden');
+    for (const name of ['Lesson Plans', 'Slides', 'Tests', 'Documents']) expect(access.levelFor(phone, access.homeKey(name))).toBe('view');
+    expect(access.levelFor({ access: { 'home:records': 'hidden', 'home:score sheets': 'view' } }, 'home:score sheets')).toBe('view');
+    // Nothing set: learners' work is view only, tests and lessons may be added to.
+    expect(access.levelFor({}, 'home:checked papers')).toBe('view');
+    expect(access.levelFor({}, 'home:tests')).toBe('add');
   });
 });

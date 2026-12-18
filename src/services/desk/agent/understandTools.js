@@ -22,7 +22,6 @@ import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, isInRecords, readinessText } from '../records/classRecords.js';
-import { inRobotFolder } from '../agents/roster.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
 import { lessonFromParsed } from '../agents/lessonHandoff.js';
@@ -30,11 +29,11 @@ import { lessonFromParsed } from '../agents/lessonHandoff.js';
 /**
  * The records rule: nothing is recorded into a class record in Records/ unless every learner
  * has a clear full name and a 12-digit LRN (see records/classRecords.js). Files outside
- * Records/, and robots' work in their own folders, are working papers and are not checked here.
+ * Records/ (the robots' work in their own folders too) are working papers and are not checked here.
  * Throws a NEEDS_INFO error listing what to fix; returns the check when the record is ready.
  */
 export async function requireReadyClassRecord(path, ctx, table) {
-  if (!isInRecords(path) || inRobotFolder(path)) return null;
+  if (!isInRecords(path)) return null;
   const t = table || pickTable((await understandFile(path, ctx)).data, 'class_record');
   const check = checkClassList(t?.learners || []);
   if (!check.ready) throw needsInfo(readinessText(path.split('/').pop(), check));

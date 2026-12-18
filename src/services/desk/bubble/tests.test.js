@@ -20,6 +20,7 @@ describe('Tests: folders, manifest, status and listing', () => {
     expect(quizFolder(plain, { home: true })).toBe('Bubble Quizzes/Mixtures Quiz - Rizal');
     expect(isTestFolderPath('Tests/G7/Q/Q - Test.docx')).toBe(true);
     expect(isTestFolderPath('Lessons/Tests/G7/Q/Q - Test.docx')).toBe(true); // made before 1.32.0
+    expect(isTestFolderPath('Lessons/Test Maker/G7/Q/Key.xlsx')).toBe(true); // 1.32.0, left behind when a file was open
     expect(isTestFolderPath('Bubble Quizzes/Q/x.docx')).toBe(true);
     expect(isTestFolderPath('Records/Grade 7.xlsx')).toBe(false);
   });

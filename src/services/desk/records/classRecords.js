@@ -11,7 +11,7 @@
  *
  * Pure functions only; the agent tools (understandTools.js) read the file and call these.
  */
-import { inRobotFolder, robotFolderOf } from '../agents/roster.js';
+import { robotFolderOf } from '../agents/roster.js';
 import { normalizeLearnerName } from '../generators/fillTemplates.js';
 
 export const RECORDS_DIR = 'Records';
@@ -39,11 +39,11 @@ export const classNameOfRecord = (pathOrName) => String(pathOrName || '').split(
 
 /**
  * A class record the teacher records into: an Excel file in Records, not an Excel lock file,
- * not KaTuro's own outputs or a robot's work (Checked Papers/…), not an attendance file.
+ * not KaTuro's own outputs, not an attendance file (the robots' work is outside Records).
  */
 export function isClassRecordPath(path) {
   const p = String(path || '').replace(/\\/g, '/');
-  return isInRecords(p) && /\.(xlsx|xlsm)$/i.test(p) && !p.split('/').pop().startsWith('~$') && !/\/KaTuro Outputs\//i.test(p) && !/\/Attendance\//i.test(p) && !inRobotFolder(p);
+  return isInRecords(p) && /\.(xlsx|xlsm)$/i.test(p) && !p.split('/').pop().startsWith('~$') && !/\/KaTuro Outputs\//i.test(p) && !/\/Attendance\//i.test(p);
 }
 
 /** "Records/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */

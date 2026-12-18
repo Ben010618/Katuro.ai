@@ -416,7 +416,7 @@ function PaperTests({ client, paused, onFinish, setTitle, onSent, backRef, dirty
       const res = await sendFiles(client, folder, files, () => {}, { prefix: 'Test paper' });
       setDone((d) => [...d, ...res]);
       const refused = res.find((r) => !r.ok);
-      if (refused) setError(refused.code === 'NOT_ALLOWED' || refused.code === 'NOT_FOUND' ? 'KaTuroDesk does not let this phone add photos to Lessons. On the computer: Settings → Phones → Lessons → View & add.' : `The photo could not be saved: ${refused.error}`);
+      if (refused) setError(refused.code === 'NOT_ALLOWED' || refused.code === 'NOT_FOUND' ? `KaTuroDesk does not let this phone add photos to ${folder.split('/')[0]}. On the computer: Settings → Phones → ${folder.split('/')[0]} → View & add.` : `The photo could not be saved: ${refused.error}`);
       onSent?.();
     } finally {
       setBusy('');
