@@ -98,6 +98,11 @@ export const WHATS_NEW = [
         title: 'Scanned scores are recorded by themselves',
         body: 'When the KaTuro App sends a test\'s results, the Test Encoder records them into that class\'s record (the test\'s column, or the next Written Work column no other test has) in the current term, after a backup. Choose when in Test Encoder › When scanned scores are recorded: Right away, At a set time (add the time under Runs by itself) or Ask me first. A score already in the record is never replaced: it is listed for you. Absent learners are left blank, learners not in the record are never written, and if the record is open in Excel the scores wait and are tried again. You get one short note per test, with Undo.',
       },
+      {
+        target: 'team',
+        title: 'The Intervention Teacher runs by itself',
+        body: 'A few minutes after a test\'s scores are recorded, the Intervention Teacher works out the item analysis, the learners below 75% on a competency and the competencies to re-teach (with their lessons from 2. Lesson Plans, when a lesson plan names them), then writes the intervention plan and short learning materials with the AI. Everything is saved in 7. Intervention Plans › the test\'s name, and you get one note. Only the competencies and the class\'s numbers go to the AI, never your learners\' names. With no internet the analysis is saved now and the plan is written later. A file you changed is never overwritten. Turn it off in Intervention Teacher › Runs by itself after scores are recorded.',
+      },
     ],
   },
   {

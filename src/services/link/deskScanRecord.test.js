@@ -91,7 +91,7 @@ describe('the Test Encoder records scanned results (phase 6)', () => {
     expect((await ask.recordScans({ testPath: T })).status).toBe('recorded');
     const again = createDeskRequestHandler({ handle: ws.handle }); // a restart: nothing in memory
     expect((await again.recordScans({ testPath: T })).status).toBe('nothing');
-    expect(await again.pendingScanTests()).toEqual([]);
+    expect(await again.pendingScans()).toEqual([]);
     const file = await text(ws, '5. Checked Papers/Grade 7 Rizal - Quiz 1/KaTuro scan results.json');
     expect(file.uploads[0].recordedAt).toBeTruthy();
     expect(file.test.recordTo).toMatchObject({ path: RECORD, column: 'ww1' });
@@ -136,7 +136,7 @@ describe('the Test Encoder records scanned results (phase 6)', () => {
     const { r, said } = recorderFor(ask, 'now');
     expect((await r.recordNow(T)).status).toBe('locked');
     expect(said[0].content).toMatch(/open in Excel/);
-    expect(await ask.pendingScanTests()).toEqual([T]);
+    expect((await ask.pendingScans()).map((t) => t.testPath)).toEqual([T]);
     // Told once, not at every retry.
     await r.retryPending();
     expect(said).toHaveLength(1);
@@ -150,7 +150,7 @@ describe('the Test Encoder records scanned results (phase 6)', () => {
     await ask('scanResults', batch(T, 'batch-0001'), phone);
     const out = await ask.recordScans({ testPath: T });
     expect(out).toMatchObject({ status: 'not_ready', message: expect.stringMatching(/not ready/) });
-    expect(await ask.pendingScanTests()).toEqual([T]);
+    expect((await ask.pendingScans()).map((t) => t.testPath)).toEqual([T]);
   });
 
   it('learners not in the record are never written; a changed key is told', async () => {
@@ -183,7 +183,7 @@ describe('the Test Encoder records scanned results (phase 6)', () => {
     const manifest = await text(ws, T);
     ws.handle.saveVirtualFile(T, JSON.stringify({ ...manifest, recordPath: '6. Score Sheets/Gone.xlsx' }));
     expect(await ask.recordScans({ testPath: T, targetFor: () => '' })).toMatchObject({ status: 'no_record' });
-    expect(await ask.pendingScanTests()).toEqual([T]);
+    expect((await ask.pendingScans()).map((t) => t.testPath)).toEqual([T]);
     // The class's chosen score sheet is used when the test's own record is not there.
     expect(await ask.recordScans({ testPath: T, targetFor: () => RECORD })).toMatchObject({ status: 'recorded' });
   });
@@ -283,7 +283,7 @@ describe('a column belongs to one test', () => {
     for (let i = 1; i <= 10; i += 1) await ask('record', { id: `w${i}`, path: RECORD, column: `ww${i}`, hps: 4, scores: [{ lrn: '136512340001', score: 1 }] });
     await ask('scanResults', batch(T, 'batch-0001'), phone);
     expect(await ask.recordScans({ testPath: T })).toMatchObject({ status: 'no_column', message: expect.stringMatching(/no free Written Work column/) });
-    expect(await ask.pendingScanTests()).toEqual([T]);
+    expect((await ask.pendingScans()).map((t) => t.testPath)).toEqual([T]);
   });
 });
 
@@ -454,10 +454,12 @@ describe('after KaTuroDesk starts again (chat messages are not kept)', () => {
   it('a new batch after a yes waits for its own yes', async () => {
     const { ask, T, events } = await home();
     await ask('scanResults', batch(T, 'batch-0001'), phone);
-    await ask.approveScans(T);
+    // Said yes to (Record now) and recorded.
+    expect(await ask.recordScans({ testPath: T, approve: ['batch-0001'], onlyApproved: true })).toMatchObject({ status: 'recorded', batches: 1 });
     await ask('scanResults', batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] }), phone);
     expect(events).toHaveLength(2);
-    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: true, unapproved: ['batch-0002'] }]);
+    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: false, unapproved: ['batch-0002'] }]);
+    expect(await ask.pendingScans(T)).toEqual([{ testPath: T, approved: false, unapproved: ['batch-0002'] }]);
   });
 
   it('one recording run lists the folder once and two new tests still get two columns', async () => {

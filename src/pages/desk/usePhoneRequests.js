@@ -5,6 +5,7 @@ import { deskAddressDoc, deskAddressKey, publishDeskAddress } from '../../servic
 import { readDirectoryRecursively } from '../../services/localFileSystem';
 import { useDeskStore } from '../../store/deskStore';
 import { startScanRecorder, stopScanRecorder, emitScoresRecorded } from './scanRecording';
+import { startInterventionAuto } from './interventionAuto';
 
 // A scanned batch that waits (its record open in Excel, or not ready) is tried again this often.
 const RETRY_SCANS_MS = 5 * 60 * 1000;
@@ -75,6 +76,8 @@ export function usePhoneRequests({ user, profile } = {}) {
         onRecorded: emitScoresRecorded,
       });
       recorder = startScanRecorder(handler);
+      // Phase 7: the Intervention Teacher runs after a test's scores are recorded (here or on KaTuroDesk).
+      const stopIntervention = startInterventionAuto({ handle, getAccount: () => account.current });
       // Batches left waiting (KaTuroDesk was closed, the record was open in Excel): tried at start and every 5 minutes.
       const retry = () => recorder.retryPending().catch(() => {});
       const firstRetry = setTimeout(() => recorder.start().catch(() => {}), 10000); // the questions again, the waiting tried
@@ -99,7 +102,7 @@ export function usePhoneRequests({ user, profile } = {}) {
       const offRequests = api.onLinkRequest(({ op, args, device }) => (ASSISTANT_OPS.has(op) ? assistant(op, args) : handler(op, args, device)));
       // A photo or file the phone sent into the KaTuro folder shows up in the folder panel.
       const offFiles = api.onPhoneFileAdded?.(() => refreshIfHome());
-      off = () => { offRequests(); offFiles?.(); clearTimeout(firstRetry); clearInterval(retryTimer); stopScanRecorder(recorder); };
+      off = () => { offRequests(); offFiles?.(); clearTimeout(firstRetry); clearInterval(retryTimer); stopScanRecorder(recorder); stopIntervention(); };
     }).catch((err) => console.warn('Phone requests are off:', err));
     return () => {
       alive = false;

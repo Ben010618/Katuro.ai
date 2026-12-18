@@ -19,7 +19,8 @@
  * Only the phone's scanned results follow this choice; scores typed or said, and the Test Checker's photo
  * checks (record_quiz_scores, with Review changes → Apply), are asked about as before.
  *
- * desk: the KaTuroDesk request handler's own methods (deskRequests.js): recordScans, pendingScans, approveScans, undoRecording.
+ * desk: the KaTuroDesk request handler's own methods (deskRequests.js): recordScans (approve: the batches said
+ * yes to, stamped in the same step), pendingScans, undoRecording.
  * say(message): one chat message { content, deskActions, key } (a message with the key of one still
  * waiting is replaced) · notify(title, body): the computer's notification · logActivity(): the Dashboard's
  * activity log · targetFor(testPath, quiz, { record, targets }): testSheetOf · hasRecordingTime(): a
@@ -85,7 +86,7 @@ export function createScanRecorder({ desk, whenRecord = () => 'now', targetFor =
   // One question per test, about the batches not said yes to yet (a later batch replaces it).
   const ask = (testPath, ids) => say({ key: `ask:${testPath}`, content: `**Test Encoder:** scanned results of **${testNameOf(testPath)}** arrived from the KaTuro App${ids.length > 1 ? ` (${ids.length} batches)` : ''}. Shall I record them into the class record?`, deskActions: [{ kind: 'recordScans', testPath, ids, label: 'Record now' }] });
   const askAbout = async (testPath) => {
-    const t = (await desk.pendingScans()).find((x) => x.testPath === testPath);
+    const [t] = await desk.pendingScans(testPath); // that test's own results file only
     if (t?.unapproved.length) ask(testPath, t.unapproved);
   };
   const noTime = () => {

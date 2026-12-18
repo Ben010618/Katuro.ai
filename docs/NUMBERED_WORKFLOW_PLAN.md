@@ -278,6 +278,32 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
 7. **Intervention Teacher runs by itself.** After scores are recorded: item analysis and the learners
    who need help (code, exact), the competencies to re-teach (from the table of specifications and
    the lesson plans), then the intervention plan and learning materials (AI) — all without waiting.
+   *Built:* `src/services/desk/agents/testIntervention.js` (pure: numbers, lessons, AI request, Word specs),
+   `interventionRunner.js` (I/O, debounce, never twice, versions), `src/pages/desk/interventionAuto.js`
+   (KaTuroDesk: started with the phone link, the note, the activity), `scoresRecorded.js` (the event), tests
+   in `interventionRunner.test.js`.
+   - **Trigger.** `onScoresRecorded` from the Test Encoder: the KaTuro App's scans (phase 6) and a Test
+     Checker check applied on KaTuroDesk (deskStore `applyPendingChanges`, when the KaTuro folder is open).
+     One run per test 2 minutes after its last recording. Intervention Teacher rule `autoRun` (switch, on,
+     optional). The fingerprint (sha256 of the key, the skills and every learner's items) is kept in
+     `7. Intervention Plans/<test>/KaTuro intervention.json`: the same results never run twice, restarts too.
+   - **Code part.** `depedGrading.analyzeItems` (per item), learnerLog's `withTestResult` + `classMastery` +
+     `needsHelp` on this test alone (75%, at least 2 items). Weak competencies (at most 5) map to lesson plans
+     in 2. Lesson Plans (not its templates) whose competency or objective, without its code, is the skill
+     (`lessonHandoff.lessonFromParsed`); no match → "no lesson plan names this competency", nothing invented.
+     The learner log is updated by the recording, as before.
+   - **AI part.** `callDeskLLM` (the teacher's own key first, standard tier): per weak competency strategies,
+     a group activity and a 5-item worksheet. Sent: the test title, grade, subject, competencies, the class's
+     percents, counts and lesson titles; never a learner's name (as plan_intervention). Any AI error → the
+     analysis and plan are saved with a note, `aiPending`, tried again 1 minute after start and every
+     10 minutes.
+   - **Output.** `7. Intervention Plans/<test name>/` (the name of 4. Tests and 5. Checked Papers; a folder
+     of that name with other files → " (2)"): `- Item Analysis.xlsx`, `- Intervention Plan.docx` (profile
+     header and sign-off, the e-signature placed when saved), `- Learning Materials.docx`. A re-run writes
+     over its own files only while their hash is what it wrote; a file the teacher changed stays and the new
+     one is saved beside it (" (2)").
+   - **Notice.** One chat note per test (learners needing help, competencies to re-teach, the files), the
+     computer's notification, the Dashboard's activity (plan_intervention → Intervention Teacher).
 8. **Lesson Plan Maker form.** Class (fills subject, grade, section) or Subject and Grade dropdowns,
    term and week, ILAW by default or the template in Lessonplan templates (copied, followed exactly);
    the e-signature and About you filled in. Competencies come only from the Competency library

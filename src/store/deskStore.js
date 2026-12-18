@@ -457,6 +457,11 @@ export const useDeskStore = create(
               write: (p, text) => writeFileToDirectory(workspace.handle, p, text, 'application/json'),
               hasPhoto: (p) => Boolean(findEntryByPath(workspace.files || [], p)),
             });
+            // Phase 7: the Intervention Teacher (it works on the KaTuro folder: only a test of the KaTuro folder).
+            if (workspace.handle?.katuroHome) {
+              const { emitScoresRecorded } = await import('../services/desk/agents/scoresRecorded.js');
+              emitScoresRecorded({ testPath: art.data.quizPath, recordPath: saved.path, sheet: '', column: '' });
+            }
           } catch (err) {
             console.warn('The test could not be marked as recorded:', err);
           }

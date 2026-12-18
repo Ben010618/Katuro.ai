@@ -130,6 +130,8 @@ export const AGENT_RULES = {
       { key: 'progress', type: 'info', label: 'Learner progress', text: '7. Intervention Plans › Learner Progress: every recorded test, by skill.' },
     ],
     rules: [
+      // Phase 7 (interventionAuto.js). `optional`: the robot stays "Ready".
+      { key: 'autoRun', type: 'switch', label: 'Runs by itself after scores are recorded', text: 'The item analysis, the learners who need help, the competencies to re-teach, then the plan and learning materials (AI), in 7. Intervention Plans › the test\'s name.', default: true, optional: true },
       { key: 'line', type: 'locked', label: 'Mastery line: 75% per skill' },
       { key: 'retest', type: 'locked', label: 'Re-test: the same skills, only the learners below the line' },
     ],

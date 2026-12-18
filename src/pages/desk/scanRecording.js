@@ -10,24 +10,12 @@ import { resolveRules, testSheetOf } from '../../services/desk/agents/agentRules
 import { notify } from './deskScheduler';
 
 let recorder = null;
-const recordedListeners = new Set();
 
 /** The recorder, once the phone link is on (null before). */
 export const scanRecorder = () => recorder;
 
-/**
- * Phase 7: called after scanned results were recorded, with { testPath, recordPath, sheet, column }.
- * → unsubscribe
- */
-export function onScoresRecorded(fn) {
-  recordedListeners.add(fn);
-  return () => recordedListeners.delete(fn);
-}
-export function emitScoresRecorded(event) {
-  for (const fn of recordedListeners) {
-    try { fn(event); } catch (err) { console.warn('A listener of recorded scores failed:', err); }
-  }
-}
+// Phase 7: the Intervention Teacher listens ({ testPath, recordPath, sheet, column }).
+export { onScoresRecorded, emitScoresRecorded } from '../../services/desk/agents/scoresRecorded';
 
 /**
  * A Test Encoder message in the chat. key: a message with this key whose buttons are not used yet is

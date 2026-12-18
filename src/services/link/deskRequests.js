@@ -104,9 +104,8 @@ const isWorkingCopy = (p) => workingCopyPath(p) === p;
  *
  * Not requests a phone can make (KaTuroDesk itself calls them, scanRecorder.js):
  *   handler.recordScans({ testPath, targetFor, run, onlyApproved, approve })  records a test's scanned batches not recorded yet
- *   handler.pendingScanTests()                     the tests with scanned batches not recorded yet
- *   handler.pendingScans()                         the same, [{ testPath, approved, unapproved }]
- *   handler.approveScans(testPath, ids)            the teacher said yes to those waiting batches (kept in the file)
+ *   handler.pendingScans(testPath?)                the tests with scanned batches not recorded yet (or that
+ *                                                  test's only, from its own results file), [{ testPath, approved, unapproved }]
  *   handler.undoRecording(id)                      takes back one recording (as the phone's Undo)
  */
 export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(), history = memoryHistoryStore(), onWrote = () => {}, onResults = () => {}, onRecorded = () => {}, now = () => Date.now() }) {
@@ -571,12 +570,19 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * the file) · unapproved: the uploadIds of the waiting batches not said yes to yet.
    * → [{ testPath, approved, unapproved }]
    */
-  async function pendingScans() {
+  async function pendingScans(testPath = '') {
     const out = new Map();
-    for (const f of await allFiles()) {
-      if (f.name !== RESULTS_FILE) continue;
-      const raw = await readText(f.path).catch(() => '');
+    let raws;
+    if (testPath) {
+      const { quiz, check } = await loadOne(String(testPath));
+      raws = [await readIf(resultsPathOf(testPath, quiz, check))];
+    } else {
+      raws = [];
+      for (const f of await allFiles()) if (f.name === RESULTS_FILE) raws.push(await readText(f.path).catch(() => ''));
+    }
+    for (const raw of raws) {
       for (const t of pendingByTest(parseScanResults(raw))) {
+        if (testPath && t.testPath !== testPath) continue;
         const was = out.get(t.testPath) || { testPath: t.testPath, approved: false, unapproved: [] };
         out.set(t.testPath, {
           testPath: t.testPath,
@@ -587,7 +593,6 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     }
     return [...out.values()];
   }
-  const pendingScanTests = async () => (await pendingScans()).map((t) => t.testPath);
 
   /**
    * The teacher said yes (or the recording time came): those waiting batches are marked approvedAt, so a
@@ -824,9 +829,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   };
   // KaTuroDesk's own (scanRecorder.js), not requests a phone can make.
   handleRequest.recordScans = (args) => serial(() => recordScans(args));
-  handleRequest.pendingScanTests = () => pendingScanTests();
-  handleRequest.pendingScans = () => pendingScans();
-  handleRequest.approveScans = (testPath, ids = 'all') => serial(() => approveScans({ testPath, ids }));
+  handleRequest.pendingScans = (testPath = '') => pendingScans(testPath);
   handleRequest.undoRecording = (id) => serial(() => undo({ id }, { name: 'KaTuroDesk' }));
   return handleRequest;
 }
