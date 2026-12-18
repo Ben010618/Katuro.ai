@@ -80,6 +80,17 @@ async function copyOfTemplate(handle, from, meta) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await readFileBytes(handle, from));
     const ws = wb.worksheets[0];
+    // A clean copy: below the "No." heading, each numbered learner row's typed values (name, LRN, sex, scores)
+    // are cleared, so a class's sheet chosen as the template never brings its learners (formulas stay).
+    let head = 0;
+    for (let r = 1; r <= Math.min(15, ws.rowCount) && !head; r++) if (String(ws.getCell(r, 1).text || '').trim() === 'No.') head = r;
+    for (let r = head + 1; head && r <= ws.rowCount; r++) {
+      if (!/^\d+\.?$/.test(String(ws.getCell(r, 1).text || '').trim())) continue;
+      ws.getRow(r).eachCell((cell, c) => {
+        const v = cell.value;
+        if (c > 1 && v !== null && !(typeof v === 'object' && ('formula' in v || 'sharedFormula' in v))) cell.value = null;
+      });
+    }
     // Next to its label (rows 2 to 6): two cells to the right as made, or the very next one when the
     // teacher moved the value there.
     const fill = (r, col, value) => {

@@ -115,7 +115,13 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
        - `readClassRecord`: the phone, make_test and the Test Encoder.
        - The workbook writers in `fillTemplates.js` when no sheet is named: encode_scores and
          fill_table_from_files.
-       - The table chosen by transfer_data, record_quiz_scores and voice encoding (`pickTable`).
+       - The table chosen by transfer_data, record_quiz_scores and voice encoding (`pickTable`). The
+         template's term sheets are recognised by code (`classRecordTemplateLayout`, no AI). When no table
+         is found on the current term's sheet, the teacher is asked; another term's table is never used.
+       - In encode_scores, a record column's name ("TE", "WW 3") is used before a column letter. A name the
+         record lacks ("QA" in a DO 015 record) is asked back.
+       - A copy of a template that is itself a class record clears its learners and scores (the HPS
+         stays).
        - A phone recording's undo goes back to the sheet it wrote.
      - A term sheet with the record's header is read with any number of learners. With none, the
        teacher is told: "This class record has no learners yet. Type their names (and LRNs) in Term 1

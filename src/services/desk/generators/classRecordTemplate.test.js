@@ -387,6 +387,81 @@ describe('reading a class record made from the template', () => {
     expect(out.getWorksheet('Term 1').getCell('F12').value).toBeNull();
   });
 
+  it('encode_scores takes a record column\'s name before a column letter: "TE" is the Term Exam (AF); "QA" is asked back', async () => {
+    const wb = await filled();
+    const target = new Uint8Array(await wb.xlsx.writeBuffer());
+    const SRC = 'Scores/Exam.xlsx';
+    let saved = null;
+    const ctx = {
+      masker: { addNames() {}, mask: (x) => x },
+      readBytes: async () => target,
+      readParsed: async (p) => (p === SRC
+        ? { sheets: [{ name: 'Exam', rows: [['Name', 'Score'], ['Dela Cruz, Juan P.', 35], ['Reyes, Pedro A.', 30], ['Santos, Maria L.', 38]] }] }
+        : readDocument({ bytes: target, name: 'x.xlsx' })),
+      saveWorkingCopy: async (p, bytes) => { saved = bytes; return { name: p, inPlace: true, backups: [] }; },
+    };
+    const { TOOLS } = await import('../agent/tools.js');
+    await TOOLS.encode_scores.run({ sourcePath: SRC, targetPath: 'Other/Rec.xlsx', targetColumn: 'TE' }, ctx, () => {});
+    const out = new ExcelJS.Workbook();
+    await out.xlsx.load(saved);
+    expect([out.getWorksheet('Term 1').getCell('AF12').value, out.getWorksheet('Term 1').getCell('AF53').value]).toEqual([35, 38]);
+    await expect(TOOLS.encode_scores.run({ sourcePath: SRC, targetPath: 'Other/Rec.xlsx', targetColumn: 'QA' }, ctx, () => {}))
+      .rejects.toMatchObject({ message: expect.stringMatching(/has no "QA" column.*Summative Test 1, Summative Test 2, Term Exam/) });
+  });
+
+  it('is recognised by code on every term sheet, and transfer_data fills the CURRENT TERM\'s sheet only', async () => {
+    const { buildMap } = await import('../docmap/index.js');
+    const { buildScoreSheetWorkbook } = await import('./scoreSheet.js');
+    const { UNDERSTAND_TOOLS } = await import('../agent/understandTools.js');
+    const { classRecordTemplateLayout } = await import('./classRecordTemplate.js');
+    const wb = await filled();
+    wb.getWorksheet('Summary').getCell('C3').value = 2;
+    const target = new Uint8Array(await wb.xlsx.writeBuffer());
+    const layout = classRecordTemplateLayout(await buildMap(target, 'x.xlsx'));
+    expect(layout.tables.map((t) => t.location.sheet)).toEqual(['Term 1', 'Term 2', 'Term 3']);
+    expect(layout.tables[1].columns.filter((c) => c.meaning === 'score').map((c) => c.column).slice(-3)).toEqual(['AD', 'AE', 'AF']);
+    // The source: an older Score Sheet with Quiz 1's scores (known by code too).
+    const src = new ExcelJS.Workbook();
+    await src.xlsx.load(await buildScoreSheetWorkbook({ learners: LEARNERS }));
+    const sheet = src.getWorksheet('Score Sheet');
+    sheet.getCell('E6').value = 'Quiz 1';
+    sheet.getCell('E7').value = 20;
+    [18, 15, 19].forEach((v, i) => { sheet.getCell(`E${8 + i}`).value = v; });
+    const files = { 'Other/Quiz.xlsx': new Uint8Array(await src.xlsx.writeBuffer()), 'Other/Rec.xlsx': target };
+    const ctx = () => ({
+      memory: new Map(),
+      masker: { addNames() {}, mask: (x) => x, unmask: (x) => x },
+      templateMemory: { find: () => null, touch() {}, remember() {} },
+      readBytes: async (p) => files[p],
+      llm: async () => ({ mapping: { t1: 'ww3' } }),
+      docPersona: '',
+    });
+    const res = await UNDERSTAND_TOOLS.transfer_data.run({ sourcePath: 'Other/Quiz.xlsx', targetPath: 'Other/Rec.xlsx' }, ctx(), () => {});
+    const edits = res.artifacts[0].data.edits;
+    expect(edits.length).toBeGreaterThan(0);
+    expect(new Set(edits.map((e) => e.sheet))).toEqual(new Set(['Term 2']));
+    expect(edits.find((e) => e.cell === 'F12')).toMatchObject({ sheet: 'Term 2', value: 18 });
+    // Term 2 no longer reads as a learner table (its headings changed): asked, never written into Term 1.
+    wb.getWorksheet('Term 2').getCell('C9').value = 'Pangalan';
+    files['Other/Rec.xlsx'] = new Uint8Array(await wb.xlsx.writeBuffer());
+    await expect(UNDERSTAND_TOOLS.transfer_data.run({ sourcePath: 'Other/Quiz.xlsx', targetPath: 'Other/Rec.xlsx' }, ctx(), () => {}))
+      .rejects.toMatchObject({ message: expect.stringMatching(/couldn't find Term 2's learner table/) });
+  });
+
+  it('a copy of a class record chosen as the template carries none of its learners or scores (the HPS stays)', async () => {
+    const wb = await filled();
+    putSample(wb.getWorksheet('Term 1'));
+    wb.getWorksheet('Term 2').getCell('D12').value = 9;
+    const copy = new ExcelJS.Workbook();
+    await copy.xlsx.load(await fillClassRecord(new Uint8Array(await wb.xlsx.writeBuffer()), { meta: { gradeSection: 'Grade 6 - Mabini', subject: 'Science' }, learners: [{ name: 'Lopez, Ana B.', lrn: '136512340009', sex: 'F' }] }));
+    const t1 = copy.getWorksheet('Term 1');
+    expect([t1.getCell('B12').value, t1.getCell('C12').value, t1.getCell('D12').value, t1.getCell('AF12').value, t1.getCell('C13').value]).toEqual([null, null, null, null, null]);
+    expect(t1.getCell('C53').value).toBe('Lopez, Ana B.');
+    expect(t1.getCell('D10').value).toBe(20); // the HPS is kept
+    expect(copy.getWorksheet('Term 2').getCell('D12').value).toBeNull();
+    expect(copy.getWorksheet('Term 2').getCell('C12').formula).toBeTruthy(); // its formulas stay
+  });
+
   it('the exam names map to their columns for make_test', () => {
     expect(['ST 1', 'Summative Test 2', 'TE', 'Term Exam', 'WW 3', 'QA'].map(columnKeyFrom)).toEqual(['qa1', 'qa2', 'qa3', 'qa3', 'ww3', 'qa1']);
   });

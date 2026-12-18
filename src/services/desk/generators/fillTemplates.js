@@ -189,8 +189,11 @@ function resolveColumn(ws, col, headerRows = 15) {
   const s = String(col ?? '').trim();
   if (!s) return null;
   if (/^\d+$/.test(s)) return Number(s);
-  if (/^[A-Z]{1,3}$/.test(s)) return letterToNumber(s);
   const want = s.toLowerCase().replace(/\s+/g, ' ');
+  // A one-letter column ("F") is that column. Two or three letters: a heading of exactly those words first
+  // ("TE" over a class record's Term Exam), then the column letter.
+  if (/^[A-Z]$/.test(s)) return letterToNumber(s);
+  const letter = /^[A-Z]{2,3}$/.test(s);
   let partial = null;
   for (let r = 1; r <= Math.min(headerRows, ws.rowCount || headerRows); r++) {
     const row = ws.getRow(r);
@@ -198,10 +201,10 @@ function resolveColumn(ws, col, headerRows = 15) {
       const text = cellText(row.getCell(c)).toLowerCase().replace(/\s+/g, ' ').trim();
       if (!text) continue;
       if (text === want) return c;
-      if (!partial && text.includes(want)) partial = c;
+      if (!letter && !partial && text.includes(want)) partial = c;
     }
   }
-  return partial;
+  return letter ? letterToNumber(s) : partial;
 }
 
 const NAME_HEADING = /name|learner|pangalan|student|pupil|mag-?aaral/i;

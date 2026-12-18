@@ -54,15 +54,26 @@ export const columnLabelOf = (c) => c.examLabel || (c.component === 'qa' ? c.com
  * "Summative Test 2", "TE", "Term Exam". → the column, or null.
  */
 export function findRecordColumn(record, text) {
+  const named = recordColumnName(text);
+  if (!named || !record?.columns) return null;
+  if (named.exam) return record.columns.find((c) => c.examLabel === named.exam) || null;
+  // A record with Examinations (ST 1, ST 2, TE) has no one Quarterly Assessment: those go by their names.
+  if (named.key.startsWith('qa') && record.columns.some((c) => c.examLabel)) return null;
+  return record.columns.find((c) => c.key === named.key) || null;
+}
+
+/**
+ * What a teacher's words name as a record column: { exam } ("ST 1", "TE", "Term Exam"), { key } ("WW 3",
+ * "PT1", "QA", "Quarterly Assessment"), or null (a column letter such as "F", or other words).
+ */
+export function recordColumnName(text) {
   const t = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-  if (!t || !record?.columns) return null;
+  if (!t) return null;
   const exam = /^(st|summativetests?)1$/.test(t) ? 'Summative Test 1' : /^(st|summativetests?)2$/.test(t) ? 'Summative Test 2' : /^(te|termexam(ination)?)$/.test(t) ? 'Term Exam' : '';
-  if (exam) return record.columns.find((c) => c.examLabel === exam) || null;
+  if (exam) return { exam };
   let k = t.replace(/^writtenworks?/, 'ww').replace(/^performancetasks?/, 'pt').replace(/^(quarterlyassessment|quarterlyexam(ination)?|periodicaltest|periodicalexam|quarterlytest)/, 'qa');
   if (k === 'qa') k = 'qa1';
-  // A record with Examinations (ST 1, ST 2, TE) has no one Quarterly Assessment: those go by their names.
-  if (k.startsWith('qa') && record.columns.some((c) => c.examLabel)) return null;
-  return /^(ww|pt|qa)\d{1,2}$/.test(k) ? record.columns.find((c) => c.key === k) || null : null;
+  return /^(ww|pt|qa)\d{1,2}$/.test(k) ? { key: k } : null;
 }
 
 export { currentTermOf };

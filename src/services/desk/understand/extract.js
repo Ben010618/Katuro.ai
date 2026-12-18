@@ -163,7 +163,7 @@ export function extractData(map, layout) {
         learners.push({ name: text, row: r, ...(rowSex ? { sex: rowSex } : {}), ...(lrn ? { lrn } : {}), values, cells });
       }
     }
-    out.tables.push({ id: t.id, purpose: t.purpose, columns: t.columns, marks: t.marks, learners });
+    out.tables.push({ id: t.id, purpose: t.purpose, location: t.location, columns: t.columns, marks: t.marks, learners });
   }
   return out;
 }

@@ -25,6 +25,7 @@
 import { labelSet } from './fingerprint.js';
 import { GROUNDING_RULES } from '../agent/grounding.js';
 import { scoreSheetLayout } from '../generators/scoreSheet.js';
+import { classRecordTemplateLayout } from '../generators/classRecordTemplate.js';
 
 export const DOC_TYPES = ['attendance', 'class_record', 'masterlist', 'scores', 'item_analysis', 'grades_summary', 'report_card', 'lesson_plan', 'letter', 'certificate', 'form', 'other'];
 export const MEANINGS = ['learner_name', 'lrn', 'sex', 'date', 'day', 'score', 'hps', 'total', 'average', 'grade', 'remarks', 'absences', 'tardies', 'number', 'other'];
@@ -149,8 +150,8 @@ export function isDividerText(text) {
  * Returns { layout, source: 'memory'|'ai', score? }.
  */
 export async function recognizeMap(map, { name, ctx, memory, renderMapForAI, hint = '' }) {
-  // KaTuro's own Score Sheet is known by code (no AI, works offline).
-  const own = scoreSheetLayout(map);
+  // KaTuro's own Score Sheet and the Class Record Template's term sheets are known by code (no AI, works offline).
+  const own = scoreSheetLayout(map) || classRecordTemplateLayout(map);
   if (own) return { layout: validateLayout(own, map), source: 'katuro' };
   const labels = labelSet(map);
   const remembered = memory?.find(map.kind, labels);

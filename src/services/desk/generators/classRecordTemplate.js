@@ -370,6 +370,42 @@ function weightsSheet(wb) {
   ws.getColumn(9).width = 46;
 }
 
+const mapText = (cell) => String(cell?.text ?? cell?.v ?? '').trim();
+
+/**
+ * The Class Record Template's term sheets, known by code (no AI, no remembered layout): each "Term N" sheet with
+ * the template's column headers (No. | LRN | LEARNERS' NAMES, WW 1…, PT 1…, ST 1, ST 2, TE) is a learner table
+ * with its score columns and their HPS. map = a docmap of the workbook → a layout for understand/recognize.js,
+ * or null when it is not one. The table to work on is the CURRENT TERM's (understandTools.pickTable).
+ */
+export function classRecordTemplateLayout(map) {
+  if (map?.kind !== 'xlsx') return null;
+  const tables = [];
+  for (const s of map.sheets || []) {
+    if (!/^term\s*\d$/i.test(String(s.name || '').trim())) continue;
+    const at = (c, r) => mapText(s.cells?.[`${L(c)}${r}`]);
+    if (at(C.no, ROWS.sub) !== 'No.' || at(C.lrn, ROWS.sub) !== 'LRN' || !/^learners'? names?$/i.test(at(C.name, ROWS.sub))) continue;
+    if (at(C.ww, ROWS.sub) !== 'WW 1' || at(C.st1, ROWS.sub) !== 'ST 1' || at(C.te, ROWS.sub) !== 'TE') continue;
+    const columns = [
+      { key: 'no', column: L(C.no), header: 'No.', meaning: 'number' },
+      { key: 'lrn', column: L(C.lrn), header: 'LRN', meaning: 'lrn' },
+      { key: 'name', column: L(C.name), header: at(C.name, ROWS.sub), meaning: 'learner_name' },
+    ];
+    const score = (key, c, component) => {
+      const max = Number(s.cells?.[`${L(c)}${ROWS.hps}`]?.v);
+      columns.push({ key, column: L(c), header: at(c, ROWS.sub) || key.toUpperCase(), meaning: 'score', component, ...(Number.isFinite(max) && max > 0 ? { max } : {}) });
+    };
+    for (let i = 0; i < 10; i++) score(`ww${i + 1}`, C.ww + i, 'ww');
+    for (let i = 0; i < 10; i++) score(`pt${i + 1}`, C.pt + i, 'pt');
+    score('qa1', C.st1, 'qa');
+    score('qa2', C.st2, 'qa');
+    score('qa3', C.te, 'qa');
+    const { female } = learnerRows();
+    tables.push({ id: `term${tables.length + 1}`, purpose: 'class_record', location: { sheet: s.name, firstRow: ROWS.male, lastRow: female[female.length - 1] }, nameColumn: L(C.name), columns });
+  }
+  return tables.length ? { docType: 'class_record', title: 'Class Record', confidence: 1, fields: [], tables } : null;
+}
+
 /** The Class Record Template → .xlsx bytes. */
 export async function buildClassRecordTemplate() {
   const ExcelJS = interop(await import('exceljs'));
@@ -439,6 +475,21 @@ export async function fillClassRecord(templateBytes, { meta = {}, learners = [] 
   };
   const starts = [divider('male'), divider('female')];
   if (starts.some((s) => s === null)) throw new Error('This Class Record Template has no MALE and FEMALE rows. Make a new template: remove the one in 6. Score Sheets › Class Record Template and restart KaTuroDesk.');
+  // A clean copy: a template that is itself a class record (chosen in the Test Encoder's panel) never brings
+  // another class's learners or scores. Every typed learner name, LRN and score on the term sheets is
+  // cleared (formulas, the header and the HPS row stay).
+  const termSheets = wb.worksheets.filter((ws) => /^term\s*\d$/i.test(ws.name.trim()));
+  for (const start of starts) {
+    for (let r = start + 1; /^\d+$/.test(textOf(term1.getCell(r, C.no))); r++) {
+      for (const ws of termSheets) {
+        for (let c = C.lrn; c <= C.te; c++) {
+          const cell = ws.getCell(r, c);
+          const v = cell.value;
+          if (v !== null && v !== undefined && !(typeof v === 'object' && ('formula' in v || 'sharedFormula' in v))) cell.value = null;
+        }
+      }
+    }
+  }
   const filled = new Map(); // row → { name, lrn }
   groups.forEach((list, gi) => {
     // Its rows: the numbered ones (No.) right after the divider.

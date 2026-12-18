@@ -13,6 +13,7 @@
  * working copy "<name> (KaTuro edit)", see localFileSystem.saveWorkingCopy).
  */
 
+import { CLASS_RECORD_TEMPLATE, buildClassRecordTemplate, fillClassRecord } from '../generators/classRecordTemplate.js';
 import { currentTermSheet, rowsFromCells } from '../records/currentTerm.js';
 import { recognizeMap, harvestNames } from '../understand/recognize.js';
 import { extractData } from '../understand/extract.js';
@@ -95,13 +96,16 @@ export async function understandFile(path, ctx, { hint } = {}) {
 
 /**
  * The learner table to work on. In a record with a sheet per term (the Class Record Template), only the
- * CURRENT TERM's sheet (Summary › Current Term) is offered, so scores never land on another term.
- * map = the file's docmap (for its CURRENT TERM).
+ * CURRENT TERM's sheet (Summary › Current Term) is offered, so scores never land on another term; when no
+ * table was found on it, the teacher is asked (never another term's table). map = the file's docmap.
  */
 function pickTable(data, preferPurpose, map = null) {
   let tables = data.tables.filter((t) => t.learners.length);
   const term = map?.kind === 'xlsx' ? currentTermSheet(rowsFromCells(map.sheets, (c) => c?.text ?? c?.v ?? '')) : '';
-  if (term && tables.some((t) => t.location?.sheet === term)) tables = tables.filter((t) => t.location?.sheet === term);
+  if (term) {
+    tables = tables.filter((t) => t.location?.sheet === term);
+    if (!tables.length) throw needsInfo(`I couldn't find ${term}'s learner table (the current term on the Summary sheet). Check that ${term} shows the learners' names, or change the Current Term.`);
+  }
   if (!tables.length) return null;
   return tables.find((t) => t.purpose === preferPurpose) || [...tables].sort((a, b) => b.learners.length - a.learners.length)[0];
 }
@@ -199,7 +203,6 @@ export const UNDERSTAND_TOOLS = {
       const learners = check.learners.map((l) => ({ name: l.name, lrn: l.lrn, sex: l.sex }));
       report(`Making ${fileName} for ${learners.length} learners…`);
       // A copy of the teacher's Class Record Template (as they changed it), else a fresh one.
-      const { CLASS_RECORD_TEMPLATE, buildClassRecordTemplate, fillClassRecord } = await import('../generators/classRecordTemplate.js');
       let template = null;
       if (ctx.hasFile?.(CLASS_RECORD_TEMPLATE) && ctx.readBytes) template = await ctx.readBytes(CLASS_RECORD_TEMPLATE).catch(() => null);
       let bytes;

@@ -8,7 +8,7 @@
  * Grades, item statistics and absences are computed in code (depedGrading.js), never by the AI.
  */
 
-import { readClassRecord, findRecordColumn } from '../records/recordSheet.js';
+import { readClassRecord, findRecordColumn, recordColumnName, columnLabelOf } from '../records/recordSheet.js';
 import { describeParsed } from '../readers/index.js';
 import { detectInSheets, detectScoreTable, detectAttendance, toResponseMatrix, toTotals, toComponentLearners } from '../readers/scoreSheet.js';
 import {
@@ -1088,16 +1088,22 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       const totals = toTotals(table);
       const { writeScoresIntoWorkbook, findNameColumn } = await import('../generators/fillTemplates.js');
       const targetBytes = await ctx.readBytes(targetPath);
-      // A class record's column by its name ("WW3", "Written Work 3", "ST 1", "Term Exam") on the sheet scores
-      // go into (with no sheet named: the CURRENT TERM's sheet of a record with a sheet per term).
+      // In a class record, its column by name first ("WW3", "Written Work 3", "ST 1", "TE", "Term Exam") on the
+      // sheet scores go into (no sheet named: the CURRENT TERM's sheet); a letter ("F") only when no record
+      // column has that name. A record column's name it does not have ("QA" in a DO 015 record) is asked back.
       let column = targetColumn;
-      if (!sheetName && !/^[A-Z]{1,3}$/.test(String(targetColumn).trim())) {
-        try {
-          const rec = readClassRecord(await ctx.readParsed(targetPath));
-          const col = rec.error ? null : findRecordColumn(rec, targetColumn);
-          if (col) column = col.cell;
-        } catch {
-          // not a class record: the column by its heading, as before
+      let rec;
+      try {
+        rec = readClassRecord(await ctx.readParsed(targetPath), sheetName ? { sheet: sheetName } : undefined);
+      } catch {
+        rec = null; // not readable as a class record: the column by its letter or heading, as before
+      }
+      if (rec && !rec.error) {
+        const col = findRecordColumn(rec, targetColumn);
+        if (col) column = col.cell;
+        else if (recordColumnName(targetColumn)) {
+          const names = rec.columns.filter((c) => c.component !== 'qa' || c.examLabel || c.n === 1).map(columnLabelOf);
+          throw needsInfo(`${targetPath.split('/').pop()} has no "${targetColumn}" column. Which one should the scores go to? For example: ${[...names.filter((n) => /^Written Work [1-3]$|^Performance Task 1$/.test(n)), ...names.filter((n) => !/^(Written Work|Performance Task) /.test(n))].join(', ')}.`);
         }
       }
       // The learners' name column: the one with names under it (never "SCHOOL NAME:", "Student No." or an LRN column).
@@ -2055,7 +2061,8 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       // Each source → one column of the table.
       const pick = (src) => {
         const asked = columnFor[fileName(src)] || columnFor[src] || columnFor[stem(src)];
-        if (asked) return fillable.find((h) => h.letter === String(asked).toUpperCase() || h.text.trim().toLowerCase() === String(asked).trim().toLowerCase()) || null;
+        // A column heading first ("TE", "WW 3"), then a column letter ("F").
+        if (asked) return fillable.find((h) => h.text.trim().toLowerCase() === String(asked).trim().toLowerCase()) || fillable.find((h) => h.letter === String(asked).toUpperCase()) || null;
         const area = matchLearningArea(stem(src));
         if (!area) return null;
         const hits = fillable.filter((h) => matchLearningArea(h.text)?.key === area.key);
