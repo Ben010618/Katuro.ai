@@ -12,7 +12,8 @@
  */
 
 import { safeClassName } from '../agents/learnerLog.js';
-import { TESTS_DIR } from '../katuroFolders.js';
+import { TESTS_DIR, TEST_SHEETS_DIR, TEST_QUESTIONS_DIR } from '../katuroFolders.js';
+import { parseClassRecordFileName, gradeLabel } from '../records/classRecords.js';
 import { movedPathOf } from '../folderMoves.js';
 import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
 import { parseAnswerKey, scoreSheet, hardestItems } from '../generators/answerSheets.js';
@@ -26,23 +27,64 @@ export const PHOTO_FILE = /\.(jpe?g|png|webp|heic|heif)$/i;
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const safeName = (s) => clean(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\.+$/, '').slice(0, 60).trim();
 
-/** Tests made in the KaTuro folder: 4. Tests/<Class name>/<Test title>/. */
+/**
+ * Tests made in the KaTuro folder (1.35, numbered-workflow phase 4), in two parts under one name:
+ *   4. Tests/Test BubbleSheets/<name>/   the bubble sheets, KaTuro bubble quiz.json, the answer key (Word and
+ *                                        KaTuro check.json) and Photos: what the Test Checker and the phone read
+ *   4. Tests/Test Questions/<name>/      the test paper and its Table of Specifications
+ * Tests made before stay where they are (4. Tests/<class>/<title>): every test is found by its
+ * KaTuro bubble quiz.json wherever it is (tests.listTests).
+ */
 export const TESTS_ROOT = TESTS_DIR;
+export const SHEETS_ROOT = TEST_SHEETS_DIR;
+export const QUESTIONS_ROOT = TEST_QUESTIONS_DIR;
 // Where older versions put them (KaTuroDesk moves them into 4. Tests; a test still there is found).
 const OLD_TESTS_ROOTS = ['Tests', 'Lessons/Tests', 'Lessons/Test Maker'];
 
 /**
- * The quiz's folder in the workspace. In the KaTuro folder (home), a quiz for a class
- * ("Grade 7 - Rizal - Science", the class record's name) goes in 4. Tests/<class>/<title>;
- * anywhere else, or without a class, the old Bubble Quizzes/<title> - <section>.
- * base: a folder the teacher named for the test → <base>/Test - <title>.
+ * A test's name, the same for its Test Questions and Test BubbleSheets folders: Grade + Section - Subject -
+ * Test title ("Grade 10 Dao - Science - Quiz 1"). The subject only when the teacher has that section in more
+ * than one subject (withSubject), else "Grade 10 Dao - Quiz 1". cls = { gradeLevel, section, subject }.
+ */
+export function testName({ gradeLevel = '', section = '', subject = '' } = {}, title = '', { withSubject = true } = {}) {
+  const head = [gradeLabel(gradeLevel), clean(section)].filter(Boolean).join(' ');
+  const name = [head, withSubject ? clean(subject) : '', clean(title) || 'Test'].filter(Boolean).join(' - ');
+  return clean(name).replace(/[\\/:*?"<>|]+/g, '-').replace(/\.+$/, '').slice(0, 120).trim() || 'Test';
+}
+
+/**
+ * A class's test name, the subject kept only when the teacher has that grade and section in more than one
+ * subject. cls = the test's class { gradeLevel, section, subject }; recordClasses = every class record's class.
+ */
+export function testNameFor(cls = {}, title = '', recordClasses = []) {
+  const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9ñ]+/g, '');
+  const sameSection = (c) => c && norm(gradeLabel(c.gradeLevel)) === norm(gradeLabel(cls.gradeLevel)) && norm(c.section) === norm(cls.section);
+  const subjects = new Set([cls, ...recordClasses].filter(sameSection).map((c) => norm(c.subject)).filter(Boolean));
+  return testName(cls, title, { withSubject: subjects.size > 1 });
+}
+
+/**
+ * The quiz's folder in the workspace.
+ *   In the KaTuro folder (home), a test of a class: 4. Tests/Test BubbleSheets/<its name> (quiz.testName, else
+ *   made from its class record's name "Grade 7 - Rizal - Science", the subject kept).
+ *   base: a folder the teacher named for the test → <base>/Test - <title> (one folder, both parts).
+ *   Anywhere else, or without a class: the old Bubble Quizzes/<title> - <section>.
  */
 export function quizFolder(quiz, { home = false, base = '' } = {}) {
   const root = String(base || '').replace(/^\/+|\/+$/g, '');
   if (home && root) return `${root}/Test - ${safeName(quiz.title) || 'Test'}`;
-  if (home && safeClassName(quiz.className)) return `${TESTS_ROOT}/${safeClassName(quiz.className)}/${safeName(quiz.title) || 'Test'}`;
+  if (home && clean(quiz.testName)) return `${SHEETS_ROOT}/${testName({}, quiz.testName)}`;
+  const cls = home ? parseClassRecordFileName(quiz.className || '') : null;
+  if (cls) return `${SHEETS_ROOT}/${testName(cls, quiz.title)}`;
+  if (home && safeClassName(quiz.className)) return `${SHEETS_ROOT}/${testName({}, `${safeClassName(quiz.className)} - ${quiz.title || 'Test'}`)}`;
   const name = [safeName(quiz.title), safeName(quiz.section)].filter(Boolean).join(' - ');
   return `${QUIZ_ROOT}/${name || 'Quiz'}`;
+}
+
+/** A test's Test Questions folder: the same name as its Test BubbleSheets folder; for any other folder, itself. */
+export function questionsFolderOf(folder) {
+  const f = String(folder || '');
+  return f.toLowerCase().startsWith(`${SHEETS_ROOT.toLowerCase()}/`) ? `${QUESTIONS_ROOT}${f.slice(SHEETS_ROOT.length)}` : f;
 }
 
 /** The quiz title as it is used in its file names ("<title> - Bubble Sheets.pdf"). */
@@ -64,7 +106,9 @@ export async function claimQuizFolder(quiz, { home = false, exists, base: under 
     claimed.add(folder.toLowerCase());
     let taken;
     try {
-      taken = await exists(`${folder}/${QUIZ_FILE}`);
+      // A test in two parts takes a name free in both Test BubbleSheets and Test Questions.
+      const questions = questionsFolderOf(folder);
+      taken = await exists(`${folder}/${QUIZ_FILE}`) || (questions !== folder && (await exists(folder) || await exists(questions)));
     } catch (err) {
       claimed.delete(folder.toLowerCase());
       throw err;
@@ -167,6 +211,8 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
       ...(setup.listPath ? { listPath: setup.listPath } : {}),
       // A Test (4. Tests, or an older place): its class, and where its scores are recorded.
       ...(clean(setup.className) ? { className: clean(setup.className) } : {}),
+      // Its name in 4. Tests/Test Questions and 4. Tests/Test BubbleSheets ("Grade 10 Dao - Science - Quiz 1").
+      ...(clean(setup.testName) ? { testName: clean(setup.testName) } : {}),
       ...(setup.recordPath ? { recordPath: setup.recordPath, column: setup.column || null, columnLabel: setup.columnLabel || null } : {}),
       createdAt: now.toISOString(),
       answerKey: null,

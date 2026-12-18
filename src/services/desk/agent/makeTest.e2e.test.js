@@ -9,6 +9,7 @@ import { WEIGHT_PRESETS } from '../depedGrading';
 import { readDocument } from '../readers/index';
 import { parseQuiz, QUIZ_FILE, CHECK_FILE } from '../bubble/quiz';
 import { validateTestJson, columnKeyFrom } from './testTools';
+import { buildClassRecordTemplate, fillClassRecord } from '../generators/classRecordTemplate';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
@@ -90,21 +91,26 @@ describe('make_test', () => {
     expect(prompts[1]).toMatch(/fix them/);
     expect(prompts.join('')).not.toMatch(/Dela Cruz|Santos/); // the learners never go to the AI
 
-    const folder = '4. Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
+    // Two parts, one name (one subject in Grade 7 Rizal, so no subject in it): the paper in Test Questions,
+    // the key and the sheets in Test BubbleSheets.
+    const folder = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Quiz';
+    const questions = '4. Tests/Test Questions/Grade 7 Rizal - Mixtures Quiz';
     const art = res.artifacts.find((a) => a.type === 'files');
-    expect(art.files.map((f) => f.path)).toEqual([`${folder}/Mixtures Quiz - Test.docx`, `${folder}/Mixtures Quiz - Answer Key.docx`, `${folder}/Mixtures Quiz - Bubble Sheets.pdf`]);
+    expect(art.files.map((f) => f.path)).toEqual([`${questions}/Mixtures Quiz - Test.docx`, `${folder}/Mixtures Quiz - Answer Key.docx`, `${folder}/Mixtures Quiz - Bubble Sheets.pdf`]);
+    expect(res.content).toMatch(/Test Questions/);
+    expect(res.content).toMatch(/Test BubbleSheets/);
     const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${QUIZ_FILE}`)));
     expect(parseQuiz(JSON.stringify(manifest))).toBeTruthy();
     expect(manifest).toMatchObject({
       title: 'Mixtures Quiz', items: 3, choices: 4, paper: 'a4', perPage: 4, className: 'Grade 7 - Rizal - Science', recordPath: RECORD, column: 'ww3', columnLabel: 'Written Work 3',
-      testPaper: `${folder}/Mixtures Quiz - Test.docx`, answerKeyDoc: `${folder}/Mixtures Quiz - Answer Key.docx`, pdfPath: `${folder}/Mixtures Quiz - Bubble Sheets.pdf`,
+      testPaper: `${questions}/Mixtures Quiz - Test.docx`, answerKeyDoc: `${folder}/Mixtures Quiz - Answer Key.docx`, pdfPath: `${folder}/Mixtures Quiz - Bubble Sheets.pdf`,
       skills: ['Identify mixtures', 'Identify mixtures', ''], // one per item, for the learner log
     });
     expect(manifest.learners).toEqual([{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { n: 2, name: 'Santos, Maria L.', lrn: '136512340003' }]);
     const check = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${CHECK_FILE}`)));
     expect(check).toEqual({ answerKey: ['A', 'B', 'C'], keyText: 'ABC', sheets: {}, decisions: {} });
     expect(await readFileBytes(ws.handle, `${folder}/Photos/About this folder.txt`)).toBeTruthy();
-    const paper = await readDocument({ bytes: await readFileBytes(ws.handle, `${folder}/Mixtures Quiz - Test.docx`), name: 'x.docx' });
+    const paper = await readDocument({ bytes: await readFileBytes(ws.handle, `${questions}/Mixtures Quiz - Test.docx`), name: 'x.docx' });
     expect(paper.text).toMatch(/Question 3: which one is a mixture\?/);
     expect(paper.text).toMatch(/Salt water/);
     const key = await readDocument({ bytes: await readFileBytes(ws.handle, `${folder}/Mixtures Quiz - Answer Key.docx`), name: 'x.docx' });
@@ -124,8 +130,11 @@ describe('make_test', () => {
       prompt: 'two tests', workspace: ws, user: { uid: 'u1' }, profile: {}, autoApprove: true,
       confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'make_test', args: args('Mixtures'), label: 'a' }, { id: 't2', tool: 'make_test', args: args('Cells'), label: 'b' }] },
     });
-    const folders = res.artifacts.filter((a) => a.type === 'files').map((a) => a.files[0].path.split('/').slice(0, -1).join('/')).sort();
-    expect(folders).toEqual(['4. Tests/Grade 7 - Rizal - Science/Quiz', '4. Tests/Grade 7 - Rizal - Science/Quiz (2)']);
+    const folders = res.artifacts.filter((a) => a.type === 'files').map((a) => a.files[1].path.split('/').slice(0, -1).join('/')).sort();
+    expect(folders).toEqual(['4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz (2)']);
+    // Each paper in the Test Questions folder of the same name.
+    expect(res.artifacts.filter((a) => a.type === 'files').map((a) => a.files[0].path.split('/').slice(0, -1).join('/')).sort())
+      .toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Quiz', '4. Tests/Test Questions/Grade 7 Rizal - Quiz (2)']);
     const keys = [];
     for (const f of folders) keys.push(JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${f}/${CHECK_FILE}`))).keyText);
     expect(keys.sort()).toEqual(['A', 'D']);
@@ -135,7 +144,41 @@ describe('make_test', () => {
     const ws = await home();
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Q', items: [item(1)] }) }));
     const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Q', outputFolder: '1. Learning Materials/Learning Materials/Week 3' });
-    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/'))).toEqual(Array(3).fill('4. Tests/Grade 7 - Rizal - Science/Q'));
+    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/'))).toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Q', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Q', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Q']);
+  });
+
+  it('the subject is in the name when the teacher has that section in two subjects', async () => {
+    const ws = await home();
+    ws.handle.saveVirtualFile('6. Score Sheets/Grade 7 - Rizal - Math.xlsx', await buildClassRecordWorkbook({
+      meta: { subject: 'Math' }, weights: WEIGHT_PRESETS.scienceMath,
+      hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: LEARNERS, withLrn: true,
+    }));
+    ws.files = ws.handle.getFiles();
+    callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Quiz 1', items: [item(1)] }) }));
+    const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Quiz 1' });
+    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/')))
+      .toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Science - Quiz 1', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1']);
+    // The sheets carry the record's learners in its order (its sheet codes), never invented.
+    const quiz = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1/${QUIZ_FILE}`)));
+    expect(quiz.learners.map((l) => l.name)).toEqual(LEARNERS.map((l) => l.name));
+  });
+
+  it('a class record with no learners yet is asked back; blank sheets only when the teacher says so', async () => {
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    const meta = { school: 'Rizal NHS', gradeSection: 'Grade 7 - Rizal', subject: 'Science', weights: 'core' };
+    ws.handle.saveVirtualFile(RECORD, await fillClassRecord(await buildClassRecordTemplate(), { meta, learners: [] }));
+    ws.files = ws.handle.getFiles();
+    callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Quiz 1', items: [item(1)] }) }));
+    const asked = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'Written Work 1', title: 'Quiz 1' });
+    expect(asked.content).toMatch(/has no learners yet/);
+    expect(asked.content).toMatch(/blank sheets/);
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+    expect(ws.handle.getFiles().some((f) => f.path.startsWith('4. Tests/Test BubbleSheets/'))).toBe(false);
+    const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'Written Work 1', title: 'Quiz 1', blankSheets: 3 });
+    expect(res.content, res.content).toMatch(/3 blank bubble sheets/);
+    const quiz = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz 1/${QUIZ_FILE}`)));
+    expect(quiz).toMatchObject({ learners: [], blanks: 3 });
   });
 
   it('outside the KaTuro folder the test goes in Bubble Quizzes', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newQuiz, quizFolder, isTestFolderPath, claimQuizFolder, writeQuizFolder, releaseQuizFolder, parseQuiz, QUIZ_FILE, CHECK_FILE } from './quiz';
+import { newQuiz, quizFolder, isTestFolderPath, claimQuizFolder, writeQuizFolder, releaseQuizFolder, parseQuiz, QUIZ_FILE, CHECK_FILE, questionsFolderOf, testName, testNameFor } from './quiz';
 import { listTests, testStatus, testSummary, validateKey, withKey, photosOf, classNameOf, loadTest, markTestRecorded, mergeCheck, testClassRecord, testReport, testResults, updateProgress } from './tests';
 import { parseLog, needsHelp } from '../agents/learnerLog';
 
@@ -8,10 +8,16 @@ const base = { title: 'Mixtures Quiz', items: 5, choices: 4, paper: 'a4', perPag
 const at = (iso) => ({ now: new Date(iso), random: () => 0.3 });
 
 describe('Tests: folders, manifest, status and listing', () => {
-  it('a test for a class goes in Tests/<class>/<title> in the KaTuro folder; else the old Bubble Quizzes place', () => {
+  it('a test for a class goes in 4. Tests/Test BubbleSheets/<name> in the KaTuro folder; else the old Bubble Quizzes place', () => {
     const q = newQuiz({ ...base, className: 'Grade 7 - Rizal - Science', recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww3', columnLabel: 'Written Work 3' }, at('2026-11-18T08:00:00Z')).quiz;
     expect(q).toMatchObject({ className: 'Grade 7 - Rizal - Science', recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww3', columnLabel: 'Written Work 3' });
-    expect(quizFolder(q, { home: true })).toBe('4. Tests/Grade 7 - Rizal - Science/Mixtures Quiz');
+    expect(quizFolder(q, { home: true })).toBe('4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Mixtures Quiz');
+    // The name the Test Maker chose (the subject only when the section has several) wins.
+    expect(quizFolder({ ...q, testName: 'Grade 7 Rizal - Mixtures Quiz' }, { home: true })).toBe('4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Quiz');
+    expect(questionsFolderOf('4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Quiz (2)')).toBe('4. Tests/Test Questions/Grade 7 Rizal - Mixtures Quiz (2)');
+    expect(questionsFolderOf('4. Tests/G7/Quiz 1')).toBe('4. Tests/G7/Quiz 1');
+    expect(isTestFolderPath('4. Tests/Test BubbleSheets/G/KaTuro check.json')).toBe(true);
+    expect(isTestFolderPath('4. Tests/Test Questions/G/G - Test.docx')).toBe(true);
     expect(quizFolder({ ...q, section: 'G7' }, { home: false })).toBe('Bubble Quizzes/Mixtures Quiz - G7');
     // No class chosen: the old place, even in the KaTuro folder.
     const plain = newQuiz({ ...base, section: 'Rizal' }, at('2026-11-18T08:00:00Z')).quiz;
@@ -38,6 +44,8 @@ describe('Tests: folders, manifest, status and listing', () => {
     const old = newQuiz({ ...base, title: 'Old quiz', section: 'Rizal' }, at('2026-10-01T08:00:00Z')).quiz;
     const f1 = '4. Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
     const f2 = 'Bubble Quizzes/Old quiz - Rizal';
+    const t0 = newQuiz({ ...base, title: 'Quiz 2', testName: 'Grade 7 Rizal - Quiz 2', className: 'Grade 7 - Rizal - Science', recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww2', columnLabel: 'Written Work 2' }, at('2026-12-18T08:00:00Z')).quiz;
+    const f0 = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz 2';
     const files = {
       [`${f1}/${QUIZ_FILE}`]: JSON.stringify(t1),
       [`${f1}/${CHECK_FILE}`]: JSON.stringify({ answerKey: ['A', 'B', 'C', 'D', 'A'] }),
@@ -48,9 +56,15 @@ describe('Tests: folders, manifest, status and listing', () => {
       [`${f2}/${CHECK_FILE}`]: JSON.stringify({ answerKey: ['A'], sheets: { [`${f2}/Photos/a.jpg`]: { ok: true } } }),
       [`${f2}/Photos/a.jpg`]: 'x',
       '1. Learning Materials/Learning Materials/Broken/KaTuro bubble quiz.json': 'not json',
+      // A test made in two parts (1.35): its key and manifest in Test BubbleSheets, its paper in Test Questions.
+      [`${f0}/${QUIZ_FILE}`]: JSON.stringify(t0),
+      [`${f0}/${CHECK_FILE}`]: JSON.stringify({ answerKey: ['A', 'B', 'C', 'D', 'A'] }),
+      '4. Tests/Test Questions/Grade 7 Rizal - Quiz 2/Quiz 2 - Test.docx': 'x',
     };
     const list = await listTests({ paths: Object.keys(files), readText: async (p) => files[p] });
-    expect(list.map((x) => x.test.title)).toEqual(['Mixtures Quiz', 'Old quiz']);
+    expect(list.map((x) => x.test.title)).toEqual(['Quiz 2', 'Mixtures Quiz', 'Old quiz']);
+    expect(list[0].test).toMatchObject({ folder: f0, hasKey: true, className: 'Grade 7 - Rizal - Science' });
+    list.shift();
     expect(list[0].test).toEqual({
       path: `${f1}/${QUIZ_FILE}`, folder: f1, title: 'Mixtures Quiz', className: 'Grade 7 - Rizal - Science', setId: t1.setId, items: 5, choices: 4,
       learners: 2, hasKey: true, recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww1', columnLabel: 'Written Work 1', photos: 2, status: 'photos', createdAt: '2026-11-18T08:00:00.000Z',
@@ -117,14 +131,14 @@ describe('Tests: folders, manifest, status and listing', () => {
     };
     const quiz = newQuiz({ ...base, className: 'G7 - A - Sci' }, at('2026-11-18T08:00:00Z')).quiz;
     const [a, b] = await Promise.all([claimQuizFolder(quiz, { home: true, exists }), claimQuizFolder(quiz, { home: true, exists })]);
-    expect([a, b]).toEqual(['4. Tests/G7 - A - Sci/Mixtures Quiz', '4. Tests/G7 - A - Sci/Mixtures Quiz (2)']);
+    expect([a, b]).toEqual(['4. Tests/Test BubbleSheets/Grade 7 A - Sci - Mixtures Quiz', '4. Tests/Test BubbleSheets/Grade 7 A - Sci - Mixtures Quiz (2)']);
     const made = await writeQuizFolder({ quiz, folder: a, write, extra: { testPaper: 'x.docx' }, key: ['A', 'B', 'C', 'D', 'A'] });
     expect(parseQuiz(disk[`${a}/${QUIZ_FILE}`])).toMatchObject({ pdfPath: `${a}/Mixtures Quiz - Bubble Sheets.pdf`, testPaper: 'x.docx' });
     expect(made.quiz.pdfPath).toBe(`${a}/Mixtures Quiz - Bubble Sheets.pdf`);
     expect(JSON.parse(disk[`${a}/${CHECK_FILE}`])).toMatchObject({ answerKey: ['A', 'B', 'C', 'D', 'A'], keyText: 'ABCDA' });
     expect(`${a}/Photos/About this folder.txt` in disk).toBe(true);
     // Folder a is on the disk now, b is still held: the next one is (3).
-    expect(await claimQuizFolder(quiz, { home: true, exists })).toBe('4. Tests/G7 - A - Sci/Mixtures Quiz (3)');
+    expect(await claimQuizFolder(quiz, { home: true, exists })).toBe('4. Tests/Test BubbleSheets/Grade 7 A - Sci - Mixtures Quiz (3)');
     // Someone else wrote a manifest in b meanwhile: refused, nothing overwritten.
     disk[`${b}/${QUIZ_FILE}`] = 'theirs';
     disk[`${b}/Q - Test.docx`] = 'my paper';
@@ -133,14 +147,30 @@ describe('Tests: folders, manifest, status and listing', () => {
     expect(disk[`${b}/${QUIZ_FILE}`]).toBe('theirs');
     // What this quiz had just written is taken back; no key file is left beside theirs.
     expect(Object.keys(disk).filter((p) => p.startsWith(`${b}/`))).toEqual([`${b}/${QUIZ_FILE}`]);
-    releaseQuizFolder('4. Tests/G7 - A - Sci/Mixtures Quiz (3)');
+    releaseQuizFolder('4. Tests/Test BubbleSheets/Grade 7 A - Sci - Mixtures Quiz (3)');
+  });
+
+  it('a test name: Grade + Section - Subject - Title, the subject only when that section has several; a clash is " (2)" in both parts', async () => {
+    const cls = { gradeLevel: '10', section: 'Dao', subject: 'Science' };
+    expect(testName(cls, 'Quiz 1')).toBe('Grade 10 Dao - Science - Quiz 1');
+    expect(testName(cls, 'Quiz 1', { withSubject: false })).toBe('Grade 10 Dao - Quiz 1');
+    expect(testName(cls, 'Q: 1/2')).toBe('Grade 10 Dao - Science - Q- 1-2');
+    expect(testNameFor(cls, 'Quiz 1', [cls, { gradeLevel: 'Grade 10', section: 'Molave', subject: 'Science' }])).toBe('Grade 10 Dao - Quiz 1');
+    expect(testNameFor(cls, 'Quiz 1', [cls, { gradeLevel: 'Grade 10', section: 'dao', subject: 'Math' }, null])).toBe('Grade 10 Dao - Science - Quiz 1');
+    // Taken in Test Questions only (its paper was kept, its sheets were deleted): both parts get " (2)".
+    const quiz = newQuiz({ ...base, title: 'Two parts', testName: 'Grade 10 Dao - Two parts' }, at('2026-11-18T08:00:00Z')).quiz;
+    const disk = new Set(['4. Tests/Test Questions/Grade 10 Dao - Two parts']);
+    const folder = await claimQuizFolder(quiz, { home: true, exists: async (p) => disk.has(p) });
+    expect(folder).toBe('4. Tests/Test BubbleSheets/Grade 10 Dao - Two parts (2)');
+    expect(questionsFolderOf(folder)).toBe('4. Tests/Test Questions/Grade 10 Dao - Two parts (2)');
+    releaseQuizFolder(folder);
   });
 
   it('a claim is let go when the disk cannot be checked', async () => {
     const quiz = newQuiz({ ...base, title: 'Claim', className: 'G8' }, at('2026-11-18T08:00:00Z')).quiz;
     await expect(claimQuizFolder(quiz, { home: true, exists: async () => { throw new Error('disk busy'); } })).rejects.toThrow('disk busy');
-    expect(await claimQuizFolder(quiz, { home: true, exists: async () => false })).toBe('4. Tests/G8/Claim');
-    releaseQuizFolder('4. Tests/G8/Claim');
+    expect(await claimQuizFolder(quiz, { home: true, exists: async () => false })).toBe('4. Tests/Test BubbleSheets/G8 - Claim');
+    releaseQuizFolder('4. Tests/Test BubbleSheets/G8 - Claim');
   });
 
   it('the key file in a claimed folder is written in place', async () => {

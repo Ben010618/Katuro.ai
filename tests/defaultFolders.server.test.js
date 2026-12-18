@@ -284,7 +284,7 @@ describe('KaTuro home folder', () => {
     // Meanwhile the Test Maker made 4. Tests/G7.
     put('4. Tests/G7/Quiz 1/KaTuro bubble quiz.json', 'quiz 1');
     folders.ensureHomeFolder(home);
-    expect(fs.readdirSync(path.join(home, '4. Tests'))).toEqual(['G7']);
+    expect(fs.readdirSync(path.join(home, '4. Tests')).sort()).toEqual(['G7', 'Test BubbleSheets', 'Test Questions']);
     expect(fs.readdirSync(path.join(home, '4. Tests', 'G7')).sort()).toEqual(['Quiz 1', 'Quiz 2']);
     expect(fs.readFileSync(path.join(home, '4. Tests/G7/Quiz 2/KaTuro bubble quiz.json'), 'utf-8')).toBe('quiz 2');
     expect(fs.existsSync(path.join(home, 'Tests'))).toBe(false);

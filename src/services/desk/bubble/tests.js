@@ -1,5 +1,6 @@
 /**
- * tests.js — a "Test": one assessment with its own folder (4. Tests/<Class>/<Title>/, or an
+ * tests.js — a "Test": one assessment with its own folder (4. Tests/Test BubbleSheets/<name>/, a test made
+ * before 1.35 in 4. Tests/<Class>/<Title>/, or an
  * older Bubble Quizzes/<...>/ folder). The folder's KaTuro bubble quiz.json is the manifest; it
  * knows the class, the record file and column, so the phone and KaTuroDesk never ask twice.
  * Pure code: the caller gives the file paths and a way to read a text file.
@@ -74,7 +75,7 @@ export function photosOf(folder, paths = []) {
 
 /**
  * Bubble sheets made from a class record in the KaTuro folder are a Test of that class
- * (4. Tests/<class>/<title>, and the phone knows where to record): → that record, or null.
+ * (4. Tests/Test BubbleSheets/<name>, and the phone knows where to record): → that record, or null.
  */
 export const testClassRecord = (listPath, { home = false } = {}) => (home && isClassRecordPath(listPath) ? listPath : null);
 

@@ -83,6 +83,11 @@ export const WHATS_NEW = [
         title: 'A ready DepEd class record',
         body: '6. Score Sheets › Class Record Template now has a class record that follows DepEd Order No. 15, s. 2026: three terms, Written/Oral Works, Performance Tasks and Examinations (Summative Tests 1 and 2, Term Exam), the weights for your learning area, and the term and final grades worked out by Excel. A new class record is a copy of it with your class and learners filled in; the template itself is never changed (if it goes missing, KaTuroDesk puts it back). To keep using your older Score Sheet Template, choose it in Test Encoder › Your class record template. Any workbook in 6. Score Sheets with Grade & Section and Learning Area at the top counts as a class record, whatever its name.',
       },
+      {
+        target: 'folder',
+        title: 'Tests in two parts',
+        body: 'A new test is saved in two folders with one name, such as "Grade 10 Dao - Quiz 1" (the subject is added when you teach that section more than one subject): 4. Tests › Test Questions has the test paper and its TOS; 4. Tests › Test BubbleSheets has the bubble sheets and the answer key, which the Test Checker and the KaTuro App use. The bubble sheets carry each learner\'s name, LRN and code from the class record, in its order; if the record has no learners yet, KaTuro asks first (blank sheets only when you say so). Tests you made before stay where they are and still work.',
+      },
     ],
   },
   {

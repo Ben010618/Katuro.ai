@@ -8,7 +8,7 @@
  *   record  { id, path, column, hps, scores, overwrite } → writes one task's scores
  *   quizzes                 → bubble quizzes in the KaTuro folder
  *   quiz    { path }        → one quiz and its answer key (the phone checks the sheets itself)
- *   tests                   → every Test (4. Tests/<class>/<title>, and old Bubble Quizzes), newest first
+ *   tests                   → every Test (4. Tests/Test BubbleSheets/<name>, the older 4. Tests/<class>/<title> and Bubble Quizzes), newest first
  *   test    { path }        → one Test: { quiz, answerKey, test }
  *   testKey { path, key }   → saves the answer key in the test's KaTuro check.json
  *   testRecorded { path }   → marks the test as recorded (manifest recordedAt)
@@ -27,7 +27,7 @@ import { applyEdits } from '../desk/docmap/index.js';
 import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
 import { classNameOfRecord } from '../desk/records/classRecords.js';
 import { detectClassRecords, recordClassOf } from '../desk/records/recordDetect.js';
-import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder } from '../desk/bubble/quiz.js';
+import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder, testNameFor } from '../desk/bubble/quiz.js';
 import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress } from '../desk/bubble/tests.js';
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
@@ -418,6 +418,9 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       columnLabel: col ? columnLabelOf(col) : null,
     }, { now: new Date(now()) });
     if (!res.ok) throw new RequestError(res.problems.join(' '), 'INVALID');
+    // Its name as on KaTuroDesk: "Grade 10 Dao - Quiz 1", the subject only when that section has several.
+    const cls = recordClassOf(file.path);
+    if (cls?.gradeLevel && cls.section) res.quiz.testName = testNameFor(cls, res.quiz.title, (await recordFiles()).map((r) => recordClassOf(r.path)));
     const folder = await claimQuizFolder(res.quiz, { home: true, exists: (p) => fileExists(handle, p) });
     const { quiz } = await writeQuizFolder({ quiz: res.quiz, folder, write: (p, content, mime, opts) => writeFileToDirectory(handle, p, content, mime, opts) });
     const path = `${folder}/${QUIZ_FILE}`;

@@ -150,6 +150,35 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      - The older DO 8 records still work, because the DO 8 functions and readers are kept.
 4. **Tests in two parts.** Test Questions (paper + table of specifications) and Test BubbleSheets
    (sheets printed with the learners' names from the class record + the answer key, together).
+   *Built:*
+   - **Folders.** `TEST_QUESTIONS_DIR` and `TEST_SHEETS_DIR` (`src/services/desk/katuroFolders.js`) are in
+     `NUMBERED_SUB_FOLDERS` and in `electron/defaultFolders.cjs` SUB_FOLDERS, so `ensureHomeFolder` and the web
+     build both make 4. Tests › Test Questions and 4. Tests › Test BubbleSheets. The phone's level for
+     4. Tests covers both (levels go by folder prefix).
+   - **What goes where.** make_test saves the test paper and the TOS in Test Questions/<name>. It saves the
+     bubble sheets PDF, the Answer Key (Word), KaTuro bubble quiz.json, KaTuro check.json (the key) and
+     Photos in Test BubbleSheets/<name>. The key stays with the sheets because the Test Checker, BubbleCheck,
+     the phone (tests, test, testKey, testCreate) and Sort scans all read a test's folder from its manifest.
+     When the Test Maker's rules name a week folder (testsFolder), that one folder is still used.
+   - **The name** is `testName` / `testNameFor` in `bubble/quiz.js`: "Grade 10 Dao - Science - Quiz 1".
+     - The subject is kept only when the class records (by their cells, `recordClassOf`) show that grade
+       and section with more than one subject. Otherwise the name is "Grade 10 Dao - Quiz 1".
+     - make_test and the phone's testCreate use the same rule.
+     - The Bubble sheets panel (a class list, not always a record) keeps the subject.
+     - `claimQuizFolder` takes a name only when it is free in both parts, so a clash gives " (2)" in both.
+   - **Learners.** The sheets carry the record's learners (name, LRN and the sheet code) in the record's
+     order (males, then females, as the record has them). A record with no learners yet is asked back. Blank
+     sheets without names are made only when the teacher asks (make_test `blankSheets`), and names are never
+     invented.
+   - **Which class a test belongs to.** `classOfTestPath` reads the new names ("Test BubbleSheets/Grade 10
+     Dao - Quiz 1" → the one Dao class, or the subject named when there are several) and the old
+     "4. Tests/<class>/<title>" paths. BubbleCheck finds the class record from the quiz's className first.
+   - **Choice: tests made before stay where they are (no move).** `listTests` finds a test by its
+     KaTuro bubble quiz.json anywhere, so old and new tests are listed side by side, and the Test Checker and
+     the phone keep working. Moving them would mean rewriting the paths kept inside each manifest (pdfPath,
+     testPaper, answerKeyDoc), the phone's sheet keys in KaTuro check.json, and the paths phones hold. It
+     would also mean splitting each folder in two. A failure halfway could orphan a key or a check file.
+     Reading both places has no such risk.
 5. **The phone is the scanner.** Only: pairing, PIN, Choose Record Book, scan, review. Choosing a
    Record Book downloads that class's names and its tests' keys, so scanning and checking work in
    the classroom with no Wi-Fi; the sheet's code tells the test. The review shows unread sheets,

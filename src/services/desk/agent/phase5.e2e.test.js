@@ -123,7 +123,7 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
     expect(prompts[0]).toMatch(/This follows the lesson plan/);
     expect(prompts[0]).toMatch(/Distinguish mixtures from substances/);
     expect(prompts[0]).not.toMatch(/RE-TEST/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/Grade 7 - Rizal - Science/Mixtures Test/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Test/${QUIZ_FILE}`)));
     expect(manifest.skills).toEqual(['Distinguish mixtures from substances', 'Separate mixtures by simple methods']);
   });
 

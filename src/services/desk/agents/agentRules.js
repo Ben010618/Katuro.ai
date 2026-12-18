@@ -8,7 +8,7 @@
  */
 import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
-import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
+import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
@@ -88,7 +88,9 @@ export const AGENT_RULES = {
       { key: 'paper', type: 'locked', label: 'Paper: A4' },
     ],
     saves: [
-      ownFolder('test-maker'),
+      // One name for both parts: "Grade 10 Dao - Quiz 1" (the subject only when that section has more than one).
+      { key: 'folder', type: 'info', label: 'The test paper and TOS', text: `${TEST_QUESTIONS_DIR.replace(/\//g, ' › ')} › the test` },
+      { key: 'sheetsFolder', type: 'info', label: 'The bubble sheets and answer key', text: `${TEST_SHEETS_DIR.replace(/\//g, ' › ')} › the test (the Test Checker and the KaTuro App read them there)` },
     ],
   },
   'test-checker': {
@@ -368,13 +370,39 @@ function recordClass(path) {
 const SCORE_TOOLS = new Set(['record_quiz_scores', 'voice_encode_scores', 'encode_scores']);
 
 /**
- * The My classes entry a test belongs to, from its folder ("4. Tests/Grade 7 - Rizal - Science/Quiz 1/…"),
- * as { id, subject, grade }, or null when it is not one class.
+ * The My classes entry a test belongs to, as { id, subject, grade }, or null when it is not one class.
+ * From its folder: "4. Tests/Test BubbleSheets/Grade 10 Dao - Science - Quiz 1/…" (the subject only
+ * when that section has more than one), or a test made before the two parts,
+ * "4. Tests/Grade 10 - Dao - Science/Quiz 1/…".
  */
 export function classOfTestPath(path, classes = []) {
   const parts = String(path || '').replace(/\\/g, '/').split('/');
-  const rec = parts.length > 2 ? parseClassRecordFileName(parts[1]) : null;
+  if (parts.length < 3) return null;
+  const twoParts = parts.length > 3 && /^test (bubblesheets|questions)$/i.test(parts[1].trim());
+  if (twoParts) return classOfTestName(parts[2], classes);
+  const rec = parseClassRecordFileName(parts[1]);
   return rec && GRADE_PART.test(rec.gradeLevel) ? classOf({ subject: rec.subject, gradeLevel: rec.gradeLevel, section: rec.section }, classes) : null;
+}
+
+const HEAD = /^(grade\s*\d{1,2}|kinder(garten)?)\s+(.+)$/i;
+const low = (x) => String(x || '').trim().toLowerCase();
+const gradeKey = (x) => (/^(k|kinder(garten)?)$/i.test(gradeNo(x)) ? 'kinder' : String(Number(gradeNo(x)) || low(gradeNo(x))));
+
+/** "Grade 10 Dao - Science - Quiz 1" / "Grade 10 Dao - Quiz 1" → its My classes entry (one section, and its subject when it has several). */
+function classOfTestName(name, classes = []) {
+  const bits = String(name || '').split(' - ').map((b) => b.trim());
+  // A test named from a class written "Grade 10 - Dao - Science" (no record behind it).
+  const old = bits.length > 3 ? parseClassRecordFileName(bits.slice(0, 3).join(' - ')) : null;
+  if (old && GRADE_PART.test(old.gradeLevel)) return classOf({ subject: old.subject, gradeLevel: old.gradeLevel, section: old.section }, classes);
+  const head = HEAD.exec(bits[0] || '');
+  if (!head || bits.length < 2) return null;
+  const grade = gradeKey(head[1]);
+  const section = low(head[3]);
+  const mine = classes.filter((c) => gradeKey(c.grade) === grade && low(c.section) === section && low(c.subject));
+  const subject = bits.length > 2 ? low(bits[1]) : '';
+  // One class in that section: the test is its own (the name carries no subject then).
+  const hit = mine.length === 1 ? mine[0] : subject ? mine.find((c) => low(c.subject) === subject) : null;
+  return hit ? { subject: hit.subject.trim(), grade: gradeNo(hit.grade), ...(hit.id ? { id: hit.id } : {}) } : null;
 }
 
 /**

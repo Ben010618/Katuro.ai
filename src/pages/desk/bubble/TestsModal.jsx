@@ -68,7 +68,7 @@ function checkArtifact({ test, quiz, check }) {
   return { id: `test-${at}`, createdAt: at, ...bubbleQuizArtifact(quiz, test.folder, keyOf(quiz, check) && test.photos ? 'check' : 'photos') };
 }
 
-/** Tests: every test (4. Tests, and the older Bubble Quizzes) with what is done so far. */
+/** Tests: every test (4. Tests › Test BubbleSheets, tests made before 1.35 in 4. Tests, and the older Bubble Quizzes) with what is done so far. */
 export default function TestsModal({ open, onClose, onOpenCanvas }) {
   const { workspace, isGenerating, refreshFiles } = useDeskPick('workspace', 'isGenerating', 'refreshFiles');
   const { user, profile } = useAuth();
@@ -151,7 +151,7 @@ export default function TestsModal({ open, onClose, onOpenCanvas }) {
           {!workspace?.handle && <p className="text-[11px] text-gray-600">Open your KaTuro folder first.</p>}
           {workspace?.handle && list === null && <p className="text-[11px] text-gray-500">Loading…</p>}
           {list?.length === 0 && !adding && (
-            <p className="text-[11px] text-gray-600">No tests yet. Click New test: KaTuro writes the questions, the answer key and bubble sheets with your learners&apos; names. Then scan the answered sheets with the KaTuro App.</p>
+            <p className="text-[11px] text-gray-600">No tests yet. Click New test: KaTuro writes the questions (in 4. Tests › Test Questions), the answer key and bubble sheets with your learners&apos; names (in 4. Tests › Test BubbleSheets). Then scan the answered sheets with the KaTuro App.</p>
           )}
           {list?.length > 0 && (
             <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">

@@ -373,7 +373,7 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
       place(args?.path, device, TEST_OPS[op]);
       if (op === 'checkPhotos') for (const photo of Array.isArray(args?.photos) ? args.photos : []) place(photo, device, 'view');
     }
-    // A new test: made in 4. Tests (4. Tests/<class>), from a class record this phone may see.
+    // A new test: made in 4. Tests (4. Tests/Test BubbleSheets/<name>), from a class record this phone may see.
     if (askDesk && op === 'testCreate') {
       place('4. Tests', device, 'add');
       place(args?.recordPath, device, 'view');

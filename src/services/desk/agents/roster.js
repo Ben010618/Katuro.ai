@@ -46,7 +46,7 @@ export const AGENTS = [
   },
   {
     id: 'test-maker',
-    folder: TESTS_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: TESTS_DIR, // its outputs' folder in the KaTuro folder: Test Questions/<name> and Test BubbleSheets/<name> inside
     name: { en: 'Test Maker', fil: 'Gumagawa ng Pagsusulit' },
     job: 'Makes tests, answer keys and bubble sheets, with a skill from your lesson on every item.',
     icon: 'ClipboardList',

@@ -81,13 +81,14 @@ export { currentTermOf };
 export const NO_LEARNERS_YET = 'This class record has no learners yet. Type their names (and LRNs) in Term 1 first.';
 
 /**
- * parsed = readDocument(...) of an .xlsx; options { term, sheet } (see below)
+ * parsed = readDocument(...) of an .xlsx; options { term, sheet, emptyOk } (see below; emptyOk: a record with no
+ * learners yet is read too, learners: [], for its columns: blank bubble sheets)
  * → { sheet, learners: [{ row, name, lrn, sex }], columns: [{ key, component, componentLabel, n, label, cell (column letter), hps, hpsCell, filled }],
  *     scores: { [key]: { [lrn]: number } }, ready, problems }
  *   or { error } when no E-Class Record table is found.
  * Rows are Excel row numbers (1-based).
  */
-export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: only = '' } = {}) {
+export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: only = '', emptyOk = false } = {}) {
   // A record with a sheet per term (the Class Record Template): the current term's sheet first. sheet: that
   // sheet only (an undo goes back to the sheet its recording wrote).
   const all = parsed?.sheets || [];
@@ -102,7 +103,7 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
     const known = /^term\s*\d$/i.test(String(sheet.name || '').trim()) && Boolean(headerOf({ sheets: [sheet] }));
     const table = detectScoreTable(rows, known ? { minLearners: 0 } : undefined);
     if (!table || table.mode !== 'components') continue;
-    if (!table.learners.length) return { error: NO_LEARNERS_YET };
+    if (!table.learners.length && !emptyOk) return { error: NO_LEARNERS_YET };
     const lrnCol = findLrnColumn(rows, table);
     const learners = table.learners.map((l) => ({
       row: l.row + 1,

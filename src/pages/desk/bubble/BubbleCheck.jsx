@@ -46,11 +46,13 @@ export default function BubbleCheck({ quiz, folder }) {
   // The class's own score sheet (Test Encoder → Each class's score sheet) is chosen first.
   const classes = useDeskStore((s) => s.myClasses);
   const agentRules = useDeskStore((s) => s.agentRules);
-  // Else the class record whose Grade & Section and Learning Area cells are the test's class (its folder,
-  // "4. Tests/Grade 7 - Rizal - Science/…"), when exactly one is.
+  // Else the class record whose Grade & Section and Learning Area cells are the test's class (the class
+  // the test was made for, or a test's folder made before the two parts, "4. Tests/Grade 7 - Rizal - Science/…"),
+  // when exactly one is.
   const [byCells, setByCells] = useState('');
+  const testClass = quiz?.className || String(folder || '').split('/')[1] || '';
   useEffect(() => {
-    const cls = parseClassRecordFileName(String(folder || '').split('/')[1] || '');
+    const cls = parseClassRecordFileName(testClass);
     if (!cls || !workspace?.handle) return undefined;
     let alive = true;
     const readParsed = async (p) => {
@@ -64,7 +66,7 @@ export default function BubbleCheck({ quiz, folder }) {
       })
       .catch(() => { if (alive) setByCells(''); });
     return () => { alive = false; };
-  }, [folder, files, recordTargets, workspace?.handle]);
+  }, [testClass, files, recordTargets, workspace?.handle]);
   const chosenSheet = useMemo(() => {
     const cls = classOfTestPath(`${folder}/${QUIZ_FILE}`, classes);
     const p = cls?.id ? resolveRules('test-encoder', agentRules).sheets[cls.id] : '';

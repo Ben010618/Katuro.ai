@@ -218,6 +218,16 @@ describe('the chosen template and the score sheets, end to end', () => {
     const stored = { 'test-encoder': { values: { sheets: { c1: '6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx', c2: '../x.xlsx' } } } };
     const quizPath = '4. Tests/Grade 10 - Dao - Science/Quiz 1/KaTuro bubble quiz.json';
     expect(classOfTestPath(quizPath, classes)).toMatchObject({ id: 'c1' });
+    // A test in two parts (1.35): its name tells the class; the subject only when that section has several.
+    expect(classOfTestPath(`4. Tests/Test BubbleSheets/Grade 10 Dao - Quiz 1/KaTuro bubble quiz.json`, classes)).toMatchObject({ id: 'c1' });
+    expect(classOfTestPath(`4. Tests/Test Questions/Grade 10 Molave - Quiz 1/Quiz 1 - Test.docx`, classes)).toMatchObject({ id: 'c2' });
+    const two = [...classes, { id: 'c3', subject: 'Math', grade: 'Grade 10', section: 'Dao' }];
+    expect(classOfTestPath(`4. Tests/Test BubbleSheets/Grade 10 Dao - Math - Quiz 1/KaTuro bubble quiz.json`, two)).toMatchObject({ id: 'c3' });
+    expect(classOfTestPath(`4. Tests/Test BubbleSheets/Grade 10 Dao - Science - Quiz 1/KaTuro bubble quiz.json`, two)).toMatchObject({ id: 'c1' });
+    expect(classOfTestPath(`4. Tests/Test BubbleSheets/Grade 10 Dao - Quiz 1/KaTuro bubble quiz.json`, two)).toBeNull(); // which subject: not guessed
+    expect(classOfTestPath(`4. Tests/Test BubbleSheets/Grade 10 - Dao - Science - Quiz 1/KaTuro bubble quiz.json`, classes)).toMatchObject({ id: 'c1' });
+    expect(classOfTestPath(`4. Tests/Test BubbleSheets/Grade 9 Dao - Quiz 1/KaTuro bubble quiz.json`, classes)).toBeNull();
+    expect(apply('record_quiz_scores', { quizPath: `4. Tests/Test BubbleSheets/Grade 10 Dao - Quiz 1/KaTuro bubble quiz.json` }, { stored, classes }).args.targetPath).toBe('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
     const out = apply('record_quiz_scores', { quizPath }, { stored, classes });
     expect(out.args.targetPath).toBe('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
     // The teacher's own pick wins; another class (an unsafe path) gets nothing.

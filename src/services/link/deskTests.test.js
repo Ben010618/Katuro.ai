@@ -108,12 +108,16 @@ describe('phone Tests requests (KaTuroDesk side)', () => {
     const parts = [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10 }, { type: 'mc', items: 10, choices: 4 }];
     const made = await ask('testCreate', { recordPath: record, title: 'Summative Test 2', column: 'ww3', parts, paper: 'a4', perPage: 1, blanks: 2 });
     expect(made.test).toMatchObject({ title: 'Summative Test 2', className: 'Grade 7 - Rizal - Science', items: 25, learners: 2, hasKey: false, recordPath: record, column: 'ww3', parts: [{ type: 'match', items: 5, choices: 6 }, { type: 'tf', items: 10, choices: 2 }, { type: 'mc', items: 10, choices: 4 }] });
-    const folder = '4. Tests/Grade 7 - Rizal - Science/Summative Test 2';
+    // Named as on KaTuroDesk: one subject in this section, so no subject in the name.
+    const folder = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Summative Test 2';
     expect(made.test.path).toBe(`${folder}/${QUIZ_FILE}`);
     expect(parseQuiz(JSON.stringify(await text(ws, made.test.path)))).toMatchObject({ layout: 2, blanks: 2 });
     expect((await readFileBytes(ws.handle, `${folder}/Summative Test 2 - Bubble Sheets.pdf`)).length).toBeGreaterThan(1000);
     // The same title again: its own folder, the first is untouched.
     expect((await ask('testCreate', { recordPath: record, title: 'Summative Test 2', items: 10, choices: 4, paper: 'a4', perPage: 4 })).test.path).toContain('Summative Test 2 (2)/');
+    // A second subject in Grade 7 Rizal: the subject is in the name.
+    ws.handle.saveVirtualFile('6. Score Sheets/Grade 7 - Rizal - Math.xlsx', await buildClassRecordWorkbook({ meta: { subject: 'Math', school: 'Rizal NHS' }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: learners.map((l, i) => ({ ...l, gender: i ? 'F' : 'M' })), withLrn: true }));
+    expect((await ask('testCreate', { recordPath: record, title: 'Quiz 3', items: 10, choices: 4, paper: 'a4', perPage: 4 })).test.path).toBe(`4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 3/${QUIZ_FILE}`);
     await expect(ask('testCreate', { recordPath: record, title: '', items: 10, choices: 4 })).rejects.toMatchObject({ code: 'INVALID' });
     await expect(ask('testCreate', { recordPath: record, title: 'X', parts: [{ type: 'essay', items: 3 }] })).rejects.toMatchObject({ code: 'INVALID' });
     await expect(ask('testCreate', { recordPath: record, title: 'X', items: 10, choices: 4, column: 'ww99' })).rejects.toMatchObject({ code: 'INVALID' });

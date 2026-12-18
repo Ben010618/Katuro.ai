@@ -247,9 +247,10 @@ describe("the Test Maker's parts", () => {
     expect(res.content, res.content).toMatch(/Made "Mixtures Test".*2 multiple choice \(A to D\), 2 true or false, 2 matching type/s);
     expect(prompts[0]).toMatch(/About 60% easy, 30% average and 10% difficult/);
     const art = res.artifacts.find((a) => a.type === 'files');
-    const folder = '4. Tests/Grade 7 - Rizal - Science/Mixtures Test';
+    const folder = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Test';
+    const questions = '4. Tests/Test Questions/Grade 7 Rizal - Mixtures Test';
     expect(art.files.map((f) => f.path)).toEqual([
-      `${folder}/Mixtures Test - Test.docx`, `${folder}/Mixtures Test - Answer Key.docx`, `${folder}/Mixtures Test - TOS.docx`, `${folder}/Mixtures Test - Bubble Sheets.pdf`,
+      `${questions}/Mixtures Test - Test.docx`, `${folder}/Mixtures Test - Answer Key.docx`, `${questions}/Mixtures Test - TOS.docx`, `${folder}/Mixtures Test - Bubble Sheets.pdf`,
     ]);
     const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${QUIZ_FILE}`)));
     expect(manifest.items).toBe(6);
