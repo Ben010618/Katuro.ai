@@ -270,7 +270,10 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      time came (`approvedAt` on the batches, so a restart keeps it). 10 s after start the questions of
      Ask me first are posted again (chat messages are not kept). The phone link owns check.json's
      `recordTo` and `checkedFolder` (BubbleCheck's `mergeCheck` keeps the disk's). The column claims are
-     listed once per recording run. The Undo id is `scan:` + sha256 of the test and its batch ids.
+     listed once per recording run (the tests' own files are read again just before a claim). With `ask`
+     and `time` only batches with `approvedAt` are recorded: "Record now" carries the uploadIds it asked
+     about and says yes to them in the same step as recording; a recording time says yes to every waiting
+     batch in that step; "Try again now" says yes to nothing new. The Undo id is `scan:` + sha256 of the test and its batch ids.
      Batches are marked recorded (`recordedAt`, `recordTo`) after the write, so a restart never records twice.
 7. **Intervention Teacher runs by itself.** After scores are recorded: item analysis and the learners
    who need help (code, exact), the competencies to re-teach (from the table of specifications and

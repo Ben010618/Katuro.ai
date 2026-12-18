@@ -107,8 +107,8 @@ describe('the Test Encoder records scanned results (phase 6)', () => {
     const { r, said } = recorderFor(ask, 'ask');
     expect((await r.onResults(events[0])).status).toBe('asked');
     expect(await scoresIn(ask)).toEqual({});
-    expect(said[0].deskActions).toEqual([{ kind: 'recordScans', testPath: T, label: 'Record now' }]);
-    expect((await r.recordNow(T)).status).toBe('recorded');
+    expect(said[0].deskActions).toEqual([{ kind: 'recordScans', testPath: T, ids: ['batch-0001'], label: 'Record now' }]);
+    expect((await r.recordNow(T, said[0].deskActions[0].ids)).status).toBe('recorded');
     expect(await scoresIn(ask)).toEqual({ 136512340001: 3 });
   });
 
@@ -349,7 +349,7 @@ describe('a record open in Excel when the teacher said yes, or at the recording 
     const { r, said } = recorderFor(ask, 'ask');
     await r.onResults(events[0]);
     const unlock = lock(ws);
-    expect((await r.recordNow(T)).status).toBe('locked');
+    expect((await r.recordNow(T, ['batch-0001'])).status).toBe('locked');
     const note = said.at(-1);
     expect(note.deskActions).toEqual([{ kind: 'recordScans', testPath: T, label: 'Try again now' }]);
     expect(note.content).toMatch(/tries again every 5 minutes \(after a restart too\), or tap Try again now/);
@@ -427,7 +427,7 @@ describe('after KaTuroDesk starts again (chat messages are not kept)', () => {
     const again = createDeskRequestHandler({ handle: ws.handle });
     const { r, said } = recorderFor(again, 'ask');
     expect(await r.start()).toEqual([]); // not said yes to: not recorded
-    expect(said).toEqual([expect.objectContaining({ key: `ask:${T}`, deskActions: [{ kind: 'recordScans', testPath: T, label: 'Record now' }] })]);
+    expect(said).toEqual([expect.objectContaining({ key: `ask:${T}`, deskActions: [{ kind: 'recordScans', testPath: T, ids: ['batch-0001'], label: 'Record now' }] })]);
     expect(await scoresIn(again)).toEqual({});
   });
 
@@ -437,9 +437,9 @@ describe('after KaTuroDesk starts again (chat messages are not kept)', () => {
     const first = recorderFor(ask, 'ask').r;
     await first.onResults(events[0]);
     const unlock = lockRecord(ws);
-    expect((await first.recordNow(T)).status).toBe('locked');
+    expect((await first.recordNow(T, ['batch-0001'])).status).toBe('locked');
     const again = createDeskRequestHandler({ handle: ws.handle });
-    expect(await again.pendingScans()).toEqual([{ testPath: T, approved: true }]);
+    expect(await again.pendingScans()).toEqual([{ testPath: T, approved: true, unapproved: [] }]);
     const { r, said } = recorderFor(again, 'ask');
     expect((await r.start()).map((x) => x.status)).toEqual(['locked']);
     expect(said).toHaveLength(1); // no new question: its Try again now note instead
@@ -451,13 +451,13 @@ describe('after KaTuroDesk starts again (chat messages are not kept)', () => {
     expect(await r.retryPending()).toEqual([]);
   });
 
-  it('a new batch after a yes is asked about again', async () => {
+  it('a new batch after a yes waits for its own yes', async () => {
     const { ask, T, events } = await home();
     await ask('scanResults', batch(T, 'batch-0001'), phone);
     await ask.approveScans(T);
     await ask('scanResults', batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] }), phone);
     expect(events).toHaveLength(2);
-    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: false }]);
+    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: true, unapproved: ['batch-0002'] }]);
   });
 
   it('one recording run lists the folder once and two new tests still get two columns', async () => {
@@ -469,5 +469,65 @@ describe('after KaTuroDesk starts again (chat messages are not kept)', () => {
     const { r } = recorderFor(ask, 'time');
     const out = await r.runAll();
     expect(out.map((x) => x.column).sort()).toEqual(['Written Work 1', 'Written Work 2']);
+  });
+});
+
+describe('ask me first and at a set time record only what was said yes to', () => {
+  const second = (T) => batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] });
+
+  it('a batch that arrives after the question is not recorded by its Record now, and is asked about', async () => {
+    const { ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const { r, said } = recorderFor(ask, 'ask');
+    await r.onResults(events[0]);
+    const question = said[0].deskActions[0];
+    expect(question.ids).toEqual(['batch-0001']);
+    // Batch 2 comes in before the teacher taps: the question (one per test) now asks about both.
+    await ask('scanResults', second(T), phone);
+    await r.onResults(events[1]);
+    expect(said.at(-1).deskActions[0]).toMatchObject({ kind: 'recordScans', ids: ['batch-0001', 'batch-0002'], label: 'Record now' });
+    expect(said.at(-1).key).toBe(`ask:${T}`);
+    // The old question's Record now: batch 1 only.
+    expect(await r.recordNow(T, question.ids)).toMatchObject({ status: 'recorded', written: 1, batches: 1 });
+    expect(await scoresIn(ask)).toEqual({ 136512340001: 3 });
+    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: false, unapproved: ['batch-0002'] }]);
+    expect(await r.retryPending()).toEqual([]); // the timer leaves it for its own question
+  });
+
+  it('Try again now on an old note never records a newer, unanswered batch', async () => {
+    const { ws, ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const { r } = recorderFor(ask, 'ask');
+    await r.onResults(events[0]);
+    const save = ws.handle.saveVirtualFile.bind(ws.handle);
+    ws.handle.saveVirtualFile = (path, ...rest) => {
+      if (path === RECORD) throw new Error('EBUSY: resource busy or locked');
+      return save(path, ...rest);
+    };
+    expect((await r.recordNow(T, ['batch-0001'])).status).toBe('locked');
+    ws.handle.saveVirtualFile = save;
+    await ask('scanResults', second(T), phone);
+    await r.onResults(events[1]);
+    // "Try again now" (no ids).
+    expect(await r.recordNow(T)).toMatchObject({ status: 'recorded', batches: 1 });
+    expect(await scoresIn(ask)).toEqual({ 136512340001: 3 });
+    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: false, unapproved: ['batch-0002'] }]);
+  });
+
+  it('a recording time says yes to every waiting batch and records them in one step', async () => {
+    const { ask, T } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    await ask('scanResults', second(T), phone);
+    const { r } = recorderFor(ask, 'time');
+    expect(await r.runAll()).toEqual([expect.objectContaining({ status: 'recorded', batches: 2, written: 2 })]);
+    expect(await ask.pendingScans()).toEqual([]);
+  });
+
+  it('Right away records every waiting batch, said yes to or not', async () => {
+    const { ask, T } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    await ask('scanResults', second(T), phone);
+    const { r } = recorderFor(ask, 'now');
+    expect(await r.recordNow(T)).toMatchObject({ status: 'recorded', batches: 2 });
   });
 });

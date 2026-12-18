@@ -8,6 +8,9 @@
  *         task with action 'recordScans', run by deskScheduler.js): runAll(). With no recording time the
  *         teacher is told once.
  *   ask   the teacher is asked first: one message per test with "Record now" (recordNow)
+ * With ask and time only the batches said yes to are recorded (approvedAt): "Record now" carries the
+ * uploadIds it asked about, a recording time says yes to every waiting batch in the same step as it
+ * records, and "Try again now" never says yes to anything new.
  * A batch that waits after a try (the record open in Excel, not ready) is tried again by retryPending()
  * (KaTuroDesk calls it every 5 minutes): every waiting test when 'now'; else the tests the teacher
  * already said yes to or whose time came (approvedAt on the batches, so a restart keeps it).
@@ -68,22 +71,23 @@ export function createScanRecorder({ desk, whenRecord = () => 'now', targetFor =
     if (r.status === 'recorded') logActivity(true);
   };
 
-  async function recordOne(testPath, opts, run = null) {
+  // approve: the uploadIds said yes to now ('all' at a recording time), recorded in the same step.
+  async function recordOne(testPath, opts, run = null, approve = null) {
     let r;
     try {
-      r = await desk.recordScans({ testPath, targetFor, run });
+      r = await desk.recordScans({ testPath, targetFor, run, onlyApproved: whenRecord() !== 'now', approve });
     } catch (err) {
       r = { status: 'error', testPath, message: err.message };
     }
     tell(testPath, r, opts);
     return r;
   }
-  // The teacher said yes, or the recording time came: kept on the batches, then recorded.
-  async function approve(testPath, run = null) {
-    try { await desk.approveScans(testPath); } catch { /* recorded now anyway; only a later retry needs it */ }
-    return recordOne(testPath, { always: true }, run);
-  }
-  const ask = (testPath) => say({ key: `ask:${testPath}`, content: `**Test Encoder:** scanned results of **${testNameOf(testPath)}** arrived from the KaTuro App. Shall I record them into the class record?`, deskActions: [{ kind: 'recordScans', testPath, label: 'Record now' }] });
+  // One question per test, about the batches not said yes to yet (a later batch replaces it).
+  const ask = (testPath, ids) => say({ key: `ask:${testPath}`, content: `**Test Encoder:** scanned results of **${testNameOf(testPath)}** arrived from the KaTuro App${ids.length > 1 ? ` (${ids.length} batches)` : ''}. Shall I record them into the class record?`, deskActions: [{ kind: 'recordScans', testPath, ids, label: 'Record now' }] });
+  const askAbout = async (testPath) => {
+    const t = (await desk.pendingScans()).find((x) => x.testPath === testPath);
+    if (t?.unapproved.length) ask(testPath, t.unapproved);
+  };
   const noTime = () => {
     if (hasRecordingTime() || toldNoTime) return;
     toldNoTime = true;
@@ -106,7 +110,7 @@ export function createScanRecorder({ desk, whenRecord = () => 'now', targetFor =
       const when = whenRecord();
       if (when === 'now') return recordOne(testPath);
       if (when === 'ask') {
-        ask(testPath); // one question per test: a later batch replaces the one still waiting
+        await askAbout(testPath);
         return { status: 'asked', testPath };
       }
       noTime(); // 'time': the recording time does it
@@ -115,8 +119,8 @@ export function createScanRecorder({ desk, whenRecord = () => 'now', targetFor =
     /** KaTuroDesk started: the questions again (chat messages are not kept), and the waiting tests tried. */
     start: () => one(async () => {
       const when = whenRecord();
-      const waiting = (await desk.pendingScans()).filter((t) => !t.approved);
-      if (when === 'ask') waiting.forEach((t) => ask(t.testPath));
+      const waiting = (await desk.pendingScans()).filter((t) => t.unapproved.length);
+      if (when === 'ask') waiting.forEach((t) => ask(t.testPath, t.unapproved));
       if (when === 'time' && waiting.length) noTime();
       return retry();
     }),
@@ -124,13 +128,16 @@ export function createScanRecorder({ desk, whenRecord = () => 'now', targetFor =
     runAll: () => one(async () => {
       const out = [];
       const run = {};
-      for (const t of await desk.pendingScans()) out.push(await approve(t.testPath, run));
+      for (const t of await desk.pendingScans()) out.push(await recordOne(t.testPath, { always: true }, run, 'all'));
       return out;
     }),
     /** The batches that wait after a try (open in Excel, not ready) are tried again, each told once. */
     retryPending: () => one(retry),
-    /** The teacher tapped "Record now" / "Try again now". */
-    recordNow: (testPath) => one(() => approve(testPath)),
+    /**
+     * The teacher tapped "Record now" (ids: the batches it asked about, said yes to now) or "Try again now"
+     * (no ids: only what was said yes to before; everything when Right away).
+     */
+    recordNow: (testPath, ids = null) => one(() => recordOne(testPath, { always: true }, null, Array.isArray(ids) && ids.length ? ids : null)),
     /** The teacher tapped Undo on a recording's message. */
     undo: (historyId) => one(async () => {
       try {

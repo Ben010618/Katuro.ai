@@ -71,7 +71,7 @@ export async function runDeskAction(messageId, action) {
   };
   mark({ busy: true });
   try {
-    if (action.kind === 'recordScans') await recorder.recordNow(action.testPath);
+    if (action.kind === 'recordScans') await recorder.recordNow(action.testPath, action.ids);
     if (action.kind === 'undoRecording') await recorder.undo(action.historyId);
   } finally {
     mark({ busy: false, done: true });

@@ -103,10 +103,10 @@ const isWorkingCopy = (p) => workingCopyPath(p) === p;
  * onRecorded({ testPath, recordPath, sheet, column }) — after scanned results were recorded (the hook for phase 7)
  *
  * Not requests a phone can make (KaTuroDesk itself calls them, scanRecorder.js):
- *   handler.recordScans({ testPath, targetFor, run })  records a test's scanned batches not recorded yet
+ *   handler.recordScans({ testPath, targetFor, run, onlyApproved, approve })  records a test's scanned batches not recorded yet
  *   handler.pendingScanTests()                     the tests with scanned batches not recorded yet
- *   handler.pendingScans()                         the same, [{ testPath, approved }]
- *   handler.approveScans(testPath)                 the teacher said yes to its waiting batches (kept in the file)
+ *   handler.pendingScans()                         the same, [{ testPath, approved, unapproved }]
+ *   handler.approveScans(testPath, ids)            the teacher said yes to those waiting batches (kept in the file)
  *   handler.undoRecording(id)                      takes back one recording (as the phone's Undo)
  */
 export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(), history = memoryHistoryStore(), onWrote = () => {}, onResults = () => {}, onRecorded = () => {}, now = () => Date.now() }) {
@@ -567,8 +567,9 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
 
   /**
    * The tests with scanned batches not recorded yet (every results file in 5. Checked Papers).
-   * approved: every waiting batch was said yes to (Record now, or its recording time came), kept in the file.
-   * → [{ testPath, approved }]
+   * approved: some waiting batch was said yes to (Record now, or its recording time came; approvedAt in
+   * the file) · unapproved: the uploadIds of the waiting batches not said yes to yet.
+   * → [{ testPath, approved, unapproved }]
    */
   async function pendingScans() {
     const out = new Map();
@@ -576,22 +577,30 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       if (f.name !== RESULTS_FILE) continue;
       const raw = await readText(f.path).catch(() => '');
       for (const t of pendingByTest(parseScanResults(raw))) {
-        const approved = t.uploads.every((u) => u.approvedAt) && (out.get(t.testPath)?.approved ?? true);
-        out.set(t.testPath, { testPath: t.testPath, approved });
+        const was = out.get(t.testPath) || { testPath: t.testPath, approved: false, unapproved: [] };
+        out.set(t.testPath, {
+          testPath: t.testPath,
+          approved: was.approved || t.uploads.some((u) => u.approvedAt),
+          unapproved: [...was.unapproved, ...t.uploads.filter((u) => !u.approvedAt).map((u) => u.uploadId)],
+        });
       }
     }
     return [...out.values()];
   }
   const pendingScanTests = async () => (await pendingScans()).map((t) => t.testPath);
 
-  /** The teacher said yes (or the recording time came): the waiting batches are marked, so a restart keeps it. */
-  async function approveScans({ testPath } = {}) {
+  /**
+   * The teacher said yes (or the recording time came): those waiting batches are marked approvedAt, so a
+   * restart keeps it. ids: the uploadIds the question was about; 'all': every waiting batch (the recording time).
+   */
+  async function approveScans({ testPath, ids = [] } = {}) {
     const { quiz, check } = await loadOne(String(testPath || ''));
     const resultsPath = resultsPathOf(testPath, quiz, check);
     let changed = false;
     await withCheckFile(handle, resultsPath, async () => {
       const file = parseScanResults(await readIf(resultsPath), testPath, quiz);
-      const waiting = new Set(pendingScanResults(file, testPath).filter((u) => !u.approvedAt).map((u) => u.uploadId));
+      const asked = (u) => ids === 'all' || (Array.isArray(ids) && ids.includes(u.uploadId));
+      const waiting = new Set(pendingScanResults(file, testPath).filter((u) => !u.approvedAt && asked(u)).map((u) => u.uploadId));
       if (!waiting.size) return;
       changed = true;
       const at = new Date(now()).toISOString();
@@ -663,10 +672,14 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * → { status: 'recorded' | 'nothing' | 'no_record' | 'not_ready' | 'not_a_record' | 'no_column' | 'hps_differs'
    *     | 'locked' | 'error', … } (only 'recorded' marks the batches)
    */
-  async function recordScans({ testPath, targetFor = null, run = null } = {}) {
+  async function recordScans({ testPath, targetFor = null, run = null, onlyApproved = false, approve = null } = {}) {
+    // Said yes and recorded in one step (nothing can arrive in between: the phone's batches wait their turn).
+    if (approve) await approveScans({ testPath, ids: approve });
     const { quiz, check } = await loadOne(String(testPath || ''));
     const resultsPath = resultsPathOf(testPath, quiz, check);
-    const file = parseScanResults(await readIf(resultsPath), testPath, quiz);
+    const whole = parseScanResults(await readIf(resultsPath), testPath, quiz);
+    // Ask me first / At a set time: only the batches said yes to; the others wait for their own question.
+    const file = onlyApproved ? { ...whole, uploads: whole.uploads.filter((u) => u.recordedAt || u.approvedAt || (u.testPath || whole.test.path) !== testPath) } : whole;
     const uploads = pendingScanResults(file, testPath);
     const base = { testPath, title: quiz.title, testName: checkedNameOf(testPath, quiz), keyChanged: uploads.some((u) => u.keyChanged), batches: uploads.length };
     if (!uploads.length) return { ...base, status: 'nothing' };
@@ -695,8 +708,19 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const wanted = given ? given.column : target === quiz.recordPath ? quiz.column : null;
     let col = wanted ? rec.columns.find((c) => c.key === wanted) : null;
     if (!col) {
-      const taken = claimedColumns(await claimsOf(run), target, rec.sheet, testPath);
-      col = rec.columns.find((c) => c.component === 'ww' && !taken.has(c.key) && !Object.keys(rec.scores[c.key] || {}).length && (c.hps === null || c.hps === quiz.items));
+      const pick = (taken) => rec.columns.find((c) => c.component === 'ww' && !taken.has(c.key) && !Object.keys(rec.scores[c.key] || {}).length && (c.hps === null || c.hps === quiz.items));
+      const listedBefore = Boolean(run?.claims);
+      col = pick(claimedColumns(await claimsOf(run), target, rec.sheet, testPath));
+      // Just before claiming: the tests' own files again (a test made or saved since the run listed them).
+      if (col && listedBefore) {
+        const now0 = await listTests({ paths: (await allFiles()).map((f) => f.path), readText });
+        const fresh = now0.some(({ test, quiz: q, check: c }) => test.path !== testPath
+          && ((q.recordPath === target && q.column === col.key) || (c?.recordTo?.path === target && c.recordTo.column === col.key && (!c.recordTo.sheet || c.recordTo.sheet === rec.sheet))));
+        if (fresh) {
+          run.claims = null;
+          col = pick(claimedColumns(await claimsOf(run), target, rec.sheet, testPath));
+        }
+      }
     }
     if (!col) return { ...base, status: 'no_column', recordPath: target, recordName: recFile.name, message: `${recFile.name} has no free Written Work column for ${base.testName} (each column belongs to one test). Add a column, or record it with the Test Encoder; the results wait until then.` };
     const label = columnLabelOf(col);
@@ -802,7 +826,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   handleRequest.recordScans = (args) => serial(() => recordScans(args));
   handleRequest.pendingScanTests = () => pendingScanTests();
   handleRequest.pendingScans = () => pendingScans();
-  handleRequest.approveScans = (testPath) => serial(() => approveScans({ testPath }));
+  handleRequest.approveScans = (testPath, ids = 'all') => serial(() => approveScans({ testPath, ids }));
   handleRequest.undoRecording = (id) => serial(() => undo({ id }, { name: 'KaTuroDesk' }));
   return handleRequest;
 }
