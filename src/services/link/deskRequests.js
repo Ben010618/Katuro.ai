@@ -16,6 +16,14 @@
  *   testSheets { path, sheets, decisions } → keeps the sheets scanned on this phone with the test
  *   testResults { path }    → the test's report: scores, average, the items most learners missed
  *
+ * The scanner (KaTuro App 3, KaTuroDesk 1.35):
+ *   book { path }           → one Record Book: the class record's learners (names, LRNs, sex, in its order) and
+ *                             its tests with their quiz and answer key, kept on the phone to scan with no Wi-Fi
+ *   scanResults { path, uploadId, sheets, decisions, results, absent, notInRecord, unread, skipped, scannedAt }
+ *                           → the sheets go into the test's KaTuro check.json (as testSheets); the reviewed batch
+ *                             into 5. Checked Papers/<test name>/KaTuro scan results.json (bubble/scanResults.js),
+ *                             once per uploadId. Nothing is recorded: onResults() is the hook for phase 6.
+ *
  * Writing: a backup in KaTuro Backups first, every time, then the scores go straight into the
  * class record (one file per class; localFileSystem.saveWorkingCopy edits 6. Score Sheets in place).
  * If the file is open in Excel, nothing is changed and the teacher is told to close it. The
@@ -25,10 +33,11 @@
 import { readDocument } from '../desk/readers/index.js';
 import { applyEdits } from '../desk/docmap/index.js';
 import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
-import { classNameOfRecord } from '../desk/records/classRecords.js';
-import { detectClassRecords, recordClassOf } from '../desk/records/recordDetect.js';
+import { classNameOfRecord, parseClassRecordFileName } from '../desk/records/classRecords.js';
+import { detectClassRecords, recordClassOf, sameClass } from '../desk/records/recordDetect.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder, testNameFor } from '../desk/bubble/quiz.js';
-import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress } from '../desk/bubble/tests.js';
+import { resultsPathOf, checkedFolderOf, parseScanResults, cleanUpload, mergeScanResults } from '../desk/bubble/scanResults.js';
+import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress, keyOf } from '../desk/bubble/tests.js';
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
@@ -88,8 +97,9 @@ const isWorkingCopy = (p) => workingCopyPath(p) === p;
  * applied  — memoryAppliedStore() / localAppliedStore()
  * history  — memoryHistoryStore() / localHistoryStore(): recordings from the phone, for Undo
  * onWrote(path) — after a class record was written (KaTuroDesk refreshes its file list)
+ * onResults({ testPath, resultsPath, uploadId }) — after a phone's scanned batch was kept (the hook for phase 6)
  */
-export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(), history = memoryHistoryStore(), onWrote = () => {}, now = () => Date.now() }) {
+export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(), history = memoryHistoryStore(), onWrote = () => {}, onResults = () => {}, now = () => Date.now() }) {
   let queue = Promise.resolve(); // one write at a time
 
   const allFiles = async () => flattenFileTree(await readDirectoryRecursively(handle)).filter((f) => f.kind !== 'directory' && !SKIP_DIRS.test(f.path));
@@ -452,6 +462,57 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     return { report: testReport(quiz, answerKey, liveSheets(check, (p) => paths.has(p)), check?.decisions || {}), hasKey: Boolean(answerKey), recordedAt: quiz.recordedAt || null };
   }
 
+  // ── the scanner (KaTuro App 3) ──
+  const MAX_BOOK_TESTS = 30;
+  /** One Record Book: what the phone keeps to scan this class with no Wi-Fi. */
+  async function book({ path } = {}) {
+    const { file, record: rec } = await load(String(path || ''));
+    if (rec.error) throw new RequestError(rec.error, 'NOT_A_RECORD');
+    const cls = recordClassOf(file.path);
+    const files = await allFiles();
+    // Its tests: made from this record, or for its class (a test made before its record was told by its cells).
+    const ofThis = (quiz) => quiz.recordPath === file.path || (cls && sameClass(parseClassRecordFileName(quiz.className || ''), cls));
+    const tests = [];
+    for (const { test, quiz, check } of await listTests({ paths: files.map((f) => f.path), readText })) {
+      if (tests.length >= MAX_BOOK_TESTS || !ofThis(quiz)) continue;
+      tests.push({ test, quiz, answerKey: keyOf(quiz, check) });
+    }
+    return {
+      book: summary(file, rec),
+      learners: rec.learners.map(({ name, lrn, sex }) => ({ name, lrn, sex })),
+      tests,
+    };
+  }
+
+  /** A batch the phone scanned and reviewed: its sheets with the test, the batch in 5. Checked Papers. Once per uploadId. */
+  async function scanResults(args = {}, device) {
+    if (!device?.id) throw new RequestError('This phone is not known.', 'INVALID');
+    const path = String(args.path || '');
+    const { quiz } = await loadOne(path);
+    const clean = cleanUpload(args, quiz);
+    if (clean.error) throw new RequestError(clean.error, 'INVALID');
+    const resultsPath = resultsPathOf(path, quiz);
+    let repeated = false;
+    await withCheckFile(handle, resultsPath, async () => {
+      const raw = (await fileExists(handle, resultsPath)) ? await readText(resultsPath) : '';
+      const out = mergeScanResults(parseScanResults(raw, path, quiz), clean.upload, { device: device.name || 'Phone', now: new Date(now()) });
+      repeated = out.repeated;
+      if (repeated) return;
+      // The sheets first (the Test Checker's place); a batch sent again merges them the same way.
+      await withCheckFile(handle, checkPathOf(path), async () => {
+        const { check } = await loadOne(path);
+        await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withPhoneSheets(quiz, check, device.id, args.sheets, args.decisions), null, 2), 'application/json');
+      });
+      onWrote(checkPathOf(path));
+      await writeFileToDirectory(handle, resultsPath, JSON.stringify(out.file, null, 2), 'application/json');
+      onWrote(resultsPath);
+    });
+    if (!repeated) {
+      try { onResults({ testPath: path, resultsPath, uploadId: clean.upload.uploadId }); } catch { /* the batch is kept */ }
+    }
+    return { ok: true, repeated, folder: checkedFolderOf(path, quiz), resultsPath };
+  }
+
   // Writes go one at a time (two phones, or a recording and an undo, never mix).
   const serial = (fn) => {
     const run = queue.then(fn);
@@ -477,6 +538,8 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       case 'testCreate': return serial(() => testCreate(args));
       case 'testSheets': return serial(() => testSheets(args, device));
       case 'testResults': return testResults(args);
+      case 'book': return book(args);
+      case 'scanResults': return serial(() => scanResults(args, device));
       default: throw new RequestError('KaTuroDesk does not know that request. Update KaTuroDesk.', 'UNKNOWN_OP');
     }
   };

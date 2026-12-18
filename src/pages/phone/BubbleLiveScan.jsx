@@ -91,7 +91,7 @@ export default function BubbleLiveScan({ quiz, answerKey, mode = 'sheets', taken
         v.srcObject = stream;
         await v.play();
       } catch {
-        if (alive) setCameraError('The camera could not start. Allow KaTuro to use the camera in your phone settings, or use Take a photo instead.');
+        if (alive) setCameraError('The camera could not start. Allow KaTuro to use the camera in your phone settings, then try again.');
         return;
       }
       const canvas = canvasRef.current;

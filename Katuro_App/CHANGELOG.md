@@ -4,6 +4,15 @@ Numbering: **vMAJOR.MINOR.PATCH**. Fixes raise the last number (v1.0.1), new fea
 middle one (v1.1.0), big changes the first (v2.0.0). The notes under each version are what
 teachers see in the app when the update is offered.
 
+## v3.0.0
+The KaTuro App is now your bubble-sheet scanner.
+- Open the app, choose a Record Book (your class record on KaTuroDesk) and tap Start scanning.
+- The learners and the answer keys of that class's tests are kept on the phone: scan in the classroom with no Wi-Fi. Each sheet's code tells KaTuro which test it is.
+- Before sending you see what needs you: a sheet that could not be read, a learner scanned twice, learners with no sheet (mark them absent) and a sheet of a learner not in the class record. Fix or leave out each one.
+- Your results wait on the phone, also after it is closed, and go to KaTuroDesk by themselves when the phone is on the same Wi-Fi. A batch is never saved twice.
+- Today, Assistant, Messages, Files, typed scores and printing are no longer on the phone; use KaTuroDesk for them. Anything the older app had not sent yet is still sent.
+- Needs KaTuroDesk 1.35.0. With an older KaTuroDesk the app asks you to update it.
+
 ## v2.0.0
 KaTuro Check: everything for your tests in one place.
 - The Check tab (where Scores was): papers checked, ready to save and need you at a glance; Tests, Classes, Print sheets, Reports, Phone and Help guide; the camera in the middle. Typing scores and attendance are in Classes.

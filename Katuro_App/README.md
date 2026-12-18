@@ -3,6 +3,8 @@
 The phone and tablet version of KaTuro (Android first, iOS later). It is built from the same
 React code in `../src` as the website and KaTuroDesk, wrapped with Capacitor. It works with
 KaTuroDesk on the teacher's computer (same KaTuro account, linked once by QR code).
+Since v3.0.0 the app is the bubble-sheet scanner only: choose a Record Book, scan, review, and the
+results go to KaTuroDesk on the same Wi-Fi (needs KaTuroDesk 1.35.0).
 
 See [PLAN.md](PLAN.md) for the approach and phases, and [CHANGELOG.md](CHANGELOG.md) for the versions.
 
@@ -38,4 +40,4 @@ Icons and the launch screen come from `../public/favicon.png`: `powershell -File
 
 In the shared code, `src/services/platform.js` tells the shells apart (`isMobile()`,
 `isDesk()`, `isWeb()`); native parts are `android/app/src/main/java/ai/katuro/app/`
-(Share → KaTuro, online updates).
+(online updates; Share → KaTuro and printing were removed in v3.0.0).

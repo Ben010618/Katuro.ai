@@ -466,7 +466,10 @@ describe('Phone levels of the robots\' output folders', () => {
     expect(access.levelFor({}, key('2. Lesson Plans'))).toBe('add');
     expect(access.levelFor({}, key('3. Slides'))).toBe('add');
     expect(access.levelFor({}, key('4. Tests'))).toBe('add');
-    expect(access.levelFor({}, key('5. Checked Papers'))).toBe('view');
+    // The scanner sends its reviewed batches into 5. Checked Papers: add, unless the teacher set it.
+    expect(access.levelFor({}, key('5. Checked Papers'))).toBe('add');
+    expect(access.levelFor({ access: { 'home:5. checked papers': 'view' } }, key('5. Checked Papers'))).toBe('view');
+    expect(access.levelFor({ access: { 'home:checked papers': 'view' } }, key('5. Checked Papers'))).toBe('view');
     expect(access.levelFor({}, key('6. Score Sheets'))).toBe('view');
     expect(access.levelFor({}, key('7. Intervention Plans'))).toBe('view');
     // Records hidden → the class records (6. Score Sheets) and the learner progress (7. Intervention Plans) stay hidden.

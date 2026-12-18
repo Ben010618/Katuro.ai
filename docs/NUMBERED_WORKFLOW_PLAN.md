@@ -184,10 +184,37 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    the classroom with no Wi-Fi; the sheet's code tells the test. The review shows unread sheets,
    a learner scanned twice, absentees and a learner not in the record. Results go to
    5. Checked Papers when the phone is back on the same Wi-Fi. New phone build (USB).
-   TODO: the new phone build sends numbered paths; when the linked KaTuroDesk is older than 1.35 it
-   shows "Please update KaTuroDesk on your computer" for those actions (the desk's hello should then
-   carry its app version; today it carries only the link protocol's). An older phone with 1.35 is
-   already handled (linkService maps its older paths).
+   *Built:* KaTuro App 3.0.0 (`Katuro_App/package.json`, CHANGELOG v3.0.0).
+   - **Phone screens.** `src/pages/phone/PhoneApp.jsx` keeps pairing (LinkScreen), the PIN, the menu
+     (Settings, Updates, Change PIN, Unlink, Sign out) and the address recovery; the rest is `ScanHome.jsx`
+     (Choose Record Book → Start scanning → review → Send) and `ScanReview.jsx`. The camera is the existing
+     `BubbleLiveScan` (on-phone reader and checker, unchanged): it starts with no test, and the first sheet's
+     code picks the test from the chosen book (`matchTestByCode`). Removed: Today, Assistant, Messages,
+     Files, the camera/upload screens, Check hub, typed scores, attendance, print, test making, the intro,
+     the Android share target and print plugins.
+   - **Offline.** `src/services/link/scanBooks.js`: `loadBook` keeps the book (learners, tests with quiz and
+     key) in the phone's storage; scans are saved at every sheet; `scanReview` adds "not in the record" and
+     absentees to `reviewSheets`; `batchOf` makes the batch; `queueBatch` gives it its uploadId once.
+   - **Sending.** PhoneApp tries KaTuroDesk at start, every 30 s, on return to the front and right after
+     Send; `sendBatches` sends oldest first and stops at "can't reach" (same Wi-Fi only, the link's own
+     addresses). A refused batch keeps its reason on screen. What the App 2 had not sent (typed scores,
+     scanned sheets, files) is sent the old way first (`legacyPhone.js`); its chat, schedule and reminders
+     are removed once.
+   - **KaTuroDesk.** New requests `books` (the class records), `book` (one record's learners and tests with
+     their keys) and `scanResults` (deskRequests.js). `scanResults` merges the sheets into the test's
+     KaTuro check.json (`withPhoneSheets`, as the Test Checker expects) and keeps the batch in
+     5. Checked Papers/<test name>/KaTuro scan results.json (`bubble/scanResults.js`). The same uploadId twice
+     is kept once (`repeated: true`). Nothing is recorded: the phase 6 hooks are `pendingScanResults`,
+     `pendingScores`, `markScanResultsRecorded` and the handler's `onResults({ testPath, resultsPath,
+     uploadId })`.
+   - **Levels.** linkService gates `books` (view on 6. Score Sheets), `book` (view on the record and on
+     4. Tests) and `scanResults` (add on the test and on 5. Checked Papers) and answers `PHONE_LEVEL` with
+     "Allow the phone to read Score Sheets in KaTuroDesk Settings → Phones" (and the like). 5. Checked Papers
+     is now add by default unless the teacher set it (phoneAccess.cjs).
+   - **Versions.** The hello carries `appVersion` (KaTuroDesk's) and `features: { scanner: 1 }`. A phone
+     seeing no `scanner` feature (KaTuroDesk before 1.35) shows "Please update KaTuroDesk on your computer";
+     an UNKNOWN_OP answer says the same. Older phones on a 1.35 KaTuroDesk keep their requests (classes,
+     record, tests, testSheets, upload, deskAssistant…), which were left in place.
 6. **Scores recorded by themselves.** The Test Encoder records checked results into the class record
    right away (default), at the teacher's set time, or after the teacher's yes — the teacher's choice
    in the robot's panel. The file is backed up first.

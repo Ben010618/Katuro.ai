@@ -416,12 +416,12 @@ describe('what phones can see (Settings → Phones)', () => {
 describe('the numbered folders (1.35) on the phone', () => {
   const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
   const levelsOf = (items) => Object.fromEntries(items.map((i) => [i.name, i.access]));
-  async function setupNumbered() {
+  async function setupNumbered({ askDesk } = {}) {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-link-'));
     const home = path.join(tmp, 'Katuro Teaching Assistant');
     for (const name of ['1. Learning Materials/Learning Materials', '2. Lesson Plans', '4. Tests', '6. Score Sheets', '7. Intervention Plans/Learner Progress']) fs.mkdirSync(path.join(home, ...name.split('/')), { recursive: true });
     fs.writeFileSync(path.join(home, '6. Score Sheets', 'Grade 7 - Rizal - Science.xlsx'), 'class record bytes');
-    service = createLinkService({ account: TEACHER, home: () => home, storeFile: path.join(tmp, 'appdata', 'linked-phones.json'), protect, deskName: "Teacher's laptop", addresses: () => [{ address: '127.0.0.1', name: 'test' }] });
+    service = createLinkService({ account: TEACHER, home: () => home, storeFile: path.join(tmp, 'appdata', 'linked-phones.json'), protect, deskName: "Teacher's laptop", appVersion: '1.35.0', addresses: () => [{ address: '127.0.0.1', name: 'test' }], ...(askDesk ? { askDesk } : {}) });
     await service.start(0);
     return home;
   }
@@ -466,6 +466,35 @@ describe('the numbered folders (1.35) on the phone', () => {
     service.setAccess(deviceId, key, 'full');
     service.setAccess(deviceId, 'home:1. learning materials', 'view');
     await expect(client.upload('1. Learning Materials/School Papers', 'x.jpg', photo)).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  });
+  it('the scanner (1.35): hello says so; Record Books, a book and a batch follow the levels, with a clear message', async () => {
+    const T = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz 1/KaTuro bubble quiz.json';
+    const R = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
+    const asked = [];
+    const home = await setupNumbered({
+      askDesk: async (op, args) => {
+        asked.push(op);
+        if (op === 'classes') return { classes: [{ path: R, name: 'Grade 7 - Rizal - Science' }, { path: '1. Learning Materials/x.xlsx' }] };
+        if (op === 'book') return { book: { path: args.path }, learners: [], tests: [{ test: { path: T } }] };
+        return { ok: true, repeated: false };
+      },
+    });
+    fs.mkdirSync(path.join(home, '5. Checked Papers'));
+    const client = createLinkClient((await pairPhone()).link);
+    expect(await client.hello()).toMatchObject({ appVersion: '1.35.0', features: { scanner: 1 } });
+    const id = service.status().devices[0].id;
+    expect(levelsOf((await client.list('')).items)['6. Score Sheets']).toBe('view');
+    expect((await client.request('books')).books.map((b) => b.path)).toEqual([R, '1. Learning Materials/x.xlsx']);
+    expect((await client.request('book', { path: R })).tests).toEqual([{ test: { path: T } }]);
+    expect(await client.request('scanResults', { path: T, uploadId: 'abcdefgh12' })).toEqual({ ok: true, repeated: false });
+
+    service.setAccess(id, 'home:5. checked papers', 'view');
+    await expect(client.request('scanResults', { path: T, uploadId: 'abcdefgh12' })).rejects.toMatchObject({ code: 'PHONE_LEVEL', message: 'Allow the phone to add to Checked Papers in KaTuroDesk Settings → Phones.' });
+    service.setAccess(id, 'home:4. tests', 'hidden');
+    await expect(client.request('book', { path: R })).rejects.toMatchObject({ code: 'PHONE_LEVEL', message: 'Allow the phone to read Tests in KaTuroDesk Settings → Phones.' });
+    service.setAccess(id, 'home:6. score sheets', 'hidden');
+    await expect(client.request('books')).rejects.toMatchObject({ code: 'PHONE_LEVEL', message: 'Allow the phone to read Score Sheets in KaTuroDesk Settings → Phones.' });
+    expect(asked).toEqual(['classes', 'book', 'scanResults']);
   });
 });
 

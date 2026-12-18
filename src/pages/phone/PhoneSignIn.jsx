@@ -5,7 +5,6 @@ import { auth } from '../../firebase';
 import { SIGNUP_URL } from '../../services/emailCode';
 import { authErrorText } from '../../utils/authError';
 import { KT_LOGO } from './phoneLogo';
-import { markJustSignedIn, clearJustSignedIn } from '../../services/link/phoneIntro';
 import './phone.css';
 
 /**
@@ -26,10 +25,8 @@ export default function PhoneSignIn() {
     setBusy(true);
     setError('');
     try {
-      markJustSignedIn();
       await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
-      clearJustSignedIn();
       setError(authErrorText(err, 'Could not sign in. Try again.'));
     } finally {
       setBusy(false);

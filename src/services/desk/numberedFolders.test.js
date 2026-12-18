@@ -13,7 +13,6 @@ import { createFileIndex, createMemoryStorage } from './index/fileIndex.js';
 import { readDocument } from './readers/index.js';
 import { parseQuiz, newQuiz } from './bubble/quiz.js';
 import { parseCheck, listTests } from './bubble/tests.js';
-import { PAPERS_FOLDER } from '../link/phoneTests.js';
 import { SCORE_SHEET_TEMPLATE } from './generators/scoreSheet.js';
 import { scoreSheetPathFor } from './records/scoreSheets.js';
 import { rulesBrief, isScoreSheetTemplate } from './agents/agentRules.js';
@@ -52,7 +51,6 @@ describe('the KaTuro folder\'s places', () => {
     expect(isAttendanceFile('6. Score Sheets/Grade 7 - Rizal - Science.xlsx')).toBe(false);
     expect(logPathFor('Grade 7 - Rizal - Science')).toBe('7. Intervention Plans/Learner Progress/Grade 7 - Rizal - Science.json');
     expect(rulesBrief({}, {})).toContain(`"${TEMPLATES_DIR}"`);
-    expect(PAPERS_FOLDER).toBe('1. Learning Materials/Learning Materials/Phone Photos/Test papers');
     expect(SCORES_DIR).toBe('6. Score Sheets');
   });
 

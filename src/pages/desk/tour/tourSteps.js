@@ -88,6 +88,11 @@ export const WHATS_NEW = [
         title: 'Tests in two parts',
         body: 'A new test is saved in two folders with one name, such as "Grade 10 Dao - Quiz 1" (the subject is added when you teach that section more than one subject): 4. Tests › Test Questions has the test paper and its TOS; 4. Tests › Test BubbleSheets has the bubble sheets and the answer key, which the Test Checker and the KaTuro App use. The bubble sheets carry each learner\'s name, LRN and code from the class record, in its order; if the record has no learners yet, KaTuro asks first (blank sheets only when you say so). Tests you made before stay where they are and still work.',
       },
+      {
+        target: 'phone',
+        title: 'The KaTuro App is your bubble-sheet scanner',
+        body: 'Update the KaTuro App on your phone to 3.0.0. Open it, choose a Record Book (one of your class records in 6. Score Sheets) and tap Start scanning: the learners and the answer keys of that class\'s tests are kept on the phone, so you can scan in the classroom with no Wi-Fi, and each sheet\'s code tells which test it is. Before sending, the phone shows sheets it could not read, a learner scanned twice, learners with no sheet (mark them absent) and a sheet of a learner not in the record. The results come to 5. Checked Papers › the test\'s name when the phone is on the same Wi-Fi as this computer, and go to the Test Checker. The phone never writes into your class record itself. The phone needs to read 6. Score Sheets and 4. Tests and to add to 5. Checked Papers (Settings → Phones).',
+      },
     ],
   },
   {

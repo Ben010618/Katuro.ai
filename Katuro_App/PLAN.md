@@ -2,6 +2,7 @@
 
 Status: **plan.** Written 2026-11-16, replanned the same day around the KaTuro folder.
 Built so far: the KaTuro folder, class record setup and the readiness check, default save places, and the phone app shell (a test APK builds). See section 6.
+Update (v3.0.0, KaTuroDesk 1.35): the phone is now the bubble-sheet scanner only; see `docs/NUMBERED_WORKFLOW_PLAN.md` item 5.
 
 ## 1. The idea in one line
 

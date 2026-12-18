@@ -1076,6 +1076,7 @@ function startLinkService() {
       decrypt: (s) => Buffer.from(safeStorage.decryptString(Buffer.from(s, 'base64')), 'base64'),
     },
     deskName: require('os').hostname(),
+    appVersion: app.getVersion(),
     addresses: () => phoneCapture.lanAddresses(),
     onChange: (st) => sendToWindow('link:changed', st),
     askDesk,

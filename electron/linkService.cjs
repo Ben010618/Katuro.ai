@@ -100,7 +100,11 @@ const CORS = {
  * onFileAdded({ path, name, size, phone }) → after a phone sent, renamed, moved or replaced a file
  * guard         → { profile, protectedPaths, systemPaths } for folders added for phones (phoneAccess.checkSharedFolder)
  */
-function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', addresses = () => [], onChange = () => {}, askDesk = null, onFileAdded = () => {}, account: startAccount = '', guard = {}, now = () => Date.now() }) {
+// What this KaTuroDesk does for a phone, sent in its hello (a phone tells an older KaTuroDesk by what is
+// missing here; appVersion is shown to the teacher). scanner: Record Books and scanned batches (1.35).
+const FEATURES = Object.freeze({ scanner: 1 });
+
+function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', appVersion = '', addresses = () => [], onChange = () => {}, askDesk = null, onFileAdded = () => {}, account: startAccount = '', guard = {}, now = () => Date.now() }) {
   let server = null;
   // The KaTuro account signed in on KaTuroDesk ('' = signed out): phones are linked to it.
   let account = String(startAccount || '');
@@ -182,6 +186,21 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
         : 'Renaming, moving and replacing files here is not allowed for this phone. Change it in KaTuroDesk Settings → Phones.');
     }
     return { ...p, level };
+  }
+  // The scanner's folders: a level that blocks it says which setting to change (never a silent failure).
+  const SCAN_HELP = {
+    view: { '6. score sheets': 'read Score Sheets', '4. tests': 'read Tests' },
+    add: { '5. checked papers': 'add to Checked Papers', '4. tests': 'add to Tests' },
+  };
+  function scanPlace(phonePath, device, min) {
+    const p = access.resolvePhonePath(phonePath, { home: home(), shared: store.shared });
+    if (!p) throw notFound();
+    if (!access.atLeast(access.levelAt(device, p), min)) {
+      const top = String(p.rel || '').split('/')[0];
+      const what = SCAN_HELP[min]?.[top.toLowerCase()] || `${min === 'add' ? 'add to' : 'read'} ${top}`;
+      throw Object.assign(new Error(`Allow the phone to ${what} in KaTuroDesk Settings → Phones.`), { code: 'PHONE_LEVEL', details: { folder: top, level: min } });
+    }
+    return p;
   }
   const entry = (p, device, full, name, isDir) => {
     const phonePath = access.phonePathOf(p, full);
@@ -361,7 +380,27 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
   async function handle(op, given, device) {
     const args = withNewPaths(given || {});
     if (op === 'hello') {
-      return { deskId: store.deskId, deskName, version: VERSION, port, addresses: addresses().map((a) => a.address), phone: device.name };
+      return { deskId: store.deskId, deskName, version: VERSION, appVersion, features: FEATURES, port, addresses: addresses().map((a) => a.address), phone: device.name };
+    }
+    // The scanner (KaTuro App 3): the Record Books (6. Score Sheets), one book with its tests' keys (4. Tests),
+    // and a reviewed batch (its sheets with the test in 4. Tests, the batch in 5. Checked Papers).
+    if (askDesk && op === 'books') {
+      scanPlace('6. Score Sheets', device, 'view');
+      const res = await askDesk('classes', {}, { id: device.id, name: device.name });
+      const visible = (p) => { try { place(p, device, 'view'); return true; } catch { return false; } };
+      return { books: (Array.isArray(res?.classes) ? res.classes : []).filter((c) => visible(c.path)) };
+    }
+    if (askDesk && op === 'book') {
+      scanPlace(args?.path, device, 'view');
+      scanPlace('4. Tests', device, 'view');
+      const res = await askDesk('book', args || {}, { id: device.id, name: device.name });
+      const visible = (p) => { try { place(p, device, 'view'); return true; } catch { return false; } };
+      return { ...res, tests: (Array.isArray(res?.tests) ? res.tests : []).filter((t) => visible(t.test?.path)) };
+    }
+    if (askDesk && op === 'scanResults') {
+      scanPlace(args?.path, device, 'add');
+      scanPlace('5. Checked Papers', device, 'add');
+      return askDesk('scanResults', args || {}, { id: device.id, name: device.name });
     }
     if (op === 'list') return list(args?.path || '', device);
     if (op === 'read') return read(args?.path || '', device);
