@@ -103,8 +103,10 @@ const isWorkingCopy = (p) => workingCopyPath(p) === p;
  * onRecorded({ testPath, recordPath, sheet, column }) — after scanned results were recorded (the hook for phase 7)
  *
  * Not requests a phone can make (KaTuroDesk itself calls them, scanRecorder.js):
- *   handler.recordScans({ testPath, targetFor })  records a test's scanned batches not recorded yet
+ *   handler.recordScans({ testPath, targetFor, run })  records a test's scanned batches not recorded yet
  *   handler.pendingScanTests()                     the tests with scanned batches not recorded yet
+ *   handler.pendingScans()                         the same, [{ testPath, approved }]
+ *   handler.approveScans(testPath)                 the teacher said yes to its waiting batches (kept in the file)
  *   handler.undoRecording(id)                      takes back one recording (as the phone's Undo)
  */
 export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(), history = memoryHistoryStore(), onWrote = () => {}, onResults = () => {}, onRecorded = () => {}, now = () => Date.now() }) {
@@ -563,39 +565,71 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   const normName = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9ñ]+/g, '');
   const round2 = (n) => Math.round(n * 100) / 100;
 
-  /** The tests with scanned batches not recorded yet (every results file in 5. Checked Papers). */
-  async function pendingScanTests() {
-    const out = new Set();
+  /**
+   * The tests with scanned batches not recorded yet (every results file in 5. Checked Papers).
+   * approved: every waiting batch was said yes to (Record now, or its recording time came), kept in the file.
+   * → [{ testPath, approved }]
+   */
+  async function pendingScans() {
+    const out = new Map();
     for (const f of await allFiles()) {
       if (f.name !== RESULTS_FILE) continue;
       const raw = await readText(f.path).catch(() => '');
-      for (const t of pendingByTest(parseScanResults(raw))) out.add(t.testPath);
+      for (const t of pendingByTest(parseScanResults(raw))) {
+        const approved = t.uploads.every((u) => u.approvedAt) && (out.get(t.testPath)?.approved ?? true);
+        out.set(t.testPath, { testPath: t.testPath, approved });
+      }
     }
-    return [...out];
+    return [...out.values()];
+  }
+  const pendingScanTests = async () => (await pendingScans()).map((t) => t.testPath);
+
+  /** The teacher said yes (or the recording time came): the waiting batches are marked, so a restart keeps it. */
+  async function approveScans({ testPath } = {}) {
+    const { quiz, check } = await loadOne(String(testPath || ''));
+    const resultsPath = resultsPathOf(testPath, quiz, check);
+    let changed = false;
+    await withCheckFile(handle, resultsPath, async () => {
+      const file = parseScanResults(await readIf(resultsPath), testPath, quiz);
+      const waiting = new Set(pendingScanResults(file, testPath).filter((u) => !u.approvedAt).map((u) => u.uploadId));
+      if (!waiting.size) return;
+      changed = true;
+      const at = new Date(now()).toISOString();
+      const next = { ...file, uploads: file.uploads.map((u) => (waiting.has(u.uploadId) ? { ...u, approvedAt: at } : u)) };
+      await writeFileToDirectory(handle, resultsPath, JSON.stringify(next, null, 2), 'application/json');
+    });
+    if (changed) onWrote(resultsPath);
+    return { ok: true };
   }
 
   /**
-   * The columns of a class record already taken by other tests: their own column (manifest, for that
-   * record) or the one their scans were given (check.json / results file recordTo, same sheet).
+   * Every test's claim on a class record's column: its own column (manifest, for its record; any sheet) or
+   * the one its scans were given (check.json / results file recordTo, that sheet). Read once per run
+   * (run.claims: a recording run of several tests lists the folder once; its own claims are added).
+   * → [{ testPath, path, column, sheet }]
    */
-  async function claimedColumns(recordPath, sheet, testPath) {
-    const taken = new Set();
-    const sameSheet = (to) => !to.sheet || !sheet || to.sheet === sheet;
+  async function claimsOf(run) {
+    if (run?.claims) return run.claims;
+    const claims = [];
     const files = await allFiles();
     for (const { test, quiz, check } of await listTests({ paths: files.map((f) => f.path), readText })) {
-      if (test.path === testPath) continue;
-      if (quiz.column && quiz.recordPath === recordPath) taken.add(quiz.column);
+      if (quiz.column && quiz.recordPath) claims.push({ testPath: test.path, path: quiz.recordPath, column: quiz.column, sheet: '' });
       const to = check?.recordTo;
-      if (to?.path === recordPath && to.column && sameSheet(to)) taken.add(to.column);
+      if (to?.path && to.column) claims.push({ testPath: test.path, path: to.path, column: to.column, sheet: to.sheet || '' });
     }
     for (const f of files) {
       if (f.name !== RESULTS_FILE) continue;
       const t = parseScanResults(await readText(f.path).catch(() => '')).test;
       const to = t?.recordTo;
-      if (t?.path !== testPath && to?.path === recordPath && to.column && sameSheet(to)) taken.add(to.column);
+      if (t?.path && to?.path && to.column) claims.push({ testPath: t.path, path: to.path, column: to.column, sheet: to.sheet || '' });
     }
-    return taken;
+    if (run) run.claims = claims;
+    return claims;
   }
+  /** The columns of a class record other tests have (on this sheet). */
+  const claimedColumns = (claims, recordPath, sheet, testPath) => new Set(claims
+    .filter((c) => c.testPath !== testPath && c.path === recordPath && (!c.sheet || !sheet || c.sheet === sheet))
+    .map((c) => c.column));
 
   /** Keeps a test's column as its own (check.json and its results file): no other test takes it, the term stays. */
   async function claimColumn(testPath, resultsPath, quiz, recordTo) {
@@ -629,7 +663,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * → { status: 'recorded' | 'nothing' | 'no_record' | 'not_ready' | 'not_a_record' | 'no_column' | 'hps_differs'
    *     | 'locked' | 'error', … } (only 'recorded' marks the batches)
    */
-  async function recordScans({ testPath, targetFor = null } = {}) {
+  async function recordScans({ testPath, targetFor = null, run = null } = {}) {
     const { quiz, check } = await loadOne(String(testPath || ''));
     const resultsPath = resultsPathOf(testPath, quiz, check);
     const file = parseScanResults(await readIf(resultsPath), testPath, quiz);
@@ -661,14 +695,17 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const wanted = given ? given.column : target === quiz.recordPath ? quiz.column : null;
     let col = wanted ? rec.columns.find((c) => c.key === wanted) : null;
     if (!col) {
-      const taken = await claimedColumns(target, rec.sheet, testPath);
+      const taken = claimedColumns(await claimsOf(run), target, rec.sheet, testPath);
       col = rec.columns.find((c) => c.component === 'ww' && !taken.has(c.key) && !Object.keys(rec.scores[c.key] || {}).length && (c.hps === null || c.hps === quiz.items));
     }
     if (!col) return { ...base, status: 'no_column', recordPath: target, recordName: recFile.name, message: `${recFile.name} has no free Written Work column for ${base.testName} (each column belongs to one test). Add a column, or record it with the Test Encoder; the results wait until then.` };
     const label = columnLabelOf(col);
     if (col.hps !== null && col.hps !== quiz.items) return { ...base, status: 'hps_differs', recordPath: target, recordName: recFile.name, column: label, message: `${label} in ${recFile.name} has ${col.hps} as its highest possible score, but ${base.testName} has ${quiz.items} items. Check it on KaTuroDesk.` };
     const recordTo = { path: target, column: col.key, sheet: rec.sheet };
-    if (!given || given.path !== target || given.column !== col.key || given.sheet !== rec.sheet) await claimColumn(testPath, resultsPath, quiz, recordTo);
+    if (!given || given.path !== target || given.column !== col.key || given.sheet !== rec.sheet) {
+      await claimColumn(testPath, resultsPath, quiz, recordTo);
+      run?.claims?.push({ testPath, ...recordTo });
+    }
 
     // The learners: by LRN, else by one clear name (an LRN corrected in the record since).
     const byLrn = new Map(rec.learners.map((l) => [l.lrn, l]));
@@ -696,7 +733,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
         res = await record({ id: historyId, path: target, column: col.key, hps: col.hps === null ? quiz.items : undefined, scores }, { name: 'Test Encoder' }, { sheet: rec.sheet });
       } catch (err) {
         const status = err.code === 'FILE_OPEN' || err.code === 'FILE_CHANGED' ? 'locked' : 'error';
-        const message = status === 'locked' ? `${recFile.name} is open in Excel (or was just changed). Close it: KaTuroDesk tries again every 5 minutes while it is open, or tap Try again now.` : err.message;
+        const message = status === 'locked' ? `${recFile.name} is open in Excel (or was just changed). Close it: KaTuroDesk tries again every 5 minutes (after a restart too), or tap Try again now.` : err.message;
         return { ...base, status, recordPath: target, recordName: recFile.name, column: label, message };
       }
     }
@@ -764,6 +801,8 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   // KaTuroDesk's own (scanRecorder.js), not requests a phone can make.
   handleRequest.recordScans = (args) => serial(() => recordScans(args));
   handleRequest.pendingScanTests = () => pendingScanTests();
+  handleRequest.pendingScans = () => pendingScans();
+  handleRequest.approveScans = (testPath) => serial(() => approveScans({ testPath }));
   handleRequest.undoRecording = (id) => serial(() => undo({ id }, { name: 'KaTuroDesk' }));
   return handleRequest;
 }

@@ -110,6 +110,12 @@ describe('Tests: folders, manifest, status and listing', () => {
     // A key saved by the phone where the panel had none.
     expect(mergeCheck({ answerKey: null, keyText: '', sheets: {}, decisions: {} }, { answerKey: ['A'], keyText: 'A' }, null).answerKey).toEqual(['A']);
     expect(mergeCheck(own, null, null)).toBe(own);
+    // The phone link's recordTo and checkedFolder on the disk win over a stale copy in the panel.
+    const disk = { answerKey: ['A', 'B'], recordTo: { path: 'R.xlsx', column: 'ww2', sheet: 'Term 1' }, checkedFolder: '5. Checked Papers/Q' };
+    const merged = mergeCheck({ ...own, recordTo: null, checkedFolder: 'old' }, disk, ['A', 'B']);
+    expect(merged.recordTo).toEqual(disk.recordTo);
+    expect(merged.checkedFolder).toBe('5. Checked Papers/Q');
+    expect('recordTo' in mergeCheck(own, { answerKey: ['A', 'B'] }, ['A', 'B'])).toBe(false);
   });
 
   it('bubble sheets from a class record in the KaTuro folder are a Test of that class', () => {

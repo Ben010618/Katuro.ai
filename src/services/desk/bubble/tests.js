@@ -223,14 +223,18 @@ function progressId(quiz, path) {
 /**
  * Before KaTuroDesk saves its copy of the check file: what is on the disk now is kept (photos read
  * and decisions made elsewhere), and a key saved elsewhere (the phone's testKey) since `seenKey`
- * was read wins over the panel's older one.
+ * was read wins over the panel's older one. What only KaTuroDesk's phone link writes (the column the
+ * scans were given, recordTo, and the 5. Checked Papers folder) is always the disk's.
  */
 export function mergeCheck(own, disk, seenKey = null) {
   if (!disk) return own;
   const keyFromElsewhere = JSON.stringify(disk.answerKey ?? null) !== JSON.stringify(seenKey ?? null);
+  const mine = { ...(own || {}) };
+  delete mine.recordTo;
+  delete mine.checkedFolder;
   return {
     ...disk,
-    ...own,
+    ...mine,
     sheets: { ...(disk.sheets || {}), ...(own.sheets || {}) },
     decisions: Object.fromEntries([...new Set([...Object.keys(disk.decisions || {}), ...Object.keys(own.decisions || {})])].map((id) => [id, joinDecisions(own.decisions?.[id], disk.decisions?.[id])])),
     ...(keyFromElsewhere ? { answerKey: disk.answerKey ?? null, keyText: disk.keyText || '' } : {}),

@@ -77,7 +77,7 @@ export function usePhoneRequests({ user, profile } = {}) {
       recorder = startScanRecorder(handler);
       // Batches left waiting (KaTuroDesk was closed, the record was open in Excel): tried at start and every 5 minutes.
       const retry = () => recorder.retryPending().catch(() => {});
-      const firstRetry = setTimeout(retry, 10000);
+      const firstRetry = setTimeout(() => recorder.start().catch(() => {}), 10000); // the questions again, the waiting tried
       const retryTimer = setInterval(retry, RETRY_SCANS_MS);
       const assistant = createAssistantHandler({
         getState: () => useDeskStore.getState(),

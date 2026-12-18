@@ -352,7 +352,7 @@ describe('a record open in Excel when the teacher said yes, or at the recording 
     expect((await r.recordNow(T)).status).toBe('locked');
     const note = said.at(-1);
     expect(note.deskActions).toEqual([{ kind: 'recordScans', testPath: T, label: 'Try again now' }]);
-    expect(note.content).toMatch(/tries again every 5 minutes while it is open, or tap Try again now/);
+    expect(note.content).toMatch(/tries again every 5 minutes \(after a restart too\), or tap Try again now/);
     unlock();
     expect((await r.retryPending()).map((x) => x.status)).toEqual(['recorded']);
     expect(await scoresIn(ask)).toEqual({ 136512340001: 3 });
@@ -406,5 +406,68 @@ describe('the Test Encoder\'s notes', () => {
     useDeskStore.setState({ messages: [] });
     useDeskStore.getState().addMessage({ role: 'assistant', content: 'x', deskActions: [{ kind: 'undoRecording', historyId: 'h', label: 'Undo', busy: true }] });
     expect(useDeskStore.getState().messages[0].deskActions[0].busy).toBe(false);
+  });
+});
+
+describe('after KaTuroDesk starts again (chat messages are not kept)', () => {
+  const lockRecord = (ws) => {
+    const save = ws.handle.saveVirtualFile.bind(ws.handle);
+    ws.handle.saveVirtualFile = (path, ...rest) => {
+      if (path === RECORD) throw new Error('EBUSY: resource busy or locked');
+      return save(path, ...rest);
+    };
+    return () => { ws.handle.saveVirtualFile = save; };
+  };
+
+  it('ask me first: an unanswered question is asked again', async () => {
+    const { ws, ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    await recorderFor(ask, 'ask').r.onResults(events[0]);
+    // A restart: a new handler and recorder, nothing in memory.
+    const again = createDeskRequestHandler({ handle: ws.handle });
+    const { r, said } = recorderFor(again, 'ask');
+    expect(await r.start()).toEqual([]); // not said yes to: not recorded
+    expect(said).toEqual([expect.objectContaining({ key: `ask:${T}`, deskActions: [{ kind: 'recordScans', testPath: T, label: 'Record now' }] })]);
+    expect(await scoresIn(again)).toEqual({});
+  });
+
+  it('a yes given before the restart is kept: the locked test is tried again and recorded once the file is closed', async () => {
+    const { ws, ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const first = recorderFor(ask, 'ask').r;
+    await first.onResults(events[0]);
+    const unlock = lockRecord(ws);
+    expect((await first.recordNow(T)).status).toBe('locked');
+    const again = createDeskRequestHandler({ handle: ws.handle });
+    expect(await again.pendingScans()).toEqual([{ testPath: T, approved: true }]);
+    const { r, said } = recorderFor(again, 'ask');
+    expect((await r.start()).map((x) => x.status)).toEqual(['locked']);
+    expect(said).toHaveLength(1); // no new question: its Try again now note instead
+    expect(said[0].deskActions).toEqual([{ kind: 'recordScans', testPath: T, label: 'Try again now' }]);
+    expect(said[0].content).toMatch(/every 5 minutes \(after a restart too\)/);
+    unlock();
+    expect((await r.retryPending()).map((x) => x.status)).toEqual(['recorded']);
+    expect(await scoresIn(again)).toEqual({ 136512340001: 3 });
+    expect(await r.retryPending()).toEqual([]);
+  });
+
+  it('a new batch after a yes is asked about again', async () => {
+    const { ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    await ask.approveScans(T);
+    await ask('scanResults', batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] }), phone);
+    expect(events).toHaveLength(2);
+    expect(await ask.pendingScans()).toEqual([{ testPath: T, approved: false }]);
+  });
+
+  it('one recording run lists the folder once and two new tests still get two columns', async () => {
+    const { ask, T } = await home({ column: '' });
+    const C = await newTest(ask, 'Quiz C');
+    await ask('testKey', { path: C, key: ['A', 'B', 'C', 'D'] });
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    await ask('scanResults', batch(C, 'batch-000C'), phone);
+    const { r } = recorderFor(ask, 'time');
+    const out = await r.runAll();
+    expect(out.map((x) => x.column).sort()).toEqual(['Written Work 1', 'Written Work 2']);
   });
 });
