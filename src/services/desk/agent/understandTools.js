@@ -555,7 +555,7 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 150, maxChars: 30000 }))
     label: 'Make from template',
     description: "Make a NEW Word document from the teacher's own Word template (usually in the Templates folder: lesson plan/DLP/DLL, project proposal, letter, report, certificate…). The template is copied: its exact page size, margins, fonts, sizes, headers/footers, logos and tables stay; only the content is written for the new request (paragraphs and table rows added or removed as needed). The template file itself never changes.",
     args: '{ "templatePath": string (a .docx), "instructions": string, "title"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string }',
-    async run({ templatePath, instructions = '', title, sourcePaths = [], subject = '', gradeLevel = '' }, ctx, report) {
+    async run({ templatePath, instructions = '', title, sourcePaths = [], subject = '', gradeLevel = '', asLesson = false }, ctx, report) {
       if (!/\.docx$/i.test(String(templatePath || ''))) throw new Error('Templates for new documents are Word files (.docx). Save the template as .docx in the Templates folder.');
       const name = templatePath.split('/').pop();
       report(`Reading the template ${name}…`);
@@ -598,7 +598,7 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 200, maxChars: 40000 }))
       report('Saving the new document…');
       const docTitle = String(title || ctx.masker.unmask(raw?.title || '') || name.replace(/\.docx$/i, '')).trim();
       // A lesson plan from the teacher's template is named as one (the next robots look for it).
-      const kind = lessonTemplateKind({ templatePath, instructions });
+      const kind = lessonTemplateKind({ templatePath, instructions, asLesson });
       const file = await ctx.saveOutput(`${lessonFileBase(docTitle, kind)}.docx`, res.bytes, 'docx');
       const warnings = res.skipped.length ? [`${res.skipped.length} part(s) of the template were left as they were (special content such as pictures, equations or fields, or a change that did not fit the layout). Check them in Word.`] : [];
       // A lesson plan hands its lesson to the slides and test after it, as a written DLL does.

@@ -222,6 +222,15 @@ export default function KaTuroDeskPage() {
   useDeskScheduler({ user, profile, onOpenCanvas: openCanvas });
   // Talking with the persona (chat, bubble, Ctrl+Space) answers as the signed-in teacher.
   useEffect(() => { setTalkContext({ user, profile, onOpenCanvas: openCanvas }); }, [user, profile, openCanvas]);
+  // The Test Encoder's ready Score Sheet Template (Score Sheets), made once if it is missing.
+  useEffect(() => {
+    const handle = workspace?.handle;
+    if (!handle?.katuroHome) return;
+    import('../../services/desk/records/scoreSheets')
+      .then(({ ensureScoreSheetTemplate }) => ensureScoreSheetTemplate(handle))
+      .then((made) => { if (made) useDeskStore.getState().refreshFiles(); })
+      .catch(() => { /* tried again next start */ });
+  }, [workspace?.handle]);
   // "Hello Matt": listens for the wake phrase when the teacher turned it on (desktop app only).
   useEffect(() => startWakeController(), []);
   // The persona's voice on this computer (Piper) is downloaded once and loaded ahead, only for

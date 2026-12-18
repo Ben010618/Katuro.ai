@@ -7,6 +7,7 @@ import { itemLetters, partRanges } from '../../../services/desk/bubble/layout';
 import { CHECK_FILE, QUIZ_FILE, PHOTOS_DIR, PHOTO_FILE, isTestFolderPath, fileTitle, layoutOf, readKey, sheetFromRead, reviewSheets, finalScores, resultsSpec, isPhoneSheet, sheetName } from '../../../services/desk/bubble/quiz';
 import { parseCheck, mergeCheck, liveSheets, withCheckFile } from '../../../services/desk/bubble/tests';
 import { runChatTurn } from '../runChatTurn';
+import { classOfTestPath, resolveRules } from '../../../services/desk/agents/agentRules';
 
 const label = 'text-[10.5px] font-semibold uppercase tracking-wide text-gray-500';
 const btn = 'rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-40';
@@ -40,6 +41,15 @@ export default function BubbleCheck({ quiz, folder }) {
     () => files.filter((f) => RECORD_FILE.test(f.name) && !f.name.startsWith('~$') && !isTestFolderPath(f.path) && !f.path.startsWith(`${BACKUPS_ROOT}/`)).map((f) => f.path),
     [files],
   );
+  // The class's own score sheet (Test Encoder → Each class's score sheet) is chosen first.
+  const classes = useDeskStore((s) => s.myClasses);
+  const agentRules = useDeskStore((s) => s.agentRules);
+  const chosenSheet = useMemo(() => {
+    const cls = classOfTestPath(`${folder}/${QUIZ_FILE}`, classes);
+    const p = cls?.id ? resolveRules('test-encoder', agentRules).sheets[cls.id] : '';
+    return p && recordTargets.includes(p) ? p : '';
+  }, [folder, classes, agentRules, recordTargets]);
+  const recordInto = target || chosenSheet; // the teacher's pick, else the class's own score sheet
 
   // The saved check (what was read, the teacher's decisions) is the record of truth. The phone
   // can save the key into it too (testKey): read again whenever the file changes on the disk.
@@ -151,16 +161,16 @@ export default function BubbleCheck({ quiz, folder }) {
   };
 
   const record = async () => {
-    if (!target) return;
+    if (!recordInto) return;
     setRecording(true);
     setError('');
     try {
       await runChatTurn({
-        text: `Record the ${quiz.title} scores into ${target.split('/').pop()}`,
+        text: `Record the ${quiz.title} scores into ${recordInto.split('/').pop()}`,
         attachments: [],
         user,
         profile,
-        confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'record_quiz_scores', label: `Record ${quiz.title}`, args: { quizPath: `${folder}/${QUIZ_FILE}`, targetPath: target } }] },
+        confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'record_quiz_scores', label: `Record ${quiz.title}`, args: { quizPath: `${folder}/${QUIZ_FILE}`, targetPath: recordInto } }] },
       });
     } catch (err) {
       setError(err?.message || 'The scores could not be prepared for recording.');
@@ -291,11 +301,11 @@ export default function BubbleCheck({ quiz, folder }) {
               <button type="button" onClick={saveResults} className={`${btn} border border-emerald-600 text-emerald-800 hover:bg-emerald-50`}>Save results (Excel)</button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select value={target} onChange={(e) => setTarget(e.target.value)} className="min-w-0 flex-1 border border-gray-300 bg-white" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 6 }}>
+              <select value={recordInto} onChange={(e) => setTarget(e.target.value)} className="min-w-0 flex-1 border border-gray-300 bg-white" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 6 }}>
                 <option value="">Record into which class record?</option>
                 {recordTargets.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
-              <button type="button" onClick={record} disabled={!target || recording || isGenerating} className={`${btn} bg-[#2d6a4f] text-white hover:bg-[#235841]`}>{recording ? 'Preparing…' : 'Record scores'}</button>
+              <button type="button" onClick={record} disabled={!recordInto || recording || isGenerating} className={`${btn} bg-[#2d6a4f] text-white hover:bg-[#235841]`}>{recording ? 'Preparing…' : 'Record scores'}</button>
             </div>
             <p className="text-[10.5px] text-gray-500">Learners are matched by LRN, then by name. You choose the column and review every change before anything is written.</p>
           </>

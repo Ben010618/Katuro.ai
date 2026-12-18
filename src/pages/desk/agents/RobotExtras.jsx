@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileText, FolderSearch, X, Search, CalendarClock, Plus, StickyNote } from 'lucide-react';
+import { FileText, FolderSearch, X, Search, CalendarClock, Plus, StickyNote, FilePlus2 } from 'lucide-react';
 import { useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree } from '../../../services/localFileSystem';
 import { NOTES_MAX } from '../../../services/desk/agents/agentRules';
+import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
+import { makeScoreSheetFor } from '../../../services/desk/records/scoreSheets';
 import { TaskEditor, TaskRow } from '../DeskScheduleModal';
 import { emptyDraft, draftFromTask } from '../scheduleDraft';
 
@@ -55,26 +57,79 @@ export function FilePicker({ title, files, onPick, onClose }) {
   );
 }
 
-/** A 'file' rule: the chosen file, "Browse for …" and Clear. */
-export function FileRule({ rule, value, onChange }) {
+/** One chosen file: its place, "Browse…", Clear and (optional) an extra button. */
+function FileChoice({ value, files, browseLabel, pickTitle, clearLabel, onChange, extra = null }) {
   const [open, setOpen] = useState(false);
-  const files = useFilesFor(rule.accept);
   const missing = value && !files.includes(value);
   return (
+    <span className="kt-file-pick">
+      <span className={`min-w-0 flex-1 truncate text-[12px] ${value ? 'kt-team-strong font-semibold' : 'kt-team-muted'}`} title={value || ''}>
+        {value ? shown(value) : 'None chosen'}
+        {missing && <span className="block text-[11px] kt-rules-warn">Not found in your KaTuro folder now.</span>}
+      </span>
+      <button type="button" className="kt-rules-ghost" onClick={() => setOpen(true)}><FolderSearch size={13} /> {browseLabel}</button>
+      {extra}
+      {value && <button type="button" className="kt-rules-ghost" onClick={() => onChange('')} aria-label={clearLabel}><X size={13} /></button>}
+      {open && <FilePicker title={pickTitle} files={files} onClose={() => setOpen(false)} onPick={(p) => { onChange(p); setOpen(false); }} />}
+    </span>
+  );
+}
+
+const RuleHead = ({ rule }) => (
+  <span className="min-w-0">
+    <span className="block text-[13px] font-semibold kt-team-strong">{rule.label}</span>
+    {rule.text && <span className="block text-[11.5px] leading-snug kt-team-muted mt-0.5">{rule.text}</span>}
+  </span>
+);
+
+/** A 'file' rule (the Lesson Plan Maker's template). */
+export function FileRule({ rule, value, onChange }) {
+  const files = useFilesFor(rule.accept);
+  return (
     <li className="kt-rule-row is-stacked">
-      <span className="min-w-0">
-        <span className="block text-[13px] font-semibold kt-team-strong">{rule.label}</span>
-        {rule.text && <span className="block text-[11.5px] leading-snug kt-team-muted mt-0.5">{rule.text}</span>}
-      </span>
-      <span className="kt-file-pick">
-        <span className={`min-w-0 flex-1 truncate text-[12px] ${value ? 'kt-team-strong font-semibold' : 'kt-team-muted'}`} title={value || ''}>
-          {value ? shown(value) : 'None chosen'}
-          {missing && <span className="block text-[11px] kt-rules-warn">Not found in your KaTuro folder now.</span>}
+      <RuleHead rule={rule} />
+      <FileChoice value={value} files={files} browseLabel="Browse for the template" pickTitle="Choose your lesson plan template" clearLabel="Clear the template" onChange={onChange} />
+    </li>
+  );
+}
+
+/** A 'classFiles' rule (the Test Encoder's score sheets): one file for each of My classes. */
+export function ClassFilesRule({ rule, value, onChange }) {
+  const files = useFilesFor(rule.accept);
+  const classes = useDeskStore((s) => s.myClasses);
+  const handle = useDeskStore((s) => s.workspace?.handle);
+  const refreshFiles = useDeskStore((s) => s.refreshFiles);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const set = (id, p) => onChange(Object.fromEntries(Object.entries({ ...value, [id]: p }).filter(([, v]) => v)));
+  const make = async (c) => {
+    setBusy(c.id);
+    setError('');
+    try {
+      const p = await makeScoreSheetFor(handle, c, classes);
+      await refreshFiles?.();
+      set(c.id, p);
+    } catch (e) {
+      setError(e.message || 'The score sheet could not be made.');
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <li className="kt-rule-row is-stacked">
+      <RuleHead rule={rule} />
+      {!classes.length && <span className="text-[11.5px] kt-team-muted mt-1">Add your classes in My classes first.</span>}
+      {classes.map((c) => (
+        <span key={c.id} className="block mt-2">
+          <span className="block text-[12px] font-bold kt-team-body">{classLabel(c)}</span>
+          <FileChoice
+            value={value[c.id] || ''} files={files} browseLabel="Browse" pickTitle={`Where the scores of ${classLabel(c)} go`} clearLabel={`Clear the score sheet of ${classLabel(c)}`}
+            onChange={(p) => set(c.id, p)}
+            extra={!value[c.id] && handle?.katuroHome ? <button type="button" className="kt-rules-ghost" disabled={busy === c.id} onClick={() => make(c)}><FilePlus2 size={13} /> {busy === c.id ? 'Making…' : 'Make one'}</button> : null}
+          />
         </span>
-        <button type="button" className="kt-rules-ghost" onClick={() => setOpen(true)}><FolderSearch size={13} /> Browse for the template</button>
-        {value && <button type="button" className="kt-rules-ghost" onClick={() => onChange('')} aria-label="Clear the template"><X size={13} /></button>}
-      </span>
-      {open && <FilePicker title="Choose your lesson plan template" files={files} onClose={() => setOpen(false)} onPick={(p) => { onChange(p); setOpen(false); }} />}
+      ))}
+      {error && <span className="text-[11.5px] kt-rules-warn mt-1" role="alert">{error}</span>}
     </li>
   );
 }

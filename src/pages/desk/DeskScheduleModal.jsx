@@ -60,7 +60,7 @@ function BackgroundNote() {
  * The task form: what to do, files, when. agentId (a robot's panel): the task is that robot's own
  * (it runs as a request to it), with its own label and example.
  */
-export function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow, agentId = '', promptLabel = 'What should KaTuro do?', placeholder = 'e.g. Check the attached SF2 for learners with 3 or more consecutive absences and prepare home visitation notices.' }) {
+export function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow, agentId = '', promptLabel = draft.agentId && agentById(draft.agentId) ? `What should the ${agentById(draft.agentId).name.en} do?` : 'What should KaTuro do?', placeholder = 'e.g. Check the attached SF2 for learners with 3 or more consecutive absences and prepare home visitation notices.' }) {
   const { addScheduledTask, updateScheduledTask, workspace } = useDeskStore();
   const [error, setError] = useState('');
   const schedule = scheduleOf(draft);

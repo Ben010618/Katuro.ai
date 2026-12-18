@@ -45,7 +45,7 @@ import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
-import { applyAgentRules, classFolderOf, isLessonTemplate, latestLessonPath, robotNotes, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, chosenTemplateIn, classFolderOf, isLessonJob, isLessonTemplate, latestLessonPath, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
@@ -302,7 +302,9 @@ export async function runDeskAgentTurn({
   const outputPlace = (toolName, className = '') => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today), className });
   // The robots' rules (KaturoBot Automation) and the teacher's classes: what a job leaves out comes from them.
   const saved = useDeskStore.getState?.() || {};
-  const ruleEnv = { stored: saved.agentRules || {}, teaching: saved.teachingSettings || {}, classes: saved.myClasses || [], home };
+  // A chosen lesson plan template that is no longer in the folder is set aside (and the teacher told).
+  const template = chosenTemplateIn(saved.agentRules || {}, flat.map((f) => f.path));
+  const ruleEnv = { stored: template.stored, teaching: saved.teachingSettings || {}, classes: saved.myClasses || [], home };
   let outputFolder = outputPlace('');
   const createdFiles = [];
   let changedFiles = false; // files moved this turn: the folder list is read again
@@ -489,7 +491,7 @@ export async function runDeskAgentTurn({
         activePath,
         activeArtifact,
         privacyOn: privacyMode,
-        knowledge: [plannerKnowledge(prompt, history, ctx.schoolYear, today, cards), rulesBrief(ruleEnv.stored, ruleEnv.teaching)].filter(Boolean).join('\n\n'),
+        knowledge: [plannerKnowledge(prompt, history, ctx.schoolYear, today, cards), rulesBrief(ruleEnv.stored, ruleEnv.teaching, ruleEnv.classes)].filter(Boolean).join('\n\n'),
         answeringQuestion: lastReplyAsked(history),
       }),
       json: true,
@@ -531,6 +533,7 @@ export async function runDeskAgentTurn({
 
   // ── 1c. Think before acting: required details (code), then ask when unsure, confirm big jobs ──
   // The front door first: one class and the attached references for every maker (kept in an approved plan too).
+  for (const t of tasks) if (t.tool === 'use_template' && isLessonJob(t.tool, t.args || {}, ruleEnv.stored)) t.args = { ...t.args, asLesson: true };
   wireMakers(tasks, attachedPaths, prompt);
   const records = flat.map((f) => f.path).filter(isClassRecordPath);
   const decision = decideAction({ tasks, check, prompt, history, teacher, records, confirmed: Boolean(confirmedPlan), autoApprove });
@@ -567,7 +570,8 @@ export async function runDeskAgentTurn({
     const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
     const args = ruled.args;
     // The teacher's notes for this robot go with every job of it that takes instructions.
-    const notes = robotNotes(agentOfTool(task.tool)?.id, ruleEnv.stored);
+    const robot = agentOfTool(task.tool)?.id;
+    const notes = robot === 'lesson-plan' && !isLessonJob(task.tool, args, ruleEnv.stored) ? '' : robotNotes(robot, ruleEnv.stored);
     if (notes && /"instructions"/.test(TOOLS[task.tool]?.args || '')) {
       args.instructions = [String(args.instructions || '').trim(), `The teacher's notes for this robot: ${notes}`].filter(Boolean).join('\n');
     }
@@ -660,6 +664,9 @@ export async function runDeskAgentTurn({
   if (reply) parts.push(reply);
   if (problems.length) parts.push(problems.join(' '));
   if (extraReplies.length) parts.push(extraReplies.join('\n\n'));
+  if (template.missing && tasks.some((t) => isLessonJob(t.tool, t.args || {}, saved.agentRules || {}))) {
+    lines.push(`**Please check:** your lesson plan template (${template.missing}) is not in your KaTuro folder now, so it was not used. Choose it again in KaturoBot Automation → Lesson Plan Maker.`);
+  }
   if (lines.length) parts.push(lines.join('\n'));
   if (createdFiles.length) {
     const folders = [...new Set(createdFiles.map((f) => f.path.split('/').slice(0, -1).join('/')))];

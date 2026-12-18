@@ -7,7 +7,7 @@
  * Pure code: rules in, task arguments out.
  */
 import { LESSONS_DIR, parseClassRecordFileName } from '../records/classRecords.js';
-import { gradeNo } from '../teaching/teachingDay.js';
+import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -17,7 +17,8 @@ const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its folder', t
  * Each robot's rules, in three parts. Rule types:
  *   switch (on/off), number (min..max), choice (options [[value, label]]),
  *   locked (always on: shown, never changed), info (where it reads; text only),
- *   file (a file in the KaTuro folder the teacher browses for; '' = none chosen).
+ *   file (a file in the KaTuro folder the teacher browses for; '' = none chosen),
+ *   classFiles (one such file for each of My classes: { classId: path }).
  * `teaching`: the value lives in My classes' settings (one setting, two places to change it).
  * `perClass`: the Test Maker's rules a class may change (Grade 7 A–D, Grade 10 A–E).
  */
@@ -111,7 +112,8 @@ export const AGENT_RULES = {
       { key: 'names', type: 'locked', label: 'Never guesses a learner', text: 'An unclear name stops and asks you.' },
     ],
     saves: [
-      { key: 'record', type: 'info', label: "The class's E-Class Record in Records" },
+      { key: 'sheets', type: 'classFiles', label: "Each class's score sheet", text: 'Browse for the file each class\'s scores go into (e.g. Grade 10 - Dao Record Sheet), or make one from the ready Score Sheet Template. None chosen: you pick one when recording.', accept: /\.xlsx$/i, default: {} },
+      { key: 'record', type: 'info', label: 'Or your E-Class Record in Records' },
       ownFolder('test-encoder'),
     ],
   },
@@ -129,13 +131,21 @@ export const AGENT_RULES = {
   },
 };
 
-const EDITABLE = new Set(['switch', 'number', 'choice', 'file']);
+const EDITABLE = new Set(['switch', 'number', 'choice', 'file', 'classFiles']);
 const rulesOf = (agentId) => {
   const r = AGENT_RULES[agentId];
   return r ? [...r.info, ...r.rules, ...r.saves] : [];
 };
-/** True when a robot has rules the teacher can change (else it is always "Ready"). */
-export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => EDITABLE.has(r.type));
+// Rules to set up once; a file to browse for is optional (the robot works without it).
+const SETUP = new Set(['switch', 'number', 'choice']);
+/** True when a robot has rules the teacher sets up once (else it is always "Ready"). */
+export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => SETUP.has(r.type));
+
+/** A path in the KaTuro folder of the right kind ("Templates/DLP.docx"), else ''. */
+function cleanPath(value, accept) {
+  const p = typeof value === 'string' ? value.replace(/\\/g, '/').replace(/^\/+/, '').trim() : '';
+  return p && !/^[a-z]:/i.test(p) && !p.split('/').includes('..') && accept.test(p) ? p : '';
+}
 
 /** One value, checked against its rule (a wrong or missing value is the default). */
 export function cleanValue(rule, value) {
@@ -145,9 +155,14 @@ export function cleanValue(rule, value) {
     return value !== '' && value !== null && Number.isFinite(n) ? Math.min(rule.max, Math.max(rule.min, n)) : rule.default;
   }
   if (rule.type === 'choice') return rule.options.some(([v]) => v === value) ? value : rule.default;
-  if (rule.type === 'file') {
-    const p = typeof value === 'string' ? value.replace(/\\/g, '/').replace(/^\/+/, '').trim() : '';
-    return p && !p.split('/').includes('..') && rule.accept.test(p) ? p : rule.default;
+  if (rule.type === 'file') return cleanPath(value, rule.accept) || rule.default;
+  if (rule.type === 'classFiles') {
+    const out = {};
+    for (const [id, p] of Object.entries(value && typeof value === 'object' ? value : {})) {
+      const ok = cleanPath(p, rule.accept);
+      if (ok && id) out[id] = ok;
+    }
+    return out;
   }
   return undefined;
 }
@@ -268,7 +283,7 @@ const LESSON_TYPES = new Set(['dll', 'dlp']);
 const has = (v) => v !== undefined && v !== null && v !== '';
 /** A template job is a lesson plan only when its template or words say so (not a letter or certificate). */
 /** A use_template job that makes a lesson plan: by the template's name or the job's words. */
-export const isLessonTemplate = (args = {}) => isLessonName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`);
+export const isLessonTemplate = (args = {}) => args.asLesson === true || isLessonName(`${String(args.templatePath || '').split('/').pop()} ${args.instructions || ''}`);
 /** That lesson plan's kind: 'dll' (a log), 'dlp', or '' when the job is not a lesson plan. */
 export const lessonTemplateKind = (args = {}) => {
   if (!isLessonTemplate(args)) return '';
@@ -290,12 +305,9 @@ export function applyAgentRules(tool, args = {}, env = {}) {
   const extra = {};
   const placesFor = (cls) => (home && cls ? lessonPlaces(cls) : null);
 
-  const lp = resolveRules('lesson-plan', stored, { teaching });
-  // The teacher's chosen template is a lesson plan whatever its name ("School format.docx").
-  const chosenTemplate = tool === 'use_template' && lp.template && sameFile(args.templatePath, lp.template);
-  if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || (tool === 'use_template' && (chosenTemplate || isLessonTemplate(args)))) {
+  if (isLessonJob(tool, args, stored)) {
     const cls = classOf(args, classes);
-    const r = lp;
+    const r = resolveRules('lesson-plan', stored, { teaching });
     // Objectives and language go to both: the DepEd layout (write_document) and the teacher's template.
     out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
     if (tool === 'write_document' && r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
@@ -310,6 +322,11 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     const places = placesFor(cls);
     if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.lessons;
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
+  } else if (SCORE_TOOLS.has(tool) && !has(args.targetPath)) {
+    // The class's own score sheet (Test Encoder → Each class's score sheet), when the teacher chose one.
+    const cls = classOfTestPath(args.quizPath, classes) || classOf(args, classes);
+    const sheet = cls?.id ? resolveRules('test-encoder', stored, { teaching }).sheets[cls.id] : '';
+    if (sheet) out.targetPath = sheet;
   } else if (tool === 'make_test') {
     const rec = recordClass(args.recordPath);
     const cls = classOf(rec || args, classes);
@@ -336,10 +353,45 @@ function recordClass(path) {
   return rec && GRADE_PART.test(rec.gradeLevel) ? rec : null;
 }
 
+const SCORE_TOOLS = new Set(['record_quiz_scores', 'voice_encode_scores', 'encode_scores']);
+
+/**
+ * The My classes entry a test belongs to, from its folder ("Tests/Grade 7 - Rizal - Science/Quiz 1/…"),
+ * as { id, subject, grade }, or null when it is not one class.
+ */
+export function classOfTestPath(path, classes = []) {
+  const parts = String(path || '').replace(/\\/g, '/').split('/');
+  const rec = parts.length > 2 ? parseClassRecordFileName(parts[1]) : null;
+  return rec && GRADE_PART.test(rec.gradeLevel) ? classOf({ subject: rec.subject, gradeLevel: rec.gradeLevel, section: rec.section }, classes) : null;
+}
+
+/**
+ * A lesson plan job: a DLL/DLP written in the DepEd layout, or made from a lesson template. The
+ * teacher's chosen template (Lesson Plan Maker → Your lesson plan template) is one whatever its name.
+ */
+export function isLessonJob(tool, args = {}, stored = {}) {
+  if (tool === 'write_document') return LESSON_TYPES.has(args.docType);
+  if (tool !== 'use_template') return false;
+  const chosen = resolveRules('lesson-plan', stored).template;
+  return Boolean(chosen && sameFile(args.templatePath, chosen)) || isLessonTemplate(args);
+}
+
+/**
+ * The lesson plan template for this turn: the chosen one when it is still in the folder, else ''
+ * (and missing = the chosen path, so the teacher is told). paths: the folder's file paths.
+ */
+export function chosenTemplateIn(stored = {}, paths = []) {
+  const chosen = resolveRules('lesson-plan', stored).template;
+  if (!chosen) return { stored, missing: '' };
+  if (paths.some((p) => sameFile(p, chosen))) return { stored, missing: '' };
+  const lp = stored['lesson-plan'] || {};
+  return { stored: { ...stored, 'lesson-plan': { ...lp, values: { ...(lp.values || {}), template: '' } } }, missing: chosen };
+}
+
 const sameFile = (a, b) => String(a || '').replace(/\\/g, '/').toLowerCase() === String(b || '').replace(/\\/g, '/').toLowerCase();
 
 /** The rules the planner should know (it plans; the tools fill the numbers in). '' when nothing is saved. */
-export function rulesBrief(stored = {}, teaching = {}) {
+export function rulesBrief(stored = {}, teaching = {}, classes = []) {
   const lp = resolveRules('lesson-plan', stored, { teaching });
   const pp = resolveRules('powerpoint', stored, { teaching });
   const tm = resolveRules('test-maker', stored, { teaching });
@@ -352,9 +404,13 @@ export function rulesBrief(stored = {}, teaching = {}) {
   ].filter(Boolean);
   return [
     "The teacher's robot rules (KaturoBot Automation). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
-    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
+    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : stored?.['lesson-plan']?.values?.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
     `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
     `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,
+    ...Object.entries(resolveRules('test-encoder', stored, { teaching }).sheets).map(([id, p]) => {
+      const c = classes.find((x) => x.id === id);
+      return c ? `- Scores of ${classLabel(c)} go into "${p}" (targetPath of record_quiz_scores, encode_scores and voice_encode_scores), unless the teacher names another file.` : '';
+    }).filter(Boolean),
     ...ROBOTS_WITH_SCHEDULES.map((id) => {
       const notes = robotNotes(id, stored);
       return notes ? `- The teacher's notes for the ${agentById(id).name.en} (follow them in its tasks): ${notes.replace(/\s+/g, ' ')}` : '';

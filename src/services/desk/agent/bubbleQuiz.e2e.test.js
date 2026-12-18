@@ -138,3 +138,24 @@ describe('bubble quiz tools', () => {
     expect(callGeminiProxy).not.toHaveBeenCalled();
   });
 });
+
+describe('recording into the ready Score Sheet', () => {
+  it('needs no AI: the Score Sheet is read by code and the scores wait for the teacher', async () => {
+    const { buildScoreSheetWorkbook } = await import('../generators/scoreSheet');
+    const workspace = createVirtualWorkspace('KaTuro');
+    const quiz = newQuiz({ title: 'Quiz 1', items: 5, choices: 4, paper: 'a4', perPage: 4, learners: [{ name: 'Learner One', lrn: '100000000001' }] }, { random: () => 0.3 }).quiz;
+    const folder = quizFolder(quiz);
+    workspace.handle.saveVirtualFile(`${folder}/${QUIZ_FILE}`, JSON.stringify(quiz));
+    workspace.handle.saveVirtualFile(`${folder}/${CHECK_FILE}`, JSON.stringify({ answerKey: ['A', 'B', 'C', 'D', 'A'], sheets: { [`${folder}/Photos/p1.jpg`]: { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'B' }, notes: {} } }, decisions: {} }));
+    workspace.handle.saveVirtualFile(`${folder}/Photos/p1.jpg`, new Uint8Array([0xff, 0xd8, 0xff]));
+    const sheet = 'Score Sheets/Grade 7 - Rizal - Science/Grade 7 - Rizal Record Sheet.xlsx';
+    workspace.handle.saveVirtualFile(sheet, await buildScoreSheetWorkbook({ learners: [{ name: 'Learner One', lrn: '100000000001' }] }));
+    workspace.files = workspace.handle.getFiles();
+    const res = await run(workspace, 'record_quiz_scores', { quizPath: `${folder}/${QUIZ_FILE}`, targetPath: sheet });
+    const art = res.artifacts.find((a) => a.type === 'voice_scores');
+    expect(art, res.content).toBeTruthy();
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+    expect(art.data.columns.filter((c) => c.meaning === 'score').map((c) => c.header).slice(0, 2)).toEqual(['Test 1', 'Test 2']);
+    expect(Object.values(art.data.session.assignments).map((a) => a.value)).toEqual([4]);
+  });
+});

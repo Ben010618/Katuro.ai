@@ -16,6 +16,7 @@ import {
 
 import { createFileIndex } from '../services/desk/index/fileIndex';
 import { activityFromSteps, withActivity } from '../services/desk/agents/dashboard';
+import { NOTES_MAX } from '../services/desk/agents/agentRules';
 import { setDefaultPaper as applyDefaultPaper, PAPER_SIZES } from '../services/desk/docSpec';
 
 /** The saved default paper, applied to the document engine as the store loads. */
@@ -256,7 +257,7 @@ export const useDeskStore = create(
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
       /** Saves one robot's rules; teachingPatch: its rules that live in My classes' settings. */
       saveAgentRules: (agentId, { values = {}, byClass = {}, notes = '' } = {}, teachingPatch = null) => set((s) => ({
-        agentRules: { ...s.agentRules, [agentId]: { values, byClass, saved: true, ...(String(notes).trim() ? { notes: String(notes).trim().slice(0, 1000) } : {}) } },
+        agentRules: { ...s.agentRules, [agentId]: { values, byClass, saved: true, ...(String(notes).trim() ? { notes: String(notes).trim().slice(0, NOTES_MAX) } : {}) } },
         ...(teachingPatch && Object.keys(teachingPatch).length ? { teachingSettings: { ...s.teachingSettings, ...teachingPatch } } : {}),
       })),
       /** No classes on a day: for every class (classId null) or one class. on=false undoes it. */

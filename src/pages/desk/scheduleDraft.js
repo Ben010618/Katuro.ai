@@ -20,6 +20,7 @@ export function emptyDraft(prefill = {}) {
 export function draftFromTask(t) {
   return {
     id: t.id,
+    agentId: t.agentId || '',
     name: t.name,
     prompt: t.prompt,
     attachedPaths: t.attachedPaths,

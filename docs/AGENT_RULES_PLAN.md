@@ -182,3 +182,16 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 - **Shown, not changeable:** the Test Encoder's, Intervention Teacher's, Test Checker's and Doc Processing Head's safety rules and fixed places (ask before writing, back up first, never guess a name, the 75% line, names hidden from the AI, ask before moving). Those robots are always "Ready".
 - **Tests made before 1.30.0** stay in `Lessons/Tests/…`; the Tests list and the phone find a test by its `KaTuro bubble quiz.json` wherever it is.
 - **Identification and essay** are on the test paper only; the bubble sheet scores the objective items, and the reply says to add the written points.
+
+## Notes, schedules, template and score sheets (1.34)
+
+- Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker and Test Encoder each have
+  **Your notes** (read in every job of that robot that takes instructions, and told to the planner;
+  the Lesson Plan Maker's only on lesson plans) and **Runs by itself** (their own scheduled tasks;
+  each runs as "<Robot>: <request>").
+- The Lesson Plan Maker's Layout rule became **Browse for the template**: a .docx in the KaTuro folder.
+  It is a lesson plan whatever its name (`asLesson`, set at plan time). If it is gone, it is set aside for
+  the turn and the teacher is told. An old saved "Always the DepEd layout" is kept until the rules are saved again.
+- The Test Encoder has **Each class's score sheet** (browse, or make one from the ready
+  `Score Sheets/Score Sheet Template.xlsx`). KaTuro reads its own Score Sheet by code (no AI). Recording
+  a test's scores uses the class's sheet unless the teacher names another file; nothing is written before Apply.

@@ -4,7 +4,7 @@ import { useDeskStore } from '../../../store/deskStore';
 import { AGENT_RULES, ROBOTS_WITH_SCHEDULES, resolveRules, classOf, lessonPlaces, cleanValue } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import AgentAvatar from './AgentAvatar';
-import { FileRule, NotesBox, RobotSchedules } from './RobotExtras';
+import { FileRule, ClassFilesRule, NotesBox, RobotSchedules } from './RobotExtras';
 
 const SECTIONS = [
   ['info', 'Gets information from', FolderInput],
@@ -54,6 +54,7 @@ function Choices({ rule, value, onChange }) {
 
 function RuleRow({ rule, value, onChange, example }) {
   if (rule.type === 'file') return <FileRule rule={rule} value={value} onChange={onChange} />;
+  if (rule.type === 'classFiles') return <ClassFilesRule rule={rule} value={value || {}} onChange={onChange} />;
   const stacked = rule.type === 'choice';
   return (
     <li className={`kt-rule-row ${stacked ? 'is-stacked' : ''}`}>
