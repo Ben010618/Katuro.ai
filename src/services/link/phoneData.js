@@ -7,6 +7,7 @@ import { forgetLink } from './linkStore.js';
 import { forgetPin } from './appLock.js';
 import { SCAN_DATA_KEYS, queuedBatches, unsentScans } from './scanBooks.js';
 import { forgetLegacy, legacyWaiting } from './legacyPhone.js';
+import { remove } from './phoneStore.js';
 
 /** What would be lost (not yet sent to KaTuroDesk). → { batches, scans, older } */
 export async function unsentOnPhone() {
@@ -18,8 +19,6 @@ export async function unsentOnPhone() {
 export async function forgetPhoneData() {
   forgetLink();
   forgetPin();
-  for (const key of SCAN_DATA_KEYS) {
-    try { localStorage.removeItem(key); } catch { /* storage blocked */ }
-  }
+  for (const key of SCAN_DATA_KEYS) remove(key);
   await forgetLegacy().catch(() => {});
 }

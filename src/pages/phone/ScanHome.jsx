@@ -6,7 +6,7 @@ import {
   batchOf, bookOf, chooseBook, chosenBook, isOffline, keptBooks, loadBook, matchTestByCode, newSheetId, queueBatch, queuedBatches,
   refusalText, removeBatch, retryBatch, saveScan, scanOf, scanReview, sentOf, testChip, UPDATE_DESK,
 } from '../../services/link/scanBooks';
-import { legacyRefused, removeLegacy } from '../../services/link/legacyPhone';
+import { legacyRefused, removeLegacy, retryLegacy } from '../../services/link/legacyPhone';
 
 const day = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 const FULL = 'This phone’s storage is full, so the last sheets are not kept if you leave. Send what you have now.';
@@ -28,9 +28,9 @@ function BookPicker({ client, deskOld, onPick, onCancel }) {
     setBusy(b.path);
     setError('');
     try {
-      await loadBook(client, b.path);
+      const got = await loadBook(client, b.path);
       chooseBook(b.path);
-      onPick(b.path);
+      onPick(b.path, got);
     } catch (err) {
       setError(refusalText(err));
     } finally {
@@ -82,6 +82,8 @@ export default function ScanHome({ client, online, deskOld, paused, outboxVersio
   const [book, setBook] = useState(() => (chosenBook() ? bookOf(chosenBook()) : null));
   const [picking, setPicking] = useState(() => !chosenBook() || !bookOf(chosenBook()));
   const [note, setNote] = useState('');
+  // The book came from KaTuroDesk this time (else it is the copy on the phone, and who was checked may be old).
+  const [fresh, setFresh] = useState(false);
   const [active, setActive] = useState(null); // the book's test being scanned: { test, quiz, answerKey }
   const [scanning, setScanning] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -105,6 +107,7 @@ export default function ScanHome({ client, online, deskOld, paused, outboxVersio
       (b) => {
         if (!alive) return;
         setBook(b);
+        setFresh(!b.fromPhone);
         setNote('');
         // The test being scanned follows the refreshed book (a new answer key, learners already checked).
         setActive((a) => (a ? b.tests.find((t) => t.test.path === a.test.path) || a : a));
@@ -172,12 +175,12 @@ export default function ScanHome({ client, online, deskOld, paused, outboxVersio
   const review = useMemo(() => {
     if (!active) return null;
     const doneHere = [...sentOf(active.test.path), ...(active.done || [])];
-    return scanReview(active.quiz, active.answerKey, scan.sheets, scan.decisions, book?.learners || [], scan.absent, doneHere);
-  }, [active, scan, book]);
+    return scanReview(active.quiz, active.answerKey, scan.sheets, scan.decisions, book?.learners || [], scan.absent, doneHere, { absentOptional: !fresh });
+  }, [active, scan, book, fresh]);
 
   // No book on the phone (none chosen yet, or it could not be kept): the picker, never an empty screen.
   if (picking || !book) {
-    return <BookPicker client={client} deskOld={deskOld} onCancel={book ? () => setPicking(false) : null} onPick={(p) => { setBookPath(p); setBook(bookOf(p)); setPicking(false); setActive(null); }} />;
+    return <BookPicker client={client} deskOld={deskOld} onCancel={book ? () => setPicking(false) : null} onPick={(p, b) => { setBookPath(p); setBook(bookOf(p)); setFresh(!b?.fromPhone); setPicking(false); setActive(null); }} />;
   }
 
   const scanner = scanning && !paused ? (
@@ -294,17 +297,20 @@ export default function ScanHome({ client, online, deskOld, paused, outboxVersio
         <div key={o.id} role="alert" className="nm-in space-y-2 rounded-2xl p-4 text-sm">
           <p className="font-semibold">From the older app: {o.label}</p>
           <p className="text-xs text-amber-900">KaTuroDesk did not take it: {o.error}</p>
-          <button
-            type="button"
-            onClick={async () => {
-              if (!window.confirm(`Remove “${o.label}” from this phone? It is not sent to KaTuroDesk.`)) return;
-              await removeLegacy(o.id);
-              setOlderRefused((list) => list.filter((x) => x.id !== o.id));
-            }}
-            className="nm-sm nm-press rounded-xl px-3 py-2 text-xs font-semibold text-red-700"
-          >
-            Remove
-          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => { retryLegacy(o.id); setOlderRefused((list) => list.filter((x) => x.id !== o.id)); onQueued?.(); }} className="nm-sm nm-press rounded-xl px-3 py-2 text-xs font-semibold">Try again now</button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!window.confirm(`Remove “${o.label}” from this phone? It is not sent to KaTuroDesk.`)) return;
+                await removeLegacy(o.id);
+                setOlderRefused((list) => list.filter((x) => x.id !== o.id));
+              }}
+              className="nm-sm nm-press rounded-xl px-3 py-2 text-xs font-semibold text-red-700"
+            >
+              Remove
+            </button>
+          </div>
         </div>
       ))}
       {book.tests.length > 0 && (

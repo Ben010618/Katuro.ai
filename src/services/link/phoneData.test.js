@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { forgetPhoneData, unsentOnPhone } from './phoneData.js';
 import { keepBook, keptBooks, saveScan, queuedBatches } from './scanBooks.js';
-import { clearLegacyExtras, legacyRefused, removeLegacy, sendLegacy } from './legacyPhone.js';
+import { clearLegacyExtras, legacyRefused, removeLegacy, retryLegacy, sendLegacy } from './legacyPhone.js';
 import { saveLink, loadLink } from './linkStore.js';
 
 beforeEach(() => localStorage.clear());
@@ -54,6 +54,9 @@ describe('an older item KaTuroDesk refused', () => {
     t += 30 * 1000;
     await sendLegacy(client, { now: () => t });
     expect(calls).toBe(1);
+    retryLegacy('q:q9'); // "Try again now"
+    await sendLegacy(client, { now: () => t });
+    expect(calls).toBe(2);
     await removeLegacy('q:q9');
     expect(await legacyRefused()).toEqual([]);
     expect((await unsentOnPhone()).older).toBe(0);

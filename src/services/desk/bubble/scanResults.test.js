@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newQuiz } from './quiz.js';
 import {
-  checkedNameOf, cleanUpload, markScanResultsRecorded, mergeScanResults, parseScanResults, pendingByTest, pendingScanResults, pendingScores, rescoreUpload, resultsPathOf,
+  checkedFolderOf, checkedNameOf, cleanUpload, pendingAbsent, markScanResultsRecorded, mergeScanResults, parseScanResults, pendingByTest, pendingScanResults, pendingScores, rescoreUpload, resultsPathOf,
 } from './scanResults.js';
 
 const learners = [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { name: 'Santos, Maria L.', lrn: '136512340003' }];
@@ -73,5 +73,24 @@ describe('scan results in 5. Checked Papers', () => {
     expect(rescoreUpload(up, small, ['A', 'B'], sheets, {})).toMatchObject({ keyChanged: false, results: [{ score: 2 }] });
     expect(rescoreUpload(up, small, ['A', 'C'], sheets, {})).toMatchObject({ keyChanged: true, results: [{ score: 1, phoneScore: 2 }] });
     expect(rescoreUpload(up, small, null, sheets, {})).toMatchObject({ keyChanged: false, results: [{ score: 2 }] });
+  });
+
+  it('phase 6 rule: an absent mark does not count for a learner with a result in any batch of the test', () => {
+    let file = parseScanResults('', NEW, quiz);
+    file = mergeScanResults(file, cleanUpload({ uploadId: 'batch-r-001', results: [{ n: 1, score: 7 }] }, quiz).upload).file;
+    file = markScanResultsRecorded(file, ['batch-r-001']);
+    // Another phone, with an older book, marks Juan (sent already) and Maria absent.
+    file = mergeScanResults(file, cleanUpload({ uploadId: 'batch-r-002', results: [], absent: [{ n: 1 }, { n: 2 }] }, quiz).upload).file;
+    expect(pendingAbsent(file).map((a) => a.n)).toEqual([2]);
+    expect(pendingByTest(file)[0].absent.map((a) => a.n)).toEqual([2]);
+    expect(pendingScores(file)).toEqual([]);
+  });
+
+  it('a folder kept in check.json is used only when it is one safe folder in 5. Checked Papers', () => {
+    expect(checkedFolderOf(NEW, quiz, { checkedFolder: '5. Checked Papers/Grade 10 Dao - Quiz 1 (2)' })).toBe('5. Checked Papers/Grade 10 Dao - Quiz 1 (2)');
+    for (const bad of ['5. Checked Papers/..', '5. Checked Papers/../6. Score Sheets', '5. Checked Papers/', '5. Checked Papers//x', '6. Score Sheets/x', '5. Checked Papers/a/b']) {
+      expect(checkedFolderOf(NEW, quiz, { checkedFolder: bad })).toBe('5. Checked Papers/Grade 10 Dao - Quiz 1');
+    }
+    expect(checkedNameOf('4. Tests/Test BubbleSheets/../KaTuro bubble quiz.json', quiz)).not.toBe('..');
   });
 });

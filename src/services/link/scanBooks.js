@@ -9,38 +9,36 @@
  *   outbox   reviewed batches waiting for KaTuroDesk on the same Wi-Fi (`scanResults`). Each one has the
  *            id it got when the teacher tapped Send, so a batch sent again is kept once on KaTuroDesk.
  *            A batch KaTuroDesk refused is tried again later and later (backoff), or removed by the teacher.
- *   sent     per test: the learners this phone already sent (a result or absent). With the learners
- *            KaTuroDesk already has (the book's `done`), they are never counted absent in a later batch.
+ *   accepted per test: the batches KaTuroDesk took since the book was last downloaded ({ uploadId, ns, at }).
+ *            "Already sent" (never counted absent in a later batch) = the learners of the batches still in the
+ *            outbox + of the accepted ones + the book's `done` (what KaTuroDesk has). A removed batch is in none
+ *            of them, so its learners count again; a fresh book replaces the accepted list.
  *
  * Everything here is forgotten with the rest of the teacher's data (phoneData.js).
  */
 import { parseSheetCode } from '../desk/bubble/layout.js';
 import { reviewSheets, finalScores, parseQuiz } from '../desk/bubble/quiz.js';
 import { keyTextOf } from '../desk/bubble/scanResults.js';
+import { read, write, remove, isOffline, backoff } from './phoneStore.js';
+
+export { isOffline, retryDelay } from './phoneStore.js';
 
 const BOOKS_KEY = 'katuro-phone-books-v1';
 const CHOSEN_KEY = 'katuro-phone-book-chosen-v1';
 const SCANS_KEY = 'katuro-phone-scans-v1';
 const OUTBOX_KEY = 'katuro-phone-scan-outbox-v1';
-const SENT_KEY = 'katuro-phone-sent-v1';
-export const SCAN_DATA_KEYS = [BOOKS_KEY, CHOSEN_KEY, SCANS_KEY, OUTBOX_KEY, SENT_KEY];
+const ACCEPTED_KEY = 'katuro-phone-accepted-v1';
+const OLD_SENT_KEY = 'katuro-phone-sent-v1'; // round 1 only (never shipped): removed
+export const SCAN_DATA_KEYS = [BOOKS_KEY, CHOSEN_KEY, SCANS_KEY, OUTBOX_KEY, ACCEPTED_KEY, OLD_SENT_KEY];
 const MAX_BOOKS = 20;
+const MAX_ACCEPTED = 100; // per test, and tests kept
 
-function read(key, fallback) {
-  try {
-    const v = JSON.parse(localStorage.getItem(key) || 'null');
-    return v ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function write(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
+/** Storage the scanner no longer uses. */
+export function migrateScanData() {
+  remove(OLD_SENT_KEY);
 }
 
 // ── talking to KaTuroDesk ──
-const OFFLINE = new Set(['UNREACHABLE', 'DESK_STARTING', 'CLOSED']);
-export const isOffline = (err) => OFFLINE.has(err?.code);
 /** KaTuroDesk does not know the request (older than 1.35). */
 export const isOldDesk = (err) => err?.code === 'UNKNOWN_OP';
 export const UPDATE_DESK = 'Please update KaTuroDesk on your computer. Scanning with Record Books needs KaTuroDesk 1.35 or newer.';
@@ -76,8 +74,9 @@ export const chooseBook = (path) => write(CHOSEN_KEY, path || '');
  * Downloads a Record Book and keeps it. Away from the Wi-Fi: the copy on the phone.
  * → { book, learners, tests, fromPhone } ; throws when neither is there.
  */
-export async function loadBook(client, path) {
+export async function loadBook(client, path, now = Date.now) {
   let data;
+  const asked = now();
   try {
     data = await client.request('book', { path });
   } catch (err) {
@@ -87,6 +86,8 @@ export async function loadBook(client, path) {
     throw err;
   }
   if (!keepBook(path, data)) throw Object.assign(new Error(STORAGE_FULL), { code: 'STORAGE_FULL' });
+  // The fresh book's `done` has what KaTuroDesk took before it was asked for.
+  forgetAccepted((data.tests || []).map((t) => t.test?.path).filter(Boolean), asked);
   return { ...bookOf(path), fromPhone: false };
 }
 
@@ -129,11 +130,35 @@ function inRecord(l, recordLearners) {
   return byLrn || recordLearners.find((r) => norm(r.name) && norm(r.name) === norm(l?.name)) || null;
 }
 
-/** The learners (numbers) of a test this phone already sent: a result, or absent. */
-export const sentOf = (testPath) => read(SENT_KEY, {})[testPath] || [];
-function markSent(testPath, ns) {
-  const all = read(SENT_KEY, {});
-  return write(SENT_KEY, { ...all, [testPath]: [...new Set([...(all[testPath] || []), ...ns])].sort((a, b) => a - b) });
+/** The learners (numbers) in a batch: a result, a kept sheet of a learner not in the record, or absent. */
+const learnersOf = (batch) => [...(batch?.results || []), ...(batch?.notInRecord || []), ...(batch?.absent || [])].map((r) => r.n).filter(Number.isInteger);
+
+/** The learners (numbers) of a test this phone sent: in batches waiting, or taken by KaTuroDesk since the book came. */
+export function sentOf(testPath) {
+  const waiting = queuedBatches().filter((b) => b.path === testPath).flatMap(learnersOf);
+  const taken = (read(ACCEPTED_KEY, {})[testPath] || []).flatMap((a) => a.ns || []);
+  return [...new Set([...waiting, ...taken])].sort((a, b) => a - b);
+}
+function markAccepted(testPath, uploadId, ns, at) {
+  const all = read(ACCEPTED_KEY, {});
+  const list = [...(all[testPath] || []).filter((a) => a.uploadId !== uploadId), { uploadId, ns, at }].slice(-MAX_ACCEPTED);
+  const next = Object.entries({ ...all, [testPath]: list })
+    .sort((a, b) => Math.max(0, ...b[1].map((x) => x.at || 0)) - Math.max(0, ...a[1].map((x) => x.at || 0)))
+    .slice(0, MAX_ACCEPTED);
+  write(ACCEPTED_KEY, Object.fromEntries(next));
+}
+/** A book came from KaTuroDesk: the batches it took before it was asked are in the book's `done` now. */
+function forgetAccepted(testPaths, before) {
+  const all = read(ACCEPTED_KEY, {});
+  let changed = false;
+  for (const p of testPaths) {
+    if (!all[p]) continue;
+    const left = all[p].filter((a) => (a.at || 0) >= before);
+    changed = true;
+    if (left.length) all[p] = left;
+    else delete all[p];
+  }
+  if (changed) write(ACCEPTED_KEY, all);
 }
 const learnerKey = (l) => (/^\d{12}$/.test(String(l?.lrn || '')) ? l.lrn : `name:${norm(l?.name)}`);
 
@@ -144,10 +169,12 @@ const learnerKey = (l) => (/^\d{12}$/.test(String(l?.lrn || '')) ? l.lrn : `name
  * decisions[photo].keep = true: keep a sheet of a learner not in the record. absent[key] = true: the teacher
  * marked that learner absent. done: the test's learners (numbers) already sent or checked on KaTuroDesk:
  * never absentees, shown as already sent.
+ * absentOptional: the book is the copy on the phone (not downloaded this time), so `done` may be old: a
+ * learner with no sheet need not be marked (sent as not marked, i.e. not absent).
  * → { rows (each with issues), open, byLearner, notInRecord: [row], absentees: [{ key, name, lrn, sex, marked }],
- *     alreadySent: [{ n, name }], ready }
+ *     alreadySent: [{ n, name }], absentOptional, ready }
  */
-export function scanReview(quiz, key, sheets = {}, decisions = {}, recordLearners = [], absent = {}, done = []) {
+export function scanReview(quiz, key, sheets = {}, decisions = {}, recordLearners = [], absent = {}, done = [], { absentOptional = false } = {}) {
   const review = reviewSheets(quiz, key, sheets, decisions);
   const byN = new Map(quiz.learners.map((l) => [l.n, l]));
   const notInRecord = [];
@@ -165,9 +192,9 @@ export function scanReview(quiz, key, sheets = {}, decisions = {}, recordLearner
   const absentees = recordLearners
     .filter((l) => !covered(l))
     .map((l) => ({ key: learnerKey(l), name: l.name, lrn: l.lrn || '', sex: l.sex || '', marked: Boolean(absent[learnerKey(l)]) }));
-  const open = review.rows.reduce((n, r) => n + r.issues.length, 0) + absentees.filter((a) => !a.marked).length;
+  const open = review.rows.reduce((n, r) => n + r.issues.length, 0) + (absentOptional ? 0 : absentees.filter((a) => !a.marked).length);
   const scoredRows = review.rows.filter((r) => !r.skipped && Number.isFinite(r.score));
-  return { ...review, notInRecord, absentees, alreadySent, open, ready: open === 0 && Boolean(key) && scoredRows.length > 0 };
+  return { ...review, notInRecord, absentees, alreadySent, absentOptional, open, ready: open === 0 && Boolean(key) && scoredRows.length > 0 };
 }
 
 /**
@@ -207,16 +234,13 @@ export const queuedBatches = () => read(OUTBOX_KEY, []);
 export function queueBatch({ path, title, testName = '', sheets, decisions, batch }, now = Date.now()) {
   const item = { uploadId: newUploadId(), path, title, testName, sheets, decisions, ...batch, scannedAt: new Date(now).toISOString(), queuedAt: now, error: '' };
   if (!write(OUTBOX_KEY, [...queuedBatches(), item])) return false;
-  markSent(path, [...(batch.results || []), ...(batch.notInRecord || []), ...(batch.absent || [])].map((r) => r.n).filter(Number.isInteger));
   dropScan(path);
   return item;
 }
-/** The teacher removes a batch KaTuroDesk refused (after a confirm on screen). */
+/** The teacher removes a batch KaTuroDesk refused (after a confirm on screen): its learners are not sent. */
 export const removeBatch = (uploadId) => removeQueued(uploadId);
 /** "Try again now": the batch is sent at the next try, not after its wait. */
 export const retryBatch = (uploadId) => updateQueued(uploadId, { retryAt: 0 });
-/** The wait before a refused batch is tried again: 2 min, 4, 8… at most 6 hours. */
-export const retryDelay = (tries) => Math.min(6 * 3600 * 1000, 2 * 60 * 1000 * 2 ** Math.max(0, tries - 1));
 function updateQueued(uploadId, patch) {
   write(OUTBOX_KEY, queuedBatches().map((x) => (x.uploadId === uploadId ? { ...x, ...patch } : x)));
 }
@@ -245,12 +269,12 @@ async function sendOnce(client, now) {
     };
     try {
       const result = await client.request('scanResults', args);
+      markAccepted(item.path, item.uploadId, learnersOf(item), now());
       removeQueued(item.uploadId);
       sent.push({ item, result });
     } catch (err) {
       if (isOffline(err)) return { sent, failed, unreachable: true };
-      const tries = (item.tries || 0) + 1;
-      updateQueued(item.uploadId, { error: refusalText(err), code: err.code || '', tries, retryAt: now() + retryDelay(tries) });
+      updateQueued(item.uploadId, { error: refusalText(err), code: err.code || '', ...backoff(item.tries, now()) });
       failed.push({ item, error: refusalText(err) });
     }
   }

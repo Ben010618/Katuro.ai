@@ -10,6 +10,8 @@ import { sheetName } from '../../services/desk/bubble/quiz';
 export default function ScanReview({ quiz, review, decisions, onDecide, onAbsent, onAllAbsent }) {
   const nameOf = (n) => quiz.learners.find((l) => l.n === n)?.name || '';
   const open = review.absentees.filter((a) => !a.marked);
+  // The Record Book is the phone's copy: learners need not be marked (who was checked may be old).
+  const optional = Boolean(review.absentOptional);
   return (
     <div className="space-y-3">
       {review.rows.map((r) => (
@@ -64,9 +66,9 @@ export default function ScanReview({ quiz, review, decisions, onDecide, onAbsent
         </div>
       )}
       {review.absentees.length > 0 && (
-        <div className={`${open.length ? 'nm-in' : 'nm'} space-y-2 rounded-3xl p-4`}>
-          <p className="flex items-center gap-2 text-sm font-semibold"><UserX size={18} className="nm-muted" /> No sheet yet ({review.absentees.length})</p>
-          <p className="nm-muted text-xs">Scan their sheets, or mark them absent.</p>
+        <div className={`${open.length && !optional ? 'nm-in' : 'nm'} space-y-2 rounded-3xl p-4`}>
+          <p className="flex items-center gap-2 text-sm font-semibold"><UserX size={18} className="nm-muted" /> {optional ? `No sheet yet (not marked) (${review.absentees.length})` : `No sheet yet (${review.absentees.length})`}</p>
+          <p className="nm-muted text-xs">{optional ? 'This Record Book was not updated from KaTuroDesk this time, so some may be checked already. You can send without marking them; mark only who was absent.' : 'Scan their sheets, or mark them absent.'}</p>
           {open.length > 1 && <button type="button" onClick={onAllAbsent} className="nm-sm nm-press w-full rounded-xl py-2 text-sm font-semibold">Mark all {open.length} absent</button>}
           <ul className="space-y-1">
             {review.absentees.map((a) => (

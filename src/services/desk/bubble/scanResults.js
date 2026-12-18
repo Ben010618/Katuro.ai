@@ -15,6 +15,9 @@
  *
  * Nothing is recorded into the class record here. Phase 6 (the Test Encoder) takes the batches whose
  * recordedAt is null (pendingByTest / pendingScanResults) and sets recordedAt once it has recorded them.
+ * The phase 6 rule for absent marks: a learner with a result in any batch of the same test is not absent
+ * (a phone that worked from an older copy of the book may mark someone absent whose sheet was sent from
+ * another phone or earlier); pendingAbsent / pendingByTest leave such marks out.
  *
  * A batch has the id the phone gave it when the teacher tapped Send. The phone keeps it while it waits for
  * the same Wi-Fi and sends it again after a failed try. The same id twice is kept once (also after the
@@ -47,15 +50,21 @@ export const keyTextOf = (key) => (Array.isArray(key) ? key.map((k) => String(k 
 export function checkedNameOf(quizPath, quiz = {}) {
   const parts = String(quizPath || '').replace(/\\/g, '/').split('/');
   const folder = parts.slice(0, -1).join('/');
-  if (folder.toLowerCase().startsWith(`${SHEETS_ROOT.toLowerCase()}/`)) return parts[parts.length - 2];
+  const own = parts[parts.length - 2] || '';
+  if (folder.toLowerCase().startsWith(`${SHEETS_ROOT.toLowerCase()}/`) && own.trim() && !/^\.+$/.test(own.trim())) return own;
   if (text(quiz.testName)) return testName({}, quiz.testName);
   return testName({}, [text(quiz.className || quiz.section), text(quiz.title) || 'Test'].filter(Boolean).join(' - '));
 }
 
 /** "5. Checked Papers/Grade 10 Dao - Quiz 1" (the one kept in the test's check.json first). */
 export function checkedFolderOf(quizPath, quiz, check = null) {
-  const kept = typeof check?.checkedFolder === 'string' && check.checkedFolder.startsWith(`${CHECKED_DIR}/`) ? check.checkedFolder : '';
+  const kept = typeof check?.checkedFolder === 'string' && safeFolder(check.checkedFolder) ? check.checkedFolder : '';
   return kept || `${CHECKED_DIR}/${checkedNameOf(quizPath, quiz)}`;
+}
+/** "5. Checked Papers/<one name>": no empty part, no "." or "..", no other folder. */
+function safeFolder(folder) {
+  const parts = String(folder).split(/[\\/]/);
+  return parts.length === 2 && parts[0] === CHECKED_DIR && Boolean(parts[1].trim()) && !/^\.+$/.test(parts[1].trim());
 }
 export const resultsPathOf = (quizPath, quiz, check = null) => `${checkedFolderOf(quizPath, quiz, check)}/${RESULTS_FILE}`;
 /** The n-th folder to try when the first is another test's: "<name> (2)", "(3)"… */
@@ -222,10 +231,22 @@ export function pendingScores(file, testPath = file?.test?.path || '') {
   return [...byLearner.values()].sort((a, b) => a.n - b.n);
 }
 
-/** The batches not recorded yet, by test. → [{ testPath, uploads, scores }] */
+/**
+ * The learners marked absent in the batches not recorded yet, of one test, except those with a result in
+ * any batch of that test (the phase 6 rule). → [{ n, name, lrn, uploadId }]
+ */
+export function pendingAbsent(file, testPath = file?.test?.path || '') {
+  const ofTest = (file?.uploads || []).filter((u) => (u.testPath || file.test.path) === testPath);
+  const scored = new Set(ofTest.flatMap((u) => [...(u.results || []), ...(u.notInRecord || [])]).map((r) => r.n));
+  const byLearner = new Map();
+  for (const u of pendingScanResults(file, testPath)) for (const a of u.absent || []) if (!scored.has(a.n)) byLearner.set(a.n, { ...a, uploadId: u.uploadId });
+  return [...byLearner.values()].sort((a, b) => a.n - b.n);
+}
+
+/** The batches not recorded yet, by test. → [{ testPath, uploads, scores, absent }] */
 export function pendingByTest(file) {
   const paths = [...new Set(pendingScanResults(file).map((u) => u.testPath || file.test.path))];
-  return paths.map((testPath) => ({ testPath, uploads: pendingScanResults(file, testPath), scores: pendingScores(file, testPath) }));
+  return paths.map((testPath) => ({ testPath, uploads: pendingScanResults(file, testPath), scores: pendingScores(file, testPath), absent: pendingAbsent(file, testPath) }));
 }
 
 /** Marks batches as recorded (phase 6). ids: the uploadIds recorded. */

@@ -81,7 +81,7 @@ function PhoneAccess({ api, status, onStatus }) {
               </select>
             </label>
           )}
-          {scanNotice && scansFolder && (
+          {scanNotice && scansFolder && device.levels?.[SCANS_KEY] === 'add' && (
             <div role="status" className="mb-2 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-900">
               <p className="flex-1">Phones can now add scanned results to 5. Checked Papers (the KaTuro App scanner). <button type="button" onClick={changeScans} className="font-semibold underline">Change it</button></p>
               <button type="button" onClick={closeNotice} aria-label="Close this note" className="p-0.5 rounded text-emerald-800 hover:bg-emerald-100"><X size={13} /></button>

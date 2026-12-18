@@ -227,6 +227,19 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
        note that phones can add scanned results there.
      - A full phone storage is a clear error, and the book picker shows it.
      - Absent learners are checked against the test's learners.
+   - **Review round 2.**
+     - "Already sent" is worked out each time from three sources: the outbox batches of the test, the
+       batches KaTuroDesk took since the book was downloaded (`katuro-phone-accepted-v1`, at most 100), and
+       the book's `done`. The accepted list is cleared by a fresh book, and removing a refused batch frees
+       its learners. The round-1 sent list is deleted (`migrateScanData`).
+     - When the book is the phone's copy (not downloaded this session), learners with no sheet need not be
+       marked ("No sheet yet (not marked)").
+     - Phase 6 rule: an absent mark does not count for a learner with a result in any batch of the same
+       test (`pendingAbsent`, `pendingByTest`).
+     - Shared phone helpers live in `src/services/link/phoneStore.js` (storage, offline codes, backoff).
+     - Refused App 2 items have "Try again now".
+     - The Settings note shows only when that phone's level for 5. Checked Papers is add.
+     - A `checkedFolder` with ".." or an empty part is ignored.
    - **Versions.** The hello carries `appVersion` (KaTuroDesk's) and `features: { scanner: 1 }`. A phone
      seeing no `scanner` feature (KaTuroDesk before 1.35) shows "Please update KaTuroDesk on your computer";
      an UNKNOWN_OP answer says the same. Older phones on a 1.35 KaTuroDesk keep their requests (classes,

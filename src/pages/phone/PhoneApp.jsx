@@ -7,7 +7,7 @@ import { teacherInfo } from '../../services/teacherInfo';
 import { parseLinkQr, pairWithDesk, createLinkClient } from '../../services/link/linkClient';
 import { loadLink, saveLink } from '../../services/link/linkStore';
 import { forgetPhoneData, unsentOnPhone } from '../../services/link/phoneData';
-import { deskTooOld, sendBatches } from '../../services/link/scanBooks';
+import { deskTooOld, migrateScanData, sendBatches } from '../../services/link/scanBooks';
 import { clearLegacyExtras, sendLegacy } from '../../services/link/legacyPhone';
 import AvatarImage from '../../components/AvatarImage';
 import QrScanner from './QrScanner';
@@ -90,7 +90,7 @@ export default function PhoneApp() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
   // What the KaTuro App 2 kept that the scanner no longer uses (chat, schedule, reminders…): once.
-  useEffect(() => { clearLegacyExtras().catch(() => {}); }, []);
+  useEffect(() => { migrateScanData(); clearLegacyExtras().catch(() => {}); }, []);
   // App menu and online updates.
   const [menuOpen, setMenuOpen] = useState(false);
   const [appVersion, setAppVersion] = useState('');

@@ -507,7 +507,8 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * when another test's results are there (two older tests can have one name).
    */
   async function checkedFolderFor(path, quiz, check) {
-    if (check?.checkedFolder) return checkedFolderOf(path, quiz, check);
+    // The folder kept in check.json, when it is a safe one (checkedFolderOf refuses ".." and empty parts).
+    if (check?.checkedFolder && checkedFolderOf(path, quiz, check) === check.checkedFolder) return check.checkedFolder;
     for (let n = 1; n <= 50; n += 1) {
       const folder = n === 1 ? checkedFolderOf(path, quiz) : otherFolderOf(path, quiz, n);
       if (resultsFileIsFor(await readIf(`${folder}/${RESULTS_FILE}`), path)) return folder;

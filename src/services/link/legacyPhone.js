@@ -9,13 +9,15 @@
  * of the App 2 data (cached classes, schedule, chat, kept files) is removed, and its class alerts and
  * reminders are cancelled.
  */
+import { read, write, remove, isOffline, backoff } from './phoneStore.js';
+import { refusalText } from './scanBooks.js';
+
 const QUEUE_KEY = 'katuro-score-queue-v1';
 const CHECKS_KEY = 'katuro-phone-checks-v1';
 const FILES_DB = 'katuro-phone-files';
 const DONE_KEY = 'katuro-phone-legacy-cleared-v1';
 // Why KaTuroDesk refused an item (id → { error, tries, retryAt }): shown to the teacher, tried again later.
 const REFUSED_KEY = 'katuro-phone-legacy-refused-v1';
-const RETRY_MS = (tries) => Math.min(6 * 3600 * 1000, 2 * 60 * 1000 * 2 ** Math.max(0, tries - 1));
 // The App 2's other keys (learner names, schedule, chat): nothing to send, removed.
 export const LEGACY_KEYS = [
   'katuro-class-cache-v1',
@@ -28,11 +30,6 @@ export const LEGACY_KEYS = [
   'katuro-phone-reminders-v1',
   'katuro-class-alert-v1',
 ];
-const OFFLINE = new Set(['UNREACHABLE', 'DESK_STARTING', 'CLOSED']);
-
-const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } };
-const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* full */ } };
-const remove = (key) => { try { localStorage.removeItem(key); } catch { /* blocked */ } };
 
 // ── the App 2's outbox (IndexedDB) ──
 function openFiles() {
@@ -104,8 +101,12 @@ export async function clearLegacyExtras() {
 const refusedAll = () => read(REFUSED_KEY, {});
 function refuse(id, err, now) {
   const all = refusedAll();
-  const tries = (all[id]?.tries || 0) + 1;
-  write(REFUSED_KEY, { ...all, [id]: { error: err?.message || 'KaTuroDesk could not take it.', tries, retryAt: now + RETRY_MS(tries) } });
+  write(REFUSED_KEY, { ...all, [id]: { error: refusalText(err), ...backoff(all[id]?.tries, now) } });
+}
+/** "Try again now" for an older item KaTuroDesk refused: tried at the next send, not after its wait. */
+export function retryLegacy(id) {
+  const all = refusedAll();
+  if (all[id]) write(REFUSED_KEY, { ...all, [id]: { ...all[id], retryAt: 0 } });
 }
 function settled(id) {
   const all = refusedAll();
@@ -160,7 +161,7 @@ export function sendLegacy(client, { now = Date.now } = {}) {
 }
 async function drain(client, now) {
   let sent = 0;
-  const gone = (err) => OFFLINE.has(err?.code);
+  const gone = isOffline;
   for (const item of read(QUEUE_KEY, [])) {
     if (waits(`q:${item.id}`, now)) continue;
     try {

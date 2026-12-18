@@ -125,6 +125,52 @@ describe('the review before sending', () => {
     expect(scanReview(three, KEY, later, {}, rec, {}, [1, 2]).absentees).toEqual([]);
   });
 
+  it('"already sent" is the outbox plus what KaTuroDesk took since the book came; a removed batch counts no more', async () => {
+    const three = newQuiz({ title: 'Quiz 3', items: 4, choices: 4, paper: 'a4', perPage: 4, learners: [{ name: 'Ana', lrn: '100000000001' }, { name: 'Ben', lrn: '100000000002' }, { name: 'Cy', lrn: '100000000003' }] }).quiz;
+    const rec = three.learners.map(({ name, lrn }) => ({ name, lrn }));
+    const first = { 'Scan 001-a': sheet(1), 'Scan 002-b': sheet(2) };
+    const r1 = scanReview(three, KEY, first, {}, rec, { '100000000003': true }, sentOf('t3'));
+    const item = queueBatch({ path: 't3', title: 'Quiz 3', sheets: first, decisions: {}, batch: batchOf(three, r1, first, KEY) });
+    expect(sentOf('t3')).toEqual([1, 2, 3]);
+    // Refused, then removed by the teacher: Ana, Ben and Cy count again.
+    removeBatch(item.uploadId);
+    expect(sentOf('t3')).toEqual([]);
+    expect(scanReview(three, KEY, {}, {}, rec, {}, sentOf('t3')).absentees.map((a) => a.name)).toEqual(['Ana', 'Ben', 'Cy']);
+
+    // Sent again and taken by KaTuroDesk: still already sent (not in the outbox any more).
+    queueBatch({ path: 't3', title: 'Quiz 3', sheets: first, decisions: {}, batch: batchOf(three, r1, first, KEY) });
+    let t = 5000;
+    await sendBatches({ request: async () => ({ ok: true }) }, { now: () => t });
+    expect(queuedBatches()).toEqual([]);
+    expect(sentOf('t3')).toEqual([1, 2, 3]);
+    // A fresh book: KaTuroDesk's done has them now; the phone's own list for the test is cleared.
+    t = 9000;
+    const data = { book: { name: 'R' }, learners: rec, tests: [{ test: { path: 't3', title: 'Quiz 3' }, quiz: three, answerKey: KEY, done: [1, 2, 3] }] };
+    const b = await loadBook({ request: async () => data }, 'r', () => t);
+    expect(sentOf('t3')).toEqual([]);
+    const later = { 'Scan 001-c': sheet(3) };
+    expect(scanReview(three, KEY, later, {}, rec, {}, [...sentOf('t3'), ...b.tests[0].done]).absentees).toEqual([]);
+  });
+
+  it('what KaTuroDesk took stays small', async () => {
+    const one = { 'Scan 001-a': sheet(1) };
+    for (let i = 0; i < 130; i += 1) {
+      queueBatch({ path: 'big', title: 'Big', sheets: one, decisions: {}, batch: { results: [{ n: 1, score: 1 }], absent: [], notInRecord: [] } });
+      await sendBatches({ request: async () => ({ ok: true }) });
+    }
+    expect(JSON.parse(localStorage.getItem('katuro-phone-accepted-v1')).big.length).toBeLessThanOrEqual(100);
+  });
+
+  it('a book from the phone (not downloaded this time): learners with no sheet need not be marked', () => {
+    const sheets = { 'Scan 001-a': sheet(1) };
+    const strict = scanReview(quiz, KEY, sheets, {}, record, {});
+    expect(strict.ready).toBe(false);
+    const loose = scanReview(quiz, KEY, sheets, {}, record, {}, [], { absentOptional: true });
+    expect(loose.ready).toBe(true);
+    expect(loose.absentees).toHaveLength(2);
+    expect(batchOf(quiz, loose, sheets, KEY).absent).toEqual([]); // not marked: not sent as absent
+  });
+
   it('an LRN corrected in the class record since: the learner is found by name', () => {
     const rec = [{ name: 'Dela Cruz, Juan P.', lrn: '136512349999' }, { name: 'Santos, Maria L.', lrn: '136512340003' }, { name: 'Reyes, Ana', lrn: '136512340005' }];
     const sheets = { 'Scan 001-a': sheet(1) };
