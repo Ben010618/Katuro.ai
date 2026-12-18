@@ -66,6 +66,26 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.34.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'Your robots run by themselves and read your notes',
+        body: 'Click a robot in KaturoBot Automation: "Runs by itself" gives it its own times (once, daily, weekdays, chosen days or monthly), each with what to do, and "Your notes" is read in every job it does. The Lesson Plan Maker fills the Word template you browse for.',
+      },
+      {
+        target: 'team',
+        title: 'Score sheets and scanned papers',
+        body: 'The Test Encoder has a ready Score Sheet Template in Score Sheets: "Make one" copies it for each class (e.g. Grade 10 - Dao Record Sheet) and scores go there after you say yes. Scanned a stack on the copier? Save the PDF in Checked Papers › Scans and ask "Sort my scanned papers".',
+      },
+      {
+        target: 'folder',
+        title: 'Lighter and faster',
+        body: 'KaTuroDesk now redraws only what changed, saves your settings only when they change and lists big folders faster, so it stays quick while it reads your files.',
+      },
+    ],
+  },
+  {
     version: '1.33.0',
     steps: [
       {
