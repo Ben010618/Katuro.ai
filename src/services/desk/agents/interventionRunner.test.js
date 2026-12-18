@@ -3,7 +3,7 @@
  * (interventionRunner.js, testIntervention.js, interventionAuto.js).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem.js';
+import { createVirtualWorkspace, readFileBytes, readDirectoryRecursively, flattenFileTree } from '../../localFileSystem.js';
 import { buildClassRecordWorkbook } from '../generators/xlsxWriters.js';
 import { buildDocx } from '../generators/docxFromSpec.js';
 import { WEIGHT_PRESETS } from '../depedGrading.js';
@@ -31,6 +31,7 @@ const phone = { id: 'p1', name: 'Phone' };
 const text = async (ws, p) => new TextDecoder().decode(await readFileBytes(ws.handle, p));
 const docText = async (ws, p) => (await readDocument({ bytes: await readFileBytes(ws.handle, p), name: p.split('/').pop() })).text;
 const sheet = (number, answers) => ({ ok: true, number, answers });
+const flatFiles = async (ws) => flattenFileTree(await readDirectoryRecursively(ws.handle)).filter((f) => f.kind !== 'directory');
 const AI_REPLY = { skills: [{ skill: 'Separate mixtures', strategies: ['Show filtering with sand and water.'], groupActivity: 'Pairs sort pictures of separation methods.', worksheet: { title: 'Separating Mixtures', instructions: 'Answer each item.', items: ['What separates sand from water?', 'Name a mixture you can filter.'] } }, { skill: 'Made up', strategies: ['x'] }] };
 
 async function home({ lesson = false } = {}) {
@@ -149,21 +150,113 @@ describe('the Intervention Teacher runs by itself', () => {
     expect(await docText(ws, PLAN)).toMatch(/no lesson plan in 2\. Lesson Plans names this competency/);
   });
 
-  it('the AI offline: the code part is saved with a note; the plan is written later', async () => {
+  it('the AI offline: the code part is saved with a note; retries back off, stay silent, and the plan comes later', async () => {
     const { ws, T } = await home();
+    let t = Date.parse('2026-12-19T08:00:00Z');
     const offline = vi.fn(async () => { throw new Error('The KaTuro AI service could not be reached.'); });
-    const { runner, done } = runnerFor(ws, { llm: offline });
+    const { runner, done } = runnerFor(ws, { llm: offline, now: () => t });
     const r = await runner.runTest(T);
     expect(r).toMatchObject({ status: 'done', aiPending: true, files: [ANALYSIS, PLAN] });
     expect(await docText(ws, PLAN)).toMatch(/will be written when the AI is available/);
     expect(interventionNote(done[0]).content).toMatch(/will be written when the AI is available/);
-    // Still offline: tried, nothing new.
-    expect((await runner.retryPending())[0]).toMatchObject({ aiPending: true });
-    // Back online (a restart, too).
-    const later = runnerFor(ws);
+    const state = async () => JSON.parse(await text(ws, `${FOLDER}/${STATE_FILE}`));
+    expect(await state()).toMatchObject({ tries: 1, retryAt: '2026-12-19T08:10:00.000Z' });
+    // Not yet time: not tried.
+    expect(await runner.retryPending()).toEqual([]);
+    // Its time: tried, still offline: no note, no files written again, the next try 20 minutes later.
+    const planBefore = await readFileBytes(ws.handle, PLAN);
+    t += 10 * 60 * 1000;
+    expect(await runner.retryPending()).toEqual([expect.objectContaining({ status: 'waiting', aiPending: true })]);
+    expect(done).toHaveLength(1);
+    expect(await readFileBytes(ws.handle, PLAN)).toEqual(planBefore);
+    expect(await state()).toMatchObject({ tries: 2, retryAt: '2026-12-19T08:30:00.000Z' });
+    // Back online (a restart, too): the plan and the materials, told once.
+    t += 20 * 60 * 1000;
+    const later = runnerFor(ws, { now: () => t });
     expect(await later.runner.retryPending()).toEqual([expect.objectContaining({ status: 'done', aiPending: false, files: [ANALYSIS, PLAN, MATERIALS] })]);
+    expect(later.done).toHaveLength(1);
     expect(await docText(ws, PLAN)).not.toMatch(/will be written when the AI is available/);
+    expect(await state()).toMatchObject({ tries: 0, retryAt: null, aiPending: false });
     expect(await later.runner.retryPending()).toEqual([]);
+  });
+
+  it('after 5 tries the AI is given up on: told once, with Try again; new results start over', async () => {
+    const { ws, ask, T } = await home();
+    let t = Date.parse('2026-12-19T08:00:00Z');
+    const offline = vi.fn(async () => { throw new Error('offline'); });
+    const { runner, done } = runnerFor(ws, { llm: offline, now: () => t });
+    await runner.runTest(T);
+    const state = async () => JSON.parse(await text(ws, `${FOLDER}/${STATE_FILE}`));
+    const gaps = [];
+    for (let i = 0; i < 6; i += 1) {
+      const s0 = await state();
+      if (!s0.retryAt) break;
+      gaps.push((Date.parse(s0.retryAt) - t) / 60000);
+      t = Date.parse(s0.retryAt);
+      await runner.retryPending();
+    }
+    expect(gaps).toEqual([10, 20, 40, 80]);
+    expect(await state()).toMatchObject({ tries: 5, gaveUp: true, retryAt: null });
+    const gaveUp = done.filter((r) => r.status === 'gave_up');
+    expect(gaveUp).toHaveLength(1);
+    const note = interventionNote(gaveUp[0]);
+    expect(note.content).toMatch(/the AI couldn't write the plan for \*\*Grade 7 Rizal - Quiz 1\*\*.*write the intervention plan for Grade 7 - Rizal - Science/);
+    expect(note.deskActions).toEqual([{ kind: 'interventionRetry', testPath: T, label: 'Try again' }]);
+    // Given up: no more automatic tries.
+    t += 48 * 3600 * 1000;
+    expect(await runner.retryPending()).toEqual([]);
+    expect(offline).toHaveBeenCalledTimes(5);
+    // The teacher's Try again: tried even now (and works when the AI is back).
+    const back = runnerFor(ws, { now: () => t });
+    expect(await back.runner.runTest(T, { force: true })).toMatchObject({ status: 'done', aiPending: false });
+    // New results with the AI offline again: the tries start over.
+    const many = runnerFor(ws, { llm: offline, now: () => t });
+    await ask('scanResults', { path: T, uploadId: 'batch-0002', decisions: {}, sheets: { 'Scan 002-a': sheet(1, { 1: 'A', 2: 'B', 3: 'A', 4: 'A' }) }, results: [{ n: 1, score: 2 }], absent: [], notInRecord: [] }, phone);
+    expect(await many.runner.runTest(T)).toMatchObject({ status: 'done', aiPending: true }); // new results: tries start over
+    expect(await state()).toMatchObject({ tries: 1, gaveUp: false });
+  });
+
+  it('the AI answers by id (S1…): its text of the competency may differ; an answer with no competency is a try', async () => {
+    const { ws, T } = await home();
+    const byId = vi.fn(async () => ({ skills: [{ id: 'S1', skill: 'separating mixtures (rephrased)', strategies: ['Filter it.'], worksheet: { items: ['Q'] } }] }));
+    const { runner, llm } = runnerFor(ws, { llm: byId });
+    expect(await runner.runTest(T)).toMatchObject({ status: 'done', aiPending: false });
+    expect(JSON.stringify(llm.mock.calls[0][0])).toMatch(/S1\. Separate mixtures: class mastery 50%/);
+    expect(await docText(ws, PLAN)).toMatch(/Filter it\./);
+    const { ws: ws2, T: T2 } = await home();
+    const none = runnerFor(ws2, { llm: vi.fn(async () => ({ skills: [{ id: 'S9', strategies: ['x'] }] })) });
+    expect(await none.runner.runTest(T2)).toMatchObject({ status: 'done', aiPending: true });
+    expect(JSON.parse(await text(ws2, `${FOLDER}/${STATE_FILE}`))).toMatchObject({ tries: 1 });
+  });
+
+  it('Names protected: a learner\'s name in the title never reaches the AI; the reply is unmasked', async () => {
+    const { ws, T } = await home();
+    const manifest = JSON.parse(await text(ws, T));
+    ws.handle.saveVirtualFile(T, JSON.stringify({ ...manifest, title: 'Re-test - Maria Santos' }));
+    const llm = vi.fn(async () => ({ skills: [{ id: 'S1', strategies: ['Pair Learner 01 with a buddy.'], worksheet: { items: ['Q'] } }] }));
+    const { runner } = runnerFor(ws, { llm, privacy: () => true });
+    await runner.runTest(T);
+    const sent = JSON.stringify(llm.mock.calls[0][0]);
+    expect(sent).not.toMatch(/Maria|Santos/);
+    expect(sent).toMatch(/Re-test - Learner \d\d/);
+    expect(await docText(ws, PLAN)).not.toMatch(/Learner \d\d with a buddy/);
+    // Off: sent as it is (the teacher's choice).
+    const { ws: ws2, T: T2 } = await home();
+    const m2 = JSON.parse(await text(ws2, T2));
+    ws2.handle.saveVirtualFile(T2, JSON.stringify({ ...m2, title: 'Re-test - Maria Santos' }));
+    const llm2 = vi.fn(async () => AI_REPLY);
+    await runnerFor(ws2, { llm: llm2, privacy: () => false }).runner.runTest(T2);
+    expect(JSON.stringify(llm2.mock.calls[0][0])).toMatch(/Maria Santos/);
+  });
+
+  it('the plan is also kept for "a re-test from the intervention plan" (plan_intervention\'s data)', async () => {
+    const { ws, T } = await home();
+    await runnerFor(ws).runner.runTest(T);
+    const { readPlan } = await import('../agent/interventionTools.js');
+    const files = await flatFiles(ws);
+    const ctx = { allFiles: () => files, readBytes: (p) => readFileBytes(ws.handle, p) };
+    const plan = await readPlan('Grade 7 - Rizal - Science', ctx);
+    expect(plan).toMatchObject({ className: 'Grade 7 - Rizal - Science', skills: [{ skill: 'Separate mixtures', learners: ['Santos, Maria L.', 'Dela Cruz, Juan P.'] }] });
   });
 
   it('a folder of that name with other files: "<test name> (2)"', async () => {
@@ -234,5 +327,31 @@ describe('the trigger', () => {
     emitScoresRecorded({ testPath: T });
     expect(await stop2.runner.flush()).toEqual([]);
     stop2();
+  });
+});
+
+describe('a run lost when KaTuroDesk closed', () => {
+  it('closing runs the waiting run; the start after it finds nothing to do: analysed exactly once', async () => {
+    const { ws, ask, T } = await home();
+    // The Test Encoder recorded it (recordedAt), then KaTuroDesk closed within the 2 minutes.
+    await ask('testRecorded', { path: T });
+    const llm = vi.fn(async () => AI_REPLY);
+    const timers = { set: () => 1, clear: () => {} };
+    const first = runnerFor(ws, { llm, timers });
+    first.runner.onScoresRecorded({ testPath: T });
+    await first.runner.stop();
+    expect(llm).toHaveBeenCalledTimes(1);
+    const next = runnerFor(ws, { llm });
+    expect(await next.runner.catchUp()).toEqual([]);
+    expect(llm).toHaveBeenCalledTimes(1);
+  });
+
+  it('a recorded test with no plan yet is done at the next start', async () => {
+    const { ws, ask, T } = await home();
+    await ask('testRecorded', { path: T });
+    const { runner, llm } = runnerFor(ws, { now: () => Date.now() });
+    expect(await runner.catchUp()).toEqual([expect.objectContaining({ status: 'done', testPath: T })]);
+    expect(llm).toHaveBeenCalledTimes(1);
+    expect(await runner.catchUp()).toEqual([]);
   });
 });

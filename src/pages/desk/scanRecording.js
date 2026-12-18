@@ -8,6 +8,7 @@ import { useDeskStore } from '../../store/deskStore';
 import { createScanRecorder } from '../../services/desk/agents/scanRecorder';
 import { resolveRules, testSheetOf } from '../../services/desk/agents/agentRules';
 import { notify } from './deskScheduler';
+import { interventionRunner } from './interventionAuto';
 
 let recorder = null;
 
@@ -50,9 +51,9 @@ export function stopScanRecorder(r) {
   if (recorder === r) recorder = null;
 }
 
-/** A button on a Test Encoder message (Record now, Try again now, Undo): runs once, then shows it was done. */
+/** A button on a robot's message (Record now, Try again now, Undo; the Intervention Teacher's Try again): runs once, then shows it was done. */
 export async function runDeskAction(messageId, action) {
-  if (!recorder || !action) return;
+  if (!action || (action.kind === 'interventionRetry' ? !interventionRunner() : !recorder)) return;
   const mark = (patch) => {
     const msg = useDeskStore.getState().messages.find((m) => m.id === messageId);
     if (msg) useDeskStore.getState().updateMessage(messageId, { deskActions: (msg.deskActions || []).map((a) => (a === action || (a.kind === action.kind && a.label === action.label) ? { ...a, ...patch } : a)) });
@@ -61,6 +62,7 @@ export async function runDeskAction(messageId, action) {
   try {
     if (action.kind === 'recordScans') await recorder.recordNow(action.testPath, action.ids);
     if (action.kind === 'undoRecording') await recorder.undo(action.historyId);
+    if (action.kind === 'interventionRetry') await interventionRunner().runTest(action.testPath, { force: true });
   } finally {
     mark({ busy: false, done: true });
   }

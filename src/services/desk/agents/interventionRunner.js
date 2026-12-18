@@ -18,13 +18,15 @@
  *
  *   handle            the KaTuro folder (localFileSystem)
  *   enabled()         the Intervention Teacher's "Runs by itself" (agentRules autoRun)
+ *   privacy()         Names protected (the chat's privacyMode): the AI request goes through the name masker
  *   llm(request)      the AI (callDeskLLM: the teacher's own key first) → the JSON reply
  *   doc()             → Promise of { header, meta, signatures, fullName, eSignature } from the teacher's profile
  *                     (About you) and the saved e-signature (PNG bytes, or null): the plan's header and sign-off
- *   onDone(result)    one note per test (interventionAuto.js)
+ *   onDone(result)    one note per test (interventionAuto.js): new results, the AI part just written, or
+ *                     status 'gave_up' (the AI could not write it after MAX_TRIES; the teacher can try again)
  */
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, writeFileToDirectory, fileExists, getAvailablePath, sha256Hex } from '../../localFileSystem.js';
-import { loadTest, liveSheets } from '../bubble/tests.js';
+import { loadTest, liveSheets, listTests } from '../bubble/tests.js';
 import { checkedNameOf } from '../bubble/scanResults.js';
 import { INTERVENTION_DIR, LESSON_PLANS_DIR, TEMPLATES_DIR } from '../katuroFolders.js';
 import { MASTERY_THRESHOLD } from './learnerLog.js';
@@ -33,6 +35,12 @@ import { analyzeTest, resultsFingerprintText, lessonsFor, aiRequest, cleanAiPlan
 export const STATE_FILE = 'KaTuro intervention.json';
 const STATE_KIND = 'katuro-intervention';
 const MAX_LESSON_FILES = 80;
+/** The AI part is tried again after 10 minutes, then 20, 40… at most 12 hours apart; after MAX_TRIES the teacher is told. */
+export const MAX_TRIES = 5;
+const FIRST_BACKOFF_MS = 10 * 60 * 1000;
+const MAX_BACKOFF_MS = 12 * 3600 * 1000;
+/** At start, tests recorded this recently with no plan for their results are done (a run lost on closing). */
+const CATCH_UP_DAYS = 7;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -48,6 +56,7 @@ const parseState = (text) => {
 export function createInterventionRunner({
   handle,
   enabled = () => true,
+  privacy = () => true,
   llm,
   doc = async () => ({ header: { deped: true }, meta: [], signatures: [], fullName: '', eSignature: null }),
   onDone = () => {},
@@ -108,11 +117,41 @@ export function createInterventionRunner({
     return out;
   }
 
+  /** The learners' names the masker hides: the test's own and its class record's (when it can be read). */
+  async function learnerNames(quiz) {
+    const names = (quiz.learners || []).map((l) => l.name);
+    if (!quiz.recordPath) return names;
+    try {
+      const [{ readDocument }, { readClassRecord }] = await Promise.all([import('../readers/index.js'), import('../records/recordSheet.js')]);
+      const rec = readClassRecord(await readDocument({ bytes: await readFileBytes(handle, quiz.recordPath), name: quiz.recordPath.split('/').pop() }));
+      return [...names, ...(rec.learners || []).map((l) => l.name)];
+    } catch {
+      return names;
+    }
+  }
+
+  /** The AI part, masked like the chat's tools. → the cleaned Map, or null (no answer, or no competency answered) */
+  async function askAi({ quiz, result, lessons, weak }) {
+    const { createNameMasker } = await import('../agent/privacy.js');
+    const masker = createNameMasker({ enabled: privacy() });
+    masker.addNames(await learnerNames(quiz));
+    try {
+      const reply = masker.unmask(await llm(aiRequest({ quiz, result, lessons, threshold, mask: (x) => masker.mask(x) })));
+      const ai = cleanAiPlan(reply, weak.map((g) => g.skill));
+      return ai.size ? ai : null;
+    } catch (err) {
+      console.warn('The Intervention Teacher\'s AI part waits:', err?.message || err);
+      return null;
+    }
+  }
+
   /**
-   * One test, now. → { status: 'done' | 'unchanged' | 'nothing' | 'off', testPath, testName, folder, files, needHelp, reteach, aiPending }
+   * One test, now. Silent when nothing new came of it (onDone: new results, the AI part just written, or
+   * the AI given up on). force: the teacher asked (tried even after MAX_TRIES).
+   * → { status: 'done' | 'unchanged' | 'waiting' | 'nothing' | 'off', testPath, testName, folder, files, needHelp, reteach, aiPending, gaveUp }
    */
-  async function runTest(testPath) {
-    if (!enabled()) return { status: 'off', testPath };
+  async function runTest(testPath, { force = false } = {}) {
+    if (!enabled() && !force) return { status: 'off', testPath };
     const paths = await allPaths();
     const have = new Set(paths);
     const { quiz, check, answerKey } = await loadTest({ path: testPath, readText });
@@ -124,21 +163,27 @@ export function createInterventionRunner({
 
     const fingerprint = await sha256Hex(new TextEncoder().encode(resultsFingerprintText(quiz, answerKey, sheets, decisions)));
     const { folder, state } = await folderFor(testPath, quiz, paths);
-    if (state?.fingerprint === fingerprint && !state.aiPending) return { status: 'unchanged', testPath, testName, folder };
+    const sameResults = state?.fingerprint === fingerprint;
+    if (sameResults && !state.aiPending) return { status: 'unchanged', testPath, testName, folder };
+    if (sameResults && state.gaveUp && !force) return { status: 'waiting', testPath, testName, folder };
 
-    // The AI part: never waited for (no answer → the code part is saved, tried again later).
+    // The AI part: never waited for (no answer → the code part is saved, tried again later, backing off).
     const weak = result.groups.slice(0, MAX_WEAK);
     const lessons = weak.length ? lessonsFor(weak, await lessonPlans(paths)) : new Map();
-    let ai = null;
-    if (weak.length) {
-      try {
-        ai = cleanAiPlan(await llm(aiRequest({ quiz, result, lessons, threshold })), weak.map((g) => g.skill));
-        if (!ai.size) ai = null;
-      } catch (err) {
-        console.warn('The Intervention Teacher\'s AI part waits:', err?.message || err);
-      }
-    }
+    const ai = weak.length ? await askAi({ quiz, result, lessons, weak }) : null;
     const aiPending = Boolean(weak.length && !ai);
+    const tries = aiPending ? (sameResults && !force ? (state.tries || 0) : 0) + 1 : 0;
+    const gaveUp = aiPending && tries >= MAX_TRIES;
+    const retryAt = aiPending && !gaveUp ? new Date(now() + Math.min(FIRST_BACKOFF_MS * 2 ** (tries - 1), MAX_BACKOFF_MS)).toISOString() : null;
+    const base = { testPath, testName, className: quiz.className || '', folder, needHelp: result.help.length, checked: result.checked, reteach: weak.map((g) => g.skill), aiPending, gaveUp };
+    if (sameResults && aiPending) {
+      // A retry that changed nothing: only when to try next (no files, no note, unless it is given up now).
+      await writeFileToDirectory(handle, `${folder}/${STATE_FILE}`, JSON.stringify({ ...state, tries, retryAt, gaveUp }, null, 2), 'application/json');
+      const out = { ...base, status: 'waiting', files: Object.values(state.files || {}).map((f) => f.path) };
+      // Told once when given up; and each time the teacher asked (Try again) and it still could not.
+      if ((gaveUp && !state.gaveUp) || force) tell({ ...out, status: 'gave_up' });
+      return out;
+    }
 
     const [{ buildDocx }, { buildItemAnalysisWorkbook }] = await Promise.all([import('../generators/docxFromSpec.js'), import('../generators/xlsxWriters.js')]);
     const d = await doc();
@@ -157,19 +202,35 @@ export function createInterventionRunner({
     const mSpec = materialsSpec({ testName, result, ai, doc: docInfo });
     if (mSpec) files.materials = await saveOwn(`${folder}/${testName} - Learning Materials.docx`, state?.files?.materials, await buildDocx(mSpec), DOCX);
     else if (state?.files?.materials) files.materials = state.files.materials;
+    // The plan's skills and learners, as plan_intervention keeps them: "a re-test from the intervention plan" uses the newest.
+    if (quiz.className) {
+      const { planFileName } = await import('../agent/interventionTools.js');
+      const planData = { className: quiz.className, madeAt: new Date(now()).toISOString(), threshold, testPath, skills: weak.filter((g) => g.learners.length).map((g) => ({ skill: g.skill, learners: g.learners.map((l) => l.name) })) };
+      await writeFileToDirectory(handle, `${folder}/${planFileName(quiz.className)}`, JSON.stringify(planData, null, 2), 'application/json');
+    }
 
-    const reteach = weak.map((g) => g.skill);
-    const next = { kind: STATE_KIND, version: 1, testPath, fingerprint, aiPending, madeAt: new Date(now()).toISOString(), needHelp: result.help.length, reteach, files };
+    const next = { kind: STATE_KIND, version: 1, testPath, fingerprint, aiPending, tries, retryAt, gaveUp, madeAt: new Date(now()).toISOString(), needHelp: result.help.length, reteach: base.reteach, files };
     await writeFileToDirectory(handle, `${folder}/${STATE_FILE}`, JSON.stringify(next, null, 2), 'application/json');
-    const out = { status: 'done', testPath, testName, folder, files: Object.values(files).map((f) => f.path), needHelp: result.help.length, checked: result.checked, reteach, aiPending };
-    try { onDone(out); } catch { /* the files are saved */ }
+    const out = { ...base, status: 'done', files: Object.values(files).map((f) => f.path) };
+    tell(gaveUp ? { ...out, status: 'gave_up' } : out);
     return out;
   }
+  const tell = (r) => {
+    try { onDone(r); } catch { /* the files are saved */ }
+  };
 
-  const runSafe = (testPath) => serial(() => runTest(testPath).catch((err) => {
+  const runSafe = (testPath, opts) => serial(() => runTest(testPath, opts).catch((err) => {
     console.warn('The Intervention Teacher could not run:', err);
     return { status: 'error', testPath, message: err?.message || String(err) };
   }));
+
+  /** Every run that waits, now. */
+  const flush = () => {
+    const tests = [...waiting.keys()];
+    for (const t of tests) timers.clear(waiting.get(t));
+    waiting.clear();
+    return Promise.all(tests.map((t) => runSafe(t)));
+  };
 
   return {
     /** A test's scores were recorded: its run waits a little (more batches may follow), then runs once. */
@@ -181,28 +242,36 @@ export function createInterventionRunner({
         runSafe(testPath);
       }, debounceMs));
     },
-    /** One test now (tests; "run it again"). */
-    runTest: (testPath) => runSafe(testPath),
-    /** The plans whose AI part waits: tried again. */
+    /** One test now. force: the teacher asked ("Try again"), even after the AI was given up on. */
+    runTest: (testPath, opts) => runSafe(testPath, opts),
+    /** The plans whose AI part waits and whose time to try again came. */
     retryPending: () => serial(async () => {
       if (!enabled()) return [];
       const out = [];
       for (const p of (await allPaths()).filter((x) => x.startsWith(`${INTERVENTION_DIR}/`) && x.endsWith(`/${STATE_FILE}`))) {
         const state = parseState(await readIf(p));
-        if (state?.aiPending && state.testPath) out.push(await runTest(state.testPath).catch((err) => ({ status: 'error', testPath: state.testPath, message: err?.message })));
+        if (!state?.aiPending || state.gaveUp || !state.testPath || (state.retryAt && Date.parse(state.retryAt) > now())) continue;
+        out.push(await runTest(state.testPath).catch((err) => ({ status: 'error', testPath: state.testPath, message: err?.message })));
       }
       return out;
     }),
-    /** Every run that waits, now (KaTuroDesk closing; tests). */
-    flush: () => {
-      const tests = [...waiting.keys()];
-      for (const t of tests) timers.clear(waiting.get(t));
-      waiting.clear();
-      return Promise.all(tests.map(runSafe));
-    },
-    stop: () => {
-      for (const t of waiting.values()) timers.clear(t);
-      waiting.clear();
-    },
+    /**
+     * At start: a run lost when KaTuroDesk closed (a test recorded in the last CATCH_UP_DAYS days whose results
+     * have no plan yet). The fingerprint makes a test already done cheap ('unchanged').
+     */
+    catchUp: () => serial(async () => {
+      if (!enabled()) return [];
+      const since = now() - CATCH_UP_DAYS * 24 * 3600 * 1000;
+      const out = [];
+      for (const { test, quiz } of await listTests({ paths: await allPaths(), readText })) {
+        if (!quiz.recordedAt || Date.parse(quiz.recordedAt) < since) continue;
+        const r = await runTest(test.path).catch((err) => ({ status: 'error', testPath: test.path, message: err?.message }));
+        if (r.status !== 'unchanged') out.push(r);
+      }
+      return out;
+    }),
+    flush,
+    /** KaTuroDesk closing: the runs that wait are run now. → Promise */
+    stop: () => flush(),
   };
 }

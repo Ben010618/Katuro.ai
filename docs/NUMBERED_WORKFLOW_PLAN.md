@@ -285,23 +285,30 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    - **Trigger.** `onScoresRecorded` from the Test Encoder: the KaTuro App's scans (phase 6) and a Test
      Checker check applied on KaTuroDesk (deskStore `applyPendingChanges`, when the KaTuro folder is open).
      One run per test 2 minutes after its last recording. Intervention Teacher rule `autoRun` (switch, on,
-     optional). The fingerprint (sha256 of the key, the skills and every learner's items) is kept in
+     optional). Only new results or a newly written AI part give a note. The fingerprint (sha256 of the key, the skills and every learner's items) is kept in
      `7. Intervention Plans/<test>/KaTuro intervention.json`: the same results never run twice, restarts too.
    - **Code part.** `depedGrading.analyzeItems` (per item), learnerLog's `withTestResult` + `classMastery` +
      `needsHelp` on this test alone (75%, at least 2 items). Weak competencies (at most 5) map to lesson plans
      in 2. Lesson Plans (not its templates) whose competency or objective, without its code, is the skill
      (`lessonHandoff.lessonFromParsed`); no match → "no lesson plan names this competency", nothing invented.
      The learner log is updated by the recording, as before.
-   - **AI part.** `callDeskLLM` (the teacher's own key first, standard tier): per weak competency strategies,
-     a group activity and a 5-item worksheet. Sent: the test title, grade, subject, competencies, the class's
-     percents, counts and lesson titles; never a learner's name (as plan_intervention). Any AI error → the
-     analysis and plan are saved with a note, `aiPending`, tried again 1 minute after start and every
-     10 minutes.
+   - **AI part.** `callDeskLLM` (the teacher's own key first, standard tier): per weak competency (sent as
+     S1…S5, answered by id) strategies, a group activity and a 5-item worksheet. Sent: the test title, grade,
+     subject, competencies, the class's percents, counts and lesson titles (each line at most 200
+     characters), through the chat's name masker when Names protected is on (the test's and its class
+     record's learners; the reply unmasked); never the learners themselves. No answer, or no competency
+     answered → the analysis and plan are saved with a note (`aiPending`); tried again 10, 20, 40, 80
+     minutes later (at most 12 hours apart, `tries`/`retryAt` in the state file), silently; after 5 tries the
+     teacher is told once, with Try again (`force`). New results start the tries over.
+   - **Lost runs.** Closing KaTuroDesk runs the waiting runs (`stop`); a minute after start, tests recorded
+     in the last 7 days whose results have no plan are done (`catchUp`; the fingerprint keeps it cheap).
    - **Output.** `7. Intervention Plans/<test name>/` (the name of 4. Tests and 5. Checked Papers; a folder
      of that name with other files → " (2)"): `- Item Analysis.xlsx`, `- Intervention Plan.docx` (profile
      header and sign-off, the e-signature placed when saved), `- Learning Materials.docx`. A re-run writes
      over its own files only while their hash is what it wrote; a file the teacher changed stays and the new
      one is saved beside it (" (2)").
+   - **Re-test.** The plan's skills and learners are also saved as plan_intervention's
+     `KaTuro intervention plan - <class>.json`: "a re-test from the intervention plan" uses the newest.
    - **Notice.** One chat note per test (learners needing help, competencies to re-teach, the files), the
      computer's notification, the Dashboard's activity (plan_intervention → Intervention Teacher).
 8. **Lesson Plan Maker form.** Class (fills subject, grade, section) or Subject and Grade dropdowns,

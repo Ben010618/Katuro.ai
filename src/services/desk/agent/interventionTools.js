@@ -17,6 +17,7 @@ import { classNameOfRecord, parseClassRecordFileName } from '../records/classRec
 import { LOG_DIR, MASTERY_THRESHOLD, parseLog, needsHelp, classMastery, safeClassName } from '../agents/learnerLog.js';
 import { needsInfo, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
+import { bySkill, masteryTable } from '../agents/testIntervention.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 /** Beside the Word plan: the plan's skills and learners, for a re-test from the plan (make_test fromPlan). */
@@ -67,14 +68,7 @@ export function chooseClass({ className, recordPath, paths }) {
 
 /** The AI's activities, checked: one short activity per asked skill (others are dropped). → Map(skill lower-case → text) */
 export function cleanActivities(raw, skills) {
-  const wanted = new Set(skills.map((s) => s.toLowerCase()));
-  const out = new Map();
-  for (const a of Array.isArray(raw?.skills) ? raw.skills : []) {
-    const skill = clean(a?.skill).toLowerCase();
-    const activity = clean(a?.activity).slice(0, 400);
-    if (wanted.has(skill) && activity && !out.has(skill)) out.set(skill, activity);
-  }
-  return out;
+  return bySkill(raw, skills, (a) => clean(a?.activity).slice(0, 400) || null);
 }
 
 /** "0% → 50% → 100%" (each test on the skill, oldest first). */
@@ -145,7 +139,7 @@ export const INTERVENTION_TOOLS = {
         meta: baseMeta(ctx, [{ label: 'Class', value: chosen.className }, { label: 'Based on', value: tests }, { label: 'Needs help', value: `below ${limit}% on a skill` }]),
         blocks: [
           { type: 'heading', level: 2, text: 'Class mastery by skill' },
-          { type: 'table', columns: ['Skill', 'Class mastery', 'Status'], rows: skillsOfClass.map((s) => [s.skill, `${s.percent}%`, s.percent < limit ? 'Needs reteaching' : 'Mastered']) },
+          masteryTable(skillsOfClass, limit, ['Needs reteaching', 'Mastered']),
           ...groups.flatMap((g) => [
             { type: 'heading', level: 2, text: `Skill: ${g.skill} (${g.learners.length} learner${g.learners.length === 1 ? '' : 's'})` },
             { type: 'paragraph', text: `**Activity:** ${activities.get(g.skill.toLowerCase()) || FALLBACK_ACTIVITY}` },

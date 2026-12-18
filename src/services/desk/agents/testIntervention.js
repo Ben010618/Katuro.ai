@@ -85,46 +85,75 @@ function classParts(className) {
   return { grade: /^grade\s+\d+/i.test(parts[0] || '') ? parts[0] : '', subject: parts.length > 2 ? parts.slice(2).join(' - ') : '' };
 }
 
+/** A skill's line in a prompt: at most this long. */
+const MAX_LINE = 200;
+const skillId = (i) => `S${i + 1}`;
+
 /**
- * The AI's job: per weak skill, strategies, a group activity and a short remediation worksheet. Only the
- * skills, the class's numbers (percent, counts), the grade, the subject and the lessons' titles are
- * sent: never a learner's name.
+ * The AI's job: per weak skill (S1…S5, the AI answers by id), strategies, a group activity and a short
+ * remediation worksheet. Only the skills, the class's numbers (percent, counts), the grade, the subject
+ * and the lessons' titles are sent, through `mask` (the chat's name masker: a learner's name in a title
+ * or a skill becomes "Learner 01"); never the learners themselves.
  */
-export function aiRequest({ quiz, result, lessons, threshold = MASTERY_THRESHOLD }) {
+export function aiRequest({ quiz, result, lessons, threshold = MASTERY_THRESHOLD, mask = (x) => x }) {
   const { grade, subject } = classParts(quiz.className);
-  const lines = result.groups.slice(0, MAX_WEAK).map((g) => {
+  const lines = result.groups.slice(0, MAX_WEAK).map((g, i) => {
     const l = lessons.get(g.skill.toLowerCase());
-    return `- ${g.skill}: class mastery ${g.percent}%, ${plural(g.learners.length, 'learner')} below ${threshold}%${l ? ` (lesson: ${l.map((x) => x.title).join('; ')})` : ''}`;
+    const line = `${skillId(i)}. ${mask(g.skill)}: class mastery ${g.percent}%, ${plural(g.learners.length, 'learner')} below ${threshold}%${l ? ` (lesson: ${l.map((x) => mask(x.title)).join('; ')})` : ''}`;
+    return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line;
   });
   return {
     system: `You are KaTuro's Intervention Teacher, a DepEd (Philippines) teacher planning remediation (MATATAG curriculum).\n${GROUNDING_RULES}`,
     prompt: [
-      `A test "${clean(quiz.title)}"${subject ? ` in ${subject}` : ''}${grade ? ` for ${grade}` : ''} was checked: ${result.checked} learners. The competencies below are below ${threshold}% mastery.`,
+      `A test "${mask(clean(quiz.title))}"${subject ? ` in ${subject}` : ''}${grade ? ` for ${grade}` : ''} was checked: ${result.checked} learners. The competencies below (S1, S2, …) are below ${threshold}% mastery.`,
       ...lines,
       '\nFor EACH competency write: 2 to 4 teaching strategies for re-teaching it; one small-group activity for the learners below the line; and a short remediation worksheet (a title, one line of instructions for the learner, and 5 practice items with no answers shown).',
-      'Return ONLY JSON: {"skills": [{"skill": the competency exactly as written above, "strategies": [string], "groupActivity": string, "worksheet": {"title": string, "instructions": string, "items": [string]}}]}.',
+      'Return ONLY JSON: {"skills": [{"id": the competency\'s id (S1, S2, …), "strategies": [string], "groupActivity": string, "worksheet": {"title": string, "instructions": string, "items": [string]}}]}.',
     ].join('\n'),
     json: true,
     maxTokens: 1500 + lines.length * 700,
   };
 }
 
+/**
+ * The AI's answers per skill, checked: an answer is for one of `skills` by its id (S1… in their order) or,
+ * failing that, by the skill's exact text; others are dropped, the first answer per skill counts.
+ *   pick(answer) → the cleaned value, or null to drop it
+ * → Map(skill lower-case → value). Shared by the Intervention Teacher's plans (automatic and asked for).
+ */
+export function bySkill(raw, skills, pick) {
+  const byId = new Map(skills.map((sk, i) => [skillId(i).toLowerCase(), sk.toLowerCase()]));
+  const byText = new Set(skills.map((sk) => sk.toLowerCase()));
+  const out = new Map();
+  for (const a of Array.isArray(raw?.skills) ? raw.skills : []) {
+    const id = clean(a?.id).toLowerCase();
+    const text = clean(a?.skill).toLowerCase();
+    const skill = byId.get(id) || (byText.has(text) ? text : '');
+    if (!skill || out.has(skill)) continue;
+    const value = pick(a);
+    if (value) out.set(skill, value);
+  }
+  return out;
+}
+
 /** The AI's reply, checked: only the asked skills, short texts. → Map(skill lower-case → { strategies, groupActivity, worksheet }) */
 export function cleanAiPlan(raw, skills) {
-  const wanted = new Set(skills.map((s) => s.toLowerCase()));
-  const out = new Map();
   const list = (x, max, len) => (Array.isArray(x) ? x.map((v) => clean(v).slice(0, len)).filter(Boolean).slice(0, max) : []);
-  for (const a of Array.isArray(raw?.skills) ? raw.skills : []) {
-    const skill = clean(a?.skill).toLowerCase();
-    if (!wanted.has(skill) || out.has(skill)) continue;
+  return bySkill(raw, skills, (a) => {
     const strategies = list(a.strategies, 4, 300);
     const groupActivity = clean(a.groupActivity).slice(0, 500);
     const w = a.worksheet || {};
     const worksheet = { title: clean(w.title).slice(0, 120), instructions: clean(w.instructions).slice(0, 300), items: list(w.items, 8, 300) };
-    if (strategies.length || groupActivity || worksheet.items.length) out.set(skill, { strategies, groupActivity, worksheet });
-  }
-  return out;
+    return strategies.length || groupActivity || worksheet.items.length ? { strategies, groupActivity, worksheet } : null;
+  });
 }
+
+/** The class's mastery per skill as a table (both intervention plans). */
+export const masteryTable = (mastery, threshold, status = ['Re-teach', 'Mastered']) => ({
+  type: 'table',
+  columns: ['Competency / skill', 'Class mastery', 'Status'],
+  rows: mastery.map((m) => [m.skill, `${m.percent}%`, m.percent < threshold ? status[0] : status[1]]),
+});
 
 export const AI_PENDING_NOTE = 'The strategies and the learning materials will be written when the AI is available. KaTuroDesk tries again by itself.';
 
@@ -139,7 +168,7 @@ export function planSpec({ testName, result, lessons, ai, doc, threshold = MASTE
   const blocks = [
     { type: 'paragraph', text: `**Checked:** ${result.checked} learners   **MPS:** ${a.mps}% (${a.masteryLevel})   **Need help:** ${result.help.length} (below ${threshold}% on a competency)` },
     { type: 'heading', level: 2, text: 'Class mastery by competency' },
-    { type: 'table', columns: ['Competency', 'Class mastery', 'Status'], rows: result.mastery.map((s) => [s.skill, `${s.percent}%`, s.percent < threshold ? 'Re-teach' : 'Mastered']) },
+    masteryTable(result.mastery, threshold),
     { type: 'heading', level: 2, text: 'Least mastered items' },
     a.leastMastered.length
       ? { type: 'table', columns: ['Item', 'Competency', '% correct'], rows: a.leastMastered.map((it) => [String(it.number), it.competency, `${it.percentCorrect}%`]) }

@@ -11,14 +11,26 @@ import { resolveRules } from '../../services/desk/agents/agentRules';
 import { dataUrlBytes } from '../../services/desk/signature';
 import { notify } from './deskScheduler';
 
-// A plan whose AI part waits is tried again this often (and once soon after start).
+// Plans whose AI part waits are looked at this often (each has its own time to try again, backing off);
+// soon after start, the runs lost when KaTuroDesk closed are done too.
 const RETRY_MS = 10 * 60 * 1000;
 const FIRST_RETRY_MS = 60 * 1000;
+let current = null;
+
+/** The running Intervention Teacher (null before the phone link starts it). */
+export const interventionRunner = () => current;
 
 const list = (xs, max = 3) => (xs.length > max ? `${xs.slice(0, max).join('; ')} and ${xs.length - max} more` : xs.join('; '));
 
-/** The teacher's note about one run. → { title, content } | null */
+/** The teacher's note about one run. → { title, content, deskActions? } | null */
 export function interventionNote(r) {
+  if (r?.status === 'gave_up') {
+    return {
+      title: `Intervention Teacher: ${r.testName}`,
+      content: `**Intervention Teacher:** the AI couldn't write the plan for **${r.testName}**. The item analysis and the learners who need help are saved in **${r.folder}**. Tap Try again, or ask me "write the intervention plan for ${r.className || r.testName}" to try again.`,
+      deskActions: [{ kind: 'interventionRetry', testPath: r.testPath, label: 'Try again' }],
+    };
+  }
   if (r?.status !== 'done') return null;
   const help = r.needHelp ? `**${r.needHelp} learner${r.needHelp === 1 ? '' : 's'}** need${r.needHelp === 1 ? 's' : ''} help` : 'no learner is below the line';
   const parts = [`**Intervention Teacher:** ${r.testName}: ${r.checked} checked, ${help}.`];
@@ -55,12 +67,14 @@ export function startInterventionAuto({ handle, getAccount = () => ({}), ...opti
   const runner = createInterventionRunner({
     handle,
     enabled: () => resolveRules('intervention', store().agentRules).autoRun !== false,
+    // Names protected (Settings), as the chat's tools: learners' names in a title or skill are masked.
+    privacy: () => store().privacyMode !== false,
     llm: deskLLM,
     doc: () => docOf(getAccount),
     onDone: (r) => {
       const n = interventionNote(r);
       if (!n) return;
-      store().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content: n.content, artifacts: [{ type: 'files', title: `Intervention: ${r.testName}`, subtitle: `${r.needHelp} learner(s) · ${r.reteach.length} competenc${r.reteach.length === 1 ? 'y' : 'ies'}`, files: r.files.map((p) => ({ path: p, name: p.split('/').pop(), format: p.split('.').pop() })) }] });
+      store().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content: n.content, ...(n.deskActions ? { deskActions: n.deskActions } : {}), artifacts: [{ type: 'files', title: `Intervention: ${r.testName}`, subtitle: `${r.needHelp} learner(s) · ${r.reteach.length} competenc${r.reteach.length === 1 ? 'y' : 'ies'}`, files: r.files.map((p) => ({ path: p, name: p.split('/').pop(), format: p.split('.').pop() })) }] });
       notify(n.title, n.content.replace(/\*\*/g, ''));
       store().logAgentActivity([{ tool: 'plan_intervention', status: 'done' }]);
     },
@@ -68,13 +82,16 @@ export function startInterventionAuto({ handle, getAccount = () => ({}), ...opti
   });
   const off = onScoresRecorded((event) => runner.onScoresRecorded(event));
   const retry = () => runner.retryPending().catch(() => {});
-  const first = setTimeout(retry, FIRST_RETRY_MS);
+  const first = setTimeout(() => runner.catchUp().catch(() => {}).then(retry), FIRST_RETRY_MS);
   const timer = setInterval(retry, RETRY_MS);
+  current = runner;
+  // Closing: the runs that wait are run now (→ Promise).
   const stop = () => {
     off();
     clearTimeout(first);
     clearInterval(timer);
-    runner.stop();
+    if (current === runner) current = null;
+    return runner.stop();
   };
   stop.runner = runner;
   return stop;
