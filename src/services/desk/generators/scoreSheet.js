@@ -3,7 +3,7 @@
  *
  * One sheet: the class's details on top, then No. | LRN | Learner's Name | Sex | Test 1…N | Total | %.
  * The "Highest Possible Score" row holds each test's items; Total and % fill themselves (formulas).
- * The teacher copies it per class (e.g. "Grade 10 - Dao Record Sheet.xlsx"), types the learners,
+ * A class's own sheet is a copy of it (e.g. "Grade 10 - Dao Record Sheet.xlsx"); the teacher types the learners,
  * and the Test Encoder puts each checked test's scores into its column (asking first).
  */
 import { toUint8, interop } from './shared.js';
@@ -105,24 +105,32 @@ export function scoreSheetLayout(map) {
   for (const s of map.sheets || []) {
     const at = (addr) => text(s.cells?.[addr]);
     if (at(`A${HEAD}`) !== 'No.' || at(`B${HEAD}`) !== 'LRN' || !/^learner'?s name/i.test(at(`C${HEAD}`))) continue;
+    // The columns by their headers (the teacher may delete Sex or add a test): the tests are the
+    // columns between the name and Total; nothing after % is offered for scores.
     const columns = [
       { key: 'no', column: 'A', header: 'No.', meaning: 'number' },
       { key: 'lrn', column: 'B', header: 'LRN', meaning: 'lrn' },
       { key: 'name', column: 'C', header: at(`C${HEAD}`), meaning: 'learner_name' },
-      { key: 'sex', column: 'D', header: 'Sex', meaning: 'sex' },
     ];
-    for (let c = 5; c <= (s.maxCol || 0); c++) {
+    let tests = 0;
+    for (let c = 4; c <= (s.maxCol || 0); c++) {
       const letter = col(c);
       const header = at(`${letter}${HEAD}`);
       if (!header) continue;
+      if (/^sex$/i.test(header)) { columns.push({ key: 'sex', column: letter, header, meaning: 'sex' }); continue; }
       if (/^total$/i.test(header)) { columns.push({ key: 'total', column: letter, header, meaning: 'total' }); continue; }
-      if (header === '%') { columns.push({ key: 'pct', column: letter, header, meaning: 'average' }); continue; }
+      if (header === '%') { columns.push({ key: 'pct', column: letter, header, meaning: 'average' }); break; }
+      if (columns.some((x) => x.meaning === 'total')) continue; // after Total: not a test
       const max = Number(s.cells?.[`${letter}${HPS}`]?.v);
-      columns.push({ key: `t${c - 4}`, column: letter, header, meaning: 'score', ...(Number.isFinite(max) && max > 0 ? { max } : {}) });
+      tests += 1;
+      columns.push({ key: `t${tests}`, column: letter, header, meaning: 'score', ...(Number.isFinite(max) && max > 0 ? { max } : {}) });
     }
+    // The learners' rows: numbered (No.) from the first; a line typed below (a signature) is not one.
+    let lastRow = FIRST;
+    while (lastRow < (s.maxRow || FIRST) && /^\d+$/.test(at(`A${lastRow + 1}`))) lastRow += 1;
     return {
       docType: 'class_record', title: 'Score Sheet', confidence: 1, fields: [],
-      tables: [{ id: 'scores', purpose: 'scores', location: { sheet: s.name, firstRow: FIRST, lastRow: Math.max(FIRST, s.maxRow || FIRST) }, nameColumn: 'C', columns }],
+      tables: [{ id: 'scores', purpose: 'scores', location: { sheet: s.name, firstRow: FIRST, lastRow }, nameColumn: 'C', columns }],
     };
   }
   return null;

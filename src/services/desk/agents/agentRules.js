@@ -9,6 +9,7 @@
 import { LESSONS_DIR, parseClassRecordFileName } from '../records/classRecords.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
+import { SCORE_SHEET_TEMPLATE } from '../generators/scoreSheet.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
 const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its folder', text: `${robotFolder(agentById(id)).replace(/\//g, ' › ')} › the class` });
@@ -91,7 +92,8 @@ export const AGENT_RULES = {
   },
   'test-checker': {
     info: [
-      { key: 'papers', type: 'info', label: 'Bubble sheets, photos and essays', text: 'Scanned with the KaTuro App, or the files in a folder.' },
+      { key: 'papers', type: 'info', label: 'Bubble sheets, photos and essays', text: 'Scanned with the KaTuro App (it snaps each sheet by itself), or the files in a folder.' },
+      { key: 'scans', type: 'info', label: 'A stack from the copier or scanner', text: 'Scan it into Checked Papers › Scans (PDF, one sheet per page). "Sort my scanned papers" puts each page in its test by its code.' },
       { key: 'rubric', type: 'info', label: 'Essay rubric', text: 'A rubric file in the essays\' folder, else Content 10 · Organization 5 · Language 5.' },
     ],
     rules: [
@@ -141,6 +143,9 @@ const SETUP = new Set(['switch', 'number', 'choice']);
 /** True when a robot has rules the teacher sets up once (else it is always "Ready"). */
 export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => SETUP.has(r.type));
 
+/** The ready Score Sheet Template (copied for a class, never written into). */
+export const isScoreSheetTemplate = (p) => String(p || '').replace(/\\/g, '/').toLowerCase() === SCORE_SHEET_TEMPLATE.toLowerCase();
+
 /** A path in the KaTuro folder of the right kind ("Templates/DLP.docx"), else ''. */
 function cleanPath(value, accept) {
   const p = typeof value === 'string' ? value.replace(/\\/g, '/').replace(/^\/+/, '').trim() : '';
@@ -160,7 +165,7 @@ export function cleanValue(rule, value) {
     const out = {};
     for (const [id, p] of Object.entries(value && typeof value === 'object' ? value : {})) {
       const ok = cleanPath(p, rule.accept);
-      if (ok && id) out[id] = ok;
+      if (ok && id && !isScoreSheetTemplate(ok)) out[id] = ok; // the template is copied, never filled
     }
     return out;
   }

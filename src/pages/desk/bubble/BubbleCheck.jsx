@@ -7,7 +7,7 @@ import { itemLetters, partRanges } from '../../../services/desk/bubble/layout';
 import { CHECK_FILE, QUIZ_FILE, PHOTOS_DIR, PHOTO_FILE, isTestFolderPath, fileTitle, layoutOf, readKey, sheetFromRead, reviewSheets, finalScores, resultsSpec, isPhoneSheet, sheetName } from '../../../services/desk/bubble/quiz';
 import { parseCheck, mergeCheck, liveSheets, withCheckFile } from '../../../services/desk/bubble/tests';
 import { runChatTurn } from '../runChatTurn';
-import { classOfTestPath, resolveRules } from '../../../services/desk/agents/agentRules';
+import { classOfTestPath, resolveRules, isScoreSheetTemplate } from '../../../services/desk/agents/agentRules';
 
 const label = 'text-[10.5px] font-semibold uppercase tracking-wide text-gray-500';
 const btn = 'rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-40';
@@ -25,7 +25,7 @@ export default function BubbleCheck({ quiz, folder }) {
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
-  const [target, setTarget] = useState('');
+  const [target, setTarget] = useState(null); // null: not chosen yet (the class's own sheet is offered)
   const [recording, setRecording] = useState(false);
   const stopRef = useRef(false);
   const checkRef = useRef(null); // the latest check, so saves never undo a newer decision
@@ -38,7 +38,7 @@ export default function BubbleCheck({ quiz, folder }) {
   const files = useMemo(() => flattenFileTree(tree || []), [tree]);
   const photos = useMemo(() => files.filter((f) => f.path.startsWith(photosDir) && PHOTO_FILE.test(f.name)), [files, photosDir]);
   const recordTargets = useMemo(
-    () => files.filter((f) => RECORD_FILE.test(f.name) && !f.name.startsWith('~$') && !isTestFolderPath(f.path) && !f.path.startsWith(`${BACKUPS_ROOT}/`)).map((f) => f.path),
+    () => files.filter((f) => RECORD_FILE.test(f.name) && !f.name.startsWith('~$') && !isTestFolderPath(f.path) && !isScoreSheetTemplate(f.path) && !f.path.startsWith(`${BACKUPS_ROOT}/`)).map((f) => f.path),
     [files],
   );
   // The class's own score sheet (Test Encoder → Each class's score sheet) is chosen first.
@@ -49,7 +49,7 @@ export default function BubbleCheck({ quiz, folder }) {
     const p = cls?.id ? resolveRules('test-encoder', agentRules).sheets[cls.id] : '';
     return p && recordTargets.includes(p) ? p : '';
   }, [folder, classes, agentRules, recordTargets]);
-  const recordInto = target || chosenSheet; // the teacher's pick, else the class's own score sheet
+  const recordInto = target ?? chosenSheet; // the teacher's pick, else the class's own score sheet
 
   // The saved check (what was read, the teacher's decisions) is the record of truth. The phone
   // can save the key into it too (testKey): read again whenever the file changes on the disk.

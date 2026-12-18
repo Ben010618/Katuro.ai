@@ -62,3 +62,70 @@ describe('the Score Sheets folder', () => {
     expect(await makeScoreSheetFor(home.handle, dao, [dao])).toBe(p); // made before: the same file
   });
 });
+
+describe('the Score Sheet as the teacher changes it', () => {
+  const load = async (edit) => {
+    const bytes = await buildScoreSheetWorkbook({ learners: [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { name: 'Santos, Maria L.', lrn: '136512340003' }] });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes);
+    const ws = wb.getWorksheet('Score Sheet');
+    edit(ws);
+    const map = await buildMap(new Uint8Array(await wb.xlsx.writeBuffer()), 'x.xlsx');
+    const { layout } = await recognizeMap(map, { name: 'x.xlsx', ctx: noAI, renderMapForAI: () => '' });
+    return extractData(map, layout).tables[0];
+  };
+
+  it('finds the tests by their headers when Sex is deleted, and offers nothing after %', async () => {
+    const t = await load((ws) => {
+      ws.spliceColumns(4, 1); // no Sex column: Test 1 is now in D
+      ws.getCell(6, ws.columnCount + 1).value = 'Remarks';
+    });
+    const scores = t.columns.filter((c) => c.meaning === 'score');
+    expect(scores[0]).toMatchObject({ header: 'Test 1', column: 'D' });
+    expect(scores).toHaveLength(10);
+    expect(t.columns.some((c) => c.header === 'Remarks')).toBe(false);
+    expect(t.columns.some((c) => c.meaning === 'sex')).toBe(false);
+  });
+
+  it('stops at the numbered rows: a name typed below (a signature) is not a learner', async () => {
+    const t = await load((ws) => {
+      ws.getCell('C60').value = 'ANA REYES'; // under the 50 numbered rows (8 to 57)
+    });
+    expect(t.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Santos, Maria L.']);
+  });
+
+  it('is never a class\'s sheet itself (it is copied), and a copy keeps the teacher\'s changes', async () => {
+    const { AGENT_RULES: R, cleanValue: clean } = await import('../agents/agentRules.js');
+    const rule = R['test-encoder'].saves.find((r) => r.key === 'sheets');
+    expect(clean(rule, { c1: 'Score Sheets/Score Sheet Template.xlsx', c2: 'Score Sheets/A/A Record Sheet.xlsx' })).toEqual({ c2: 'Score Sheets/A/A Record Sheet.xlsx' });
+    const { createVirtualWorkspace, readFileBytes } = await import('../../localFileSystem');
+    const { makeScoreSheetFor } = await import('../records/scoreSheets');
+    const home = createVirtualWorkspace('KaTuro');
+    home.handle.katuroHome = true;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await buildScoreSheetWorkbook());
+    wb.getWorksheet('Score Sheet').getCell('C2').value = 'Rizal National High School';
+    home.handle.saveVirtualFile('Score Sheets/Score Sheet Template.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
+    const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
+    const p = await makeScoreSheetFor(home.handle, dao, [dao]);
+    const copy = new ExcelJS.Workbook();
+    await copy.xlsx.load(await readFileBytes(home.handle, p));
+    const ws = copy.getWorksheet('Score Sheet');
+    expect(ws.getCell('C2').value).toBe('Rizal National High School');
+    expect(ws.getCell('C3').value).toBe('Grade 10 - Dao');
+    expect(ws.getCell('I3').value).toBe('Science');
+  });
+
+  it('is made once per KaTuro folder: one the teacher deleted stays deleted', async () => {
+    const { createVirtualWorkspace } = await import('../../localFileSystem');
+    const { ensureScoreSheetTemplate } = await import('../records/scoreSheets');
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
+    const a = createVirtualWorkspace('KaTuro');
+    Object.assign(a.handle, { katuroHome: true, rootPath: 'C:/KaTuro' });
+    expect(await ensureScoreSheetTemplate(a.handle, storage)).toBe(true);
+    const b = createVirtualWorkspace('KaTuro'); // the same folder, next start, template deleted
+    Object.assign(b.handle, { katuroHome: true, rootPath: 'C:/KaTuro' });
+    expect(await ensureScoreSheetTemplate(b.handle, storage)).toBe(false);
+  });
+});

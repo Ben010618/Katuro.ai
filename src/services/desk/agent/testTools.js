@@ -112,6 +112,33 @@ function mixLine(mix) {
 }
 
 export const TEST_TOOLS = {
+  sort_scanned_papers: {
+    label: 'Sort scanned papers',
+    description: "Sort the bubble sheets the teacher scanned on a copier or scanner (a PDF or pictures, one sheet per page) that are in Checked Papers › Scans (or Checked Papers › a class › Scans): each page's KaTuro code names its test, so the page goes into that test's Photos, ready for the check in Tests. Read on this computer (no AI). Pages without a readable code go to Scans › Not read; the scanned file to Scans › Sorted. Use it for \"sort/check my scanned papers\", \"the papers I scanned on the copier\".",
+    args: '{}',
+    async run(_args, ctx, report) {
+      const { sortScans, waitingScans, scanPages, codeOnPage, SCANS_FOLDER } = await import('../bubble/scanSort.js');
+      const paths = ctx.allFiles().map((f) => f.path);
+      if (!waitingScans(paths).length) {
+        return { summary: `No scanned papers are waiting. Save the scans (PDF, one sheet per page) in ${SCANS_FOLDER.replace(/\//g, ' › ')} and ask again.` };
+      }
+      if (typeof ctx.moveFile !== 'function') throw new Error('Sorting scanned papers works in the KaTuroDesk app.');
+      const res = await sortScans({
+        paths,
+        readBytes: (p) => ctx.readBytes(p),
+        pagesOf: scanPages,
+        codeOf: codeOnPage,
+        writeData: (p, bytes) => ctx.writeData(p, bytes, /\.png$/i.test(p) ? 'image/png' : 'image/jpeg', { overwrite: false }),
+        moveFile: (p, folder) => ctx.moveFile(p, folder),
+      }, report);
+      const tests = Object.entries(res.sorted);
+      const lines = tests.map(([folder, n]) => `${folder.split('/').pop()} (${folder.split('/').slice(-2, -1)[0]}): ${n} sheet(s)`);
+      const summary = res.files
+        ? `${res.pages} page(s) from ${res.files} scan(s): ${tests.length ? `sorted into ${lines.join('; ')}. Open each test in Tests → Check to read and score them.` : 'none had a KaTuro code of a test in this folder.'}${res.report.length ? ` ${res.report.join(' ')}` : ''}`
+        : res.report.join(' ') || 'No scan could be read.';
+      return { summary, ...(res.report.length ? { warnings: res.report } : {}) };
+    },
+  },
   make_test: {
     label: 'Make a test',
     description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name and LRN from the class record (PDF) in the test's own folder (Tests/<class>/<title>), with the key and the record column remembered so the phone can scan the sheets and record the scores. recordPath = the class's E-Class Record in Records; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",

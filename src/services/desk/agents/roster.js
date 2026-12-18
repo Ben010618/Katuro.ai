@@ -59,7 +59,7 @@ export const AGENTS = [
     job: 'Checks answer sheets from photos, suggests essay scores with your rubric, and does the item analysis.',
     icon: 'ScanLine',
     color: '#ea580c',
-    tools: ['check_answer_sheets', 'analyze_scores', 'reading_check', 'check_essays'],
+    tools: ['check_answer_sheets', 'sort_scanned_papers', 'analyze_scores', 'reading_check', 'check_essays'],
   },
   {
     id: 'test-encoder',

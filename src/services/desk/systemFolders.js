@@ -10,4 +10,4 @@ export const SYSTEM_DIRS = /(^|\/)(KaTuro Backups|KaTuro Outputs)(\/|$)/i;
  * electron/defaultFolders.cjs.
  */
 export const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', ...ROBOT_FOLDERS]);
-export const SUB_FOLDERS = Object.freeze(['Records/Learner Progress']);
+export const SUB_FOLDERS = Object.freeze(['Records/Learner Progress', 'Checked Papers/Scans']);

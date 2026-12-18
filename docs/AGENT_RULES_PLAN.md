@@ -195,3 +195,13 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 - The Test Encoder has **Each class's score sheet** (browse, or make one from the ready
   `Score Sheets/Score Sheet Template.xlsx`). KaTuro reads its own Score Sheet by code (no AI). Recording
   a test's scores uses the class's sheet unless the teacher names another file; nothing is written before Apply.
+  The template itself is never a class's sheet; "Make one" copies it (the teacher's school name and changes
+  kept). Its columns are read by their headers (Sex may be deleted), learners stop at the numbered rows.
+  The template is put in once per KaTuro folder; one the teacher deletes stays deleted.
+- **Scanned papers (Test Checker).** Two ways in, both read on this computer with no AI:
+  1. The phone's live scanner (auto-capture when two readings agree), as before.
+  2. A stack from the copier or scanner: save the PDF (or pictures) in `Checked Papers/Scans`
+     (or a class's `Checked Papers/<class>/Scans`) and ask "Sort my scanned papers"
+     (`sort_scanned_papers`). Each page goes to its test's Photos by the QR code on the sheet;
+     a page without a readable code goes to `Scans/Not read`; the scan moves to `Scans/Sorted`.
+     Then check the test as usual.

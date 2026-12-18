@@ -3,7 +3,7 @@ import { FileText, FolderSearch, X, Search, CalendarClock, Plus, StickyNote, Fil
 import { useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree } from '../../../services/localFileSystem';
-import { NOTES_MAX } from '../../../services/desk/agents/agentRules';
+import { NOTES_MAX, isScoreSheetTemplate } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { makeScoreSheetFor } from '../../../services/desk/records/scoreSheets';
 import { TaskEditor, TaskRow } from '../DeskScheduleModal';
@@ -95,7 +95,8 @@ export function FileRule({ rule, value, onChange }) {
 
 /** A 'classFiles' rule (the Test Encoder's score sheets): one file for each of My classes. */
 export function ClassFilesRule({ rule, value, onChange }) {
-  const files = useFilesFor(rule.accept);
+  const all = useFilesFor(rule.accept);
+  const files = useMemo(() => all.filter((p) => !isScoreSheetTemplate(p)), [all]);
   const classes = useDeskStore((s) => s.myClasses);
   const handle = useDeskStore((s) => s.workspace?.handle);
   const refreshFiles = useDeskStore((s) => s.refreshFiles);
@@ -160,7 +161,7 @@ const REQUEST_EXAMPLE = {
   'lesson-plan': "e.g. Make next week's DLL for all my classes",
   powerpoint: "e.g. Make the slides for tomorrow's lessons",
   'test-maker': "e.g. Make a 20-item quiz on this week's lesson for Science 7",
-  'test-checker': 'e.g. Check the new papers in Checked Papers › Scans',
+  'test-checker': 'e.g. Sort my scanned papers in Checked Papers › Scans',
   'test-encoder': 'e.g. Put the checked scores into the score sheets',
 };
 

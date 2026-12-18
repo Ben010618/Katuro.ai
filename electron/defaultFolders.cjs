@@ -32,7 +32,7 @@ const LEGACY_NAME = 'KaTuro';
 // The robots' output folders (src/services/desk/agents/roster.js ROBOT_FOLDERS), after the teacher's own.
 const OUTPUT_FOLDERS = Object.freeze(['Documents', 'Lesson Plans', 'Slides', 'Tests', 'Checked Papers', 'Score Sheets', 'Intervention Plans']);
 const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', ...OUTPUT_FOLDERS]);
-const SUB_FOLDERS = Object.freeze(['Records/Learner Progress']);
+const SUB_FOLDERS = Object.freeze(['Records/Learner Progress', 'Checked Papers/Scans']);
 
 // Where older versions put the robots' work → its output folder now. moveOldOutputs() moves what
 // is in them (whenever the KaTuro folder is made sure of: on start and for phone requests; a file or
