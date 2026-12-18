@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Lock, FolderInput, ListChecks, FolderOutput, Info, Minus, Plus, RotateCcw, Check } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
-import { AGENT_RULES, resolveRules, classOf, lessonPlaces, cleanValue } from '../../../services/desk/agents/agentRules';
+import { AGENT_RULES, ROBOTS_WITH_SCHEDULES, resolveRules, classOf, lessonPlaces, cleanValue } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import AgentAvatar from './AgentAvatar';
+import { FileRule, NotesBox, RobotSchedules } from './RobotExtras';
 
 const SECTIONS = [
   ['info', 'Gets information from', FolderInput],
@@ -52,6 +53,7 @@ function Choices({ rule, value, onChange }) {
 }
 
 function RuleRow({ rule, value, onChange, example }) {
+  if (rule.type === 'file') return <FileRule rule={rule} value={value} onChange={onChange} />;
   const stacked = rule.type === 'choice';
   return (
     <li className={`kt-rule-row ${stacked ? 'is-stacked' : ''}`}>
@@ -88,6 +90,9 @@ export default function AgentRulesPanel({ agent, onClose }) {
   // The draft: the rules for all classes, and each class's own (Test Maker).
   const [values, setValues] = useState(() => resolveRules(agent.id, stored, { teaching }));
   const [byClass, setByClass] = useState(() => ({ ...(stored?.[agent.id]?.byClass || {}) }));
+  // The teacher's notes (a robot with schedules): saved with its rules, read in every job.
+  const extras = ROBOTS_WITH_SCHEDULES.includes(agent.id);
+  const [notes, setNotes] = useState(() => stored?.[agent.id]?.notes || '');
   const [forClass, setForClass] = useState(ALL);
   const [saved, setSaved] = useState(false);
   const panelRef = useRef(null);
@@ -115,7 +120,7 @@ export default function AgentRulesPanel({ agent, onClose }) {
       if (rule.teaching) teachingPatch[rule.teaching] = values[rule.key];
       else own[rule.key] = values[rule.key];
     }
-    saveAgentRules(agent.id, { values: own, byClass }, teachingPatch);
+    saveAgentRules(agent.id, { values: own, byClass, notes: extras ? notes : '' }, teachingPatch);
     setSaved(true);
   };
 
@@ -168,6 +173,8 @@ export default function AgentRulesPanel({ agent, onClose }) {
               </section>
             );
           })}
+          {extras && !forClass && <NotesBox agent={agent} value={notes} onChange={(v) => { setSaved(false); setNotes(v); }} />}
+          {extras && !forClass && <RobotSchedules agent={agent} />}
         </div>
 
         <footer className="kt-rules-foot">

@@ -11,6 +11,7 @@ import { useDeskStore, workspaceIdOf } from '../../store/deskStore';
 import { findEntryByPath } from '../../services/localFileSystem';
 import { dueTasks, startRun, finishRun } from '../../services/desk/schedule/schedule';
 import { runChatTurn } from './runChatTurn';
+import { agentById } from '../../services/desk/agents/roster';
 
 const TICK_MS = 15000;
 let running = false; // module-wide: the chat "Run now" button and the timer share one lock
@@ -91,8 +92,10 @@ export async function runScheduledTask(taskId, { user, profile, manual = false, 
       useDeskStore.getState().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content });
       outcome = { status: 'error', content, files: [] };
     } else {
+      // A robot's own schedule speaks to that robot ("Lesson Plan Maker: make next week's DLL").
+      const robot = task.agentId ? agentById(task.agentId) : null;
       outcome = await runChatTurn({
-        text: task.prompt,
+        text: robot ? `${robot.name.en}: ${task.prompt}` : task.prompt,
         attachments: task.attachedPaths,
         user,
         profile,

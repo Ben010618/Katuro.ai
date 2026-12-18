@@ -150,7 +150,7 @@ export function formatWhen(ms) {
 }
 
 /** Builds a new task record. Throws with the validation message when the schedule is invalid. */
-export function createTask({ name, prompt, attachedPaths = [], schedule, workspaceId, workspaceName }, now = Date.now()) {
+export function createTask({ name, prompt, attachedPaths = [], schedule, workspaceId, workspaceName, agentId = '' }, now = Date.now()) {
   const title = String(name || '').trim();
   const text = String(prompt || '').trim();
   if (!text) throw new Error('Write what the task should do.');
@@ -167,6 +167,7 @@ export function createTask({ name, prompt, attachedPaths = [], schedule, workspa
     schedule: normalizeSchedule(schedule),
     workspaceId,
     workspaceName: workspaceName || '',
+    ...(agentId ? { agentId } : {}), // a robot's own schedule (KaturoBot Automation → the robot)
     enabled: true,
     nextRunAt,
     lastRunAt: null,

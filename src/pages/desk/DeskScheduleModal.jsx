@@ -5,12 +5,12 @@ import {
   computeNextRun,
   describeSchedule,
   formatWhen,
-  toDateInput,
-  toTimeInput,
   validateSchedule,
   DAY_NAMES,
 } from '../../services/desk/schedule/schedule';
 import { runScheduledTask, isSchedulerBusy } from './deskScheduler';
+import { agentById } from '../../services/desk/agents/roster';
+import { emptyDraft, draftFromTask } from './scheduleDraft';
 
 const isElectron = typeof window !== 'undefined' && Boolean(window.katuroDeskApi?.setBackground);
 
@@ -28,36 +28,6 @@ const STATUS_PILL = {
   error: ['Not finished', 'bg-red-50 text-red-700 border-red-200'],
   running: ['Running', 'bg-blue-50 text-blue-700 border-blue-200'],
 };
-
-function emptyDraft(prefill = {}) {
-  const inAnHour = new Date(Date.now() + 60 * 60 * 1000);
-  inAnHour.setMinutes(0, 0, 0);
-  return {
-    id: null,
-    name: '',
-    prompt: prefill.prompt || '',
-    attachedPaths: prefill.attachedPaths || [],
-    repeat: 'once',
-    date: toDateInput(inAnHour),
-    time: toTimeInput(inAnHour),
-    weekdays: [inAnHour.getDay()],
-    dayOfMonth: inAnHour.getDate(),
-  };
-}
-
-function draftFromTask(t) {
-  return {
-    id: t.id,
-    name: t.name,
-    prompt: t.prompt,
-    attachedPaths: t.attachedPaths,
-    repeat: t.schedule.repeat,
-    date: t.schedule.date,
-    time: t.schedule.time,
-    weekdays: t.schedule.weekdays || [new Date().getDay()],
-    dayOfMonth: t.schedule.dayOfMonth || new Date().getDate(),
-  };
-}
 
 function scheduleOf(d) {
   return {
@@ -86,7 +56,11 @@ function BackgroundNote() {
   );
 }
 
-function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow }) {
+/**
+ * The task form: what to do, files, when. agentId (a robot's panel): the task is that robot's own
+ * (it runs as a request to it), with its own label and example.
+ */
+export function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow, agentId = '', promptLabel = 'What should KaTuro do?', placeholder = 'e.g. Check the attached SF2 for learners with 3 or more consecutive absences and prepare home visitation notices.' }) {
   const { addScheduledTask, updateScheduledTask, workspace } = useDeskStore();
   const [error, setError] = useState('');
   const schedule = scheduleOf(draft);
@@ -97,7 +71,7 @@ function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow }) {
   const save = () => {
     setError('');
     try {
-      const input = { name: draft.name, prompt: draft.prompt, attachedPaths: draft.attachedPaths, schedule };
+      const input = { name: draft.name, prompt: draft.prompt, attachedPaths: draft.attachedPaths, schedule, ...(agentId ? { agentId } : {}) };
       if (draft.id) updateScheduledTask(draft.id, input);
       else {
         addScheduledTask(input);
@@ -118,13 +92,13 @@ function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow }) {
   return (
     <div className="space-y-3">
       <div>
-        <label className={labelCls} htmlFor="task-prompt">What should KaTuro do?</label>
+        <label className={labelCls} htmlFor="task-prompt">{promptLabel}</label>
         <textarea
           id="task-prompt"
           rows={3}
           value={draft.prompt}
           onChange={(e) => patch({ prompt: e.target.value })}
-          placeholder="e.g. Check the attached SF2 for learners with 3 or more consecutive absences and prepare home visitation notices."
+          placeholder={placeholder}
           className={`${inputCls} resize-none`}
         />
       </div>
@@ -224,7 +198,7 @@ function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow }) {
   );
 }
 
-function TaskRow({ task, folderOpen, onEdit, user, profile, onOpenCanvas, now }) {
+export function TaskRow({ task, folderOpen, onEdit, user, profile, onOpenCanvas, now }) {
   const { updateScheduledTask, deleteScheduledTask, isGenerating } = useDeskStore();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -264,6 +238,7 @@ function TaskRow({ task, folderOpen, onEdit, user, profile, onOpenCanvas, now })
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <p className={`text-xs font-bold truncate ${task.enabled ? 'text-gray-900' : 'text-gray-500'}`}>{task.name}</p>
+            {task.agentId && agentById(task.agentId) && <span className="px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-800 border-emerald-200">{agentById(task.agentId).name.en}</span>}
             <StatusPill status={task.lastStatus} />
           </div>
           <p className="text-[11px] text-gray-600">{describeSchedule(task.schedule)}{!folderOpen && task.workspaceName ? ` · Folder: ${task.workspaceName}` : ''}</p>

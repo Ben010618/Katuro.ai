@@ -16,7 +16,8 @@ const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its folder', t
 /**
  * Each robot's rules, in three parts. Rule types:
  *   switch (on/off), number (min..max), choice (options [[value, label]]),
- *   locked (always on: shown, never changed), info (where it reads; text only).
+ *   locked (always on: shown, never changed), info (where it reads; text only),
+ *   file (a file in the KaTuro folder the teacher browses for; '' = none chosen).
  * `teaching`: the value lives in My classes' settings (one setting, two places to change it).
  * `perClass`: the Test Maker's rules a class may change (Grade 7 A–D, Grade 10 A–E).
  */
@@ -41,7 +42,7 @@ export const AGENT_RULES = {
     ],
     rules: [
       { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
-      { key: 'format', type: 'choice', label: 'Layout', default: 'template', options: [['template', 'My template in Templates, else the DepEd layout'], ['deped', 'Always the DepEd layout']] },
+      { key: 'template', type: 'file', label: 'Your lesson plan template', text: 'The Word file every lesson plan fills. None chosen: a template in Templates that fits, else the DepEd layout.', accept: /\.docx$/i, default: '' },
       { key: 'objectives', type: 'number', label: 'Objectives per lesson', text: 'Measurable, with Bloom\'s verbs.', default: 3, min: 1, max: 5 },
       { key: 'language', type: 'choice', label: 'Language', default: 'subject', options: [['subject', 'By subject (Filipino, AP and EsP in Filipino)'], ['en', 'English'], ['fil', 'Filipino']] },
       { key: 'pdf', type: 'switch', label: 'Also save a PDF', default: false },
@@ -128,7 +129,7 @@ export const AGENT_RULES = {
   },
 };
 
-const EDITABLE = new Set(['switch', 'number', 'choice']);
+const EDITABLE = new Set(['switch', 'number', 'choice', 'file']);
 const rulesOf = (agentId) => {
   const r = AGENT_RULES[agentId];
   return r ? [...r.info, ...r.rules, ...r.saves] : [];
@@ -144,8 +145,22 @@ export function cleanValue(rule, value) {
     return value !== '' && value !== null && Number.isFinite(n) ? Math.min(rule.max, Math.max(rule.min, n)) : rule.default;
   }
   if (rule.type === 'choice') return rule.options.some(([v]) => v === value) ? value : rule.default;
+  if (rule.type === 'file') {
+    const p = typeof value === 'string' ? value.replace(/\\/g, '/').replace(/^\/+/, '').trim() : '';
+    return p && !p.split('/').includes('..') && rule.accept.test(p) ? p : rule.default;
+  }
   return undefined;
 }
+
+// ── The teacher's notes and schedules (KaturoBot Automation → a robot) ───────────
+
+/** The robots with a notes box and their own schedules. */
+export const ROBOTS_WITH_SCHEDULES = Object.freeze(['lesson-plan', 'powerpoint', 'test-maker', 'test-checker', 'test-encoder']);
+export const NOTES_MAX = 1000;
+/** The teacher's notes for a robot (reminders, a guide, what to keep in mind), '' when none. */
+export const robotNotes = (agentId, stored = {}) => (ROBOTS_WITH_SCHEDULES.includes(agentId)
+  ? String(stored?.[agentId]?.notes || '').trim().slice(0, NOTES_MAX)
+  : '');
 
 /**
  * A robot's rules as the jobs use them: defaults, then the teacher's saved values, then
@@ -275,9 +290,12 @@ export function applyAgentRules(tool, args = {}, env = {}) {
   const extra = {};
   const placesFor = (cls) => (home && cls ? lessonPlaces(cls) : null);
 
-  if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || (tool === 'use_template' && isLessonTemplate(args))) {
+  const lp = resolveRules('lesson-plan', stored, { teaching });
+  // The teacher's chosen template is a lesson plan whatever its name ("School format.docx").
+  const chosenTemplate = tool === 'use_template' && lp.template && sameFile(args.templatePath, lp.template);
+  if ((tool === 'write_document' && LESSON_TYPES.has(args.docType)) || (tool === 'use_template' && (chosenTemplate || isLessonTemplate(args)))) {
     const cls = classOf(args, classes);
-    const r = resolveRules('lesson-plan', stored, { teaching });
+    const r = lp;
     // Objectives and language go to both: the DepEd layout (write_document) and the teacher's template.
     out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
     if (tool === 'write_document' && r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
@@ -318,6 +336,8 @@ function recordClass(path) {
   return rec && GRADE_PART.test(rec.gradeLevel) ? rec : null;
 }
 
+const sameFile = (a, b) => String(a || '').replace(/\\/g, '/').toLowerCase() === String(b || '').replace(/\\/g, '/').toLowerCase();
+
 /** The rules the planner should know (it plans; the tools fill the numbers in). '' when nothing is saved. */
 export function rulesBrief(stored = {}, teaching = {}) {
   const lp = resolveRules('lesson-plan', stored, { teaching });
@@ -332,8 +352,12 @@ export function rulesBrief(stored = {}, teaching = {}) {
   ].filter(Boolean);
   return [
     "The teacher's robot rules (KaturoBot Automation). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
-    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
+    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
     `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
     `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,
+    ...ROBOTS_WITH_SCHEDULES.map((id) => {
+      const notes = robotNotes(id, stored);
+      return notes ? `- The teacher's notes for the ${agentById(id).name.en} (follow them in its tasks): ${notes.replace(/\s+/g, ' ')}` : '';
+    }).filter(Boolean),
   ].join('\n');
 }

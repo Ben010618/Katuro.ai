@@ -58,6 +58,14 @@ describe('scheduled tasks run through the normal chat turn', () => {
     expect(done.nextRunAt).toBeGreaterThan(Date.now());
   });
 
+  it("a robot's own schedule speaks to that robot", async () => {
+    const task = addTask({ prompt: "Make next week's DLL", attachedPaths: [], agentId: 'lesson-plan' });
+    expect(task.agentId).toBe('lesson-plan');
+    callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ reply: 'Which class?', tasks: [] }) });
+    await runScheduledTask(task.id, { user, profile: {}, manual: true });
+    expect(useDeskStore.getState().messages[0].content).toBe("Lesson Plan Maker: Make next week's DLL");
+  });
+
   it('never runs on assumptions: a missing file stops the task and says which', async () => {
     const task = addTask({ attachedPaths: ['notes.txt', 'SF2 October.xlsx'] });
     const done = await runScheduledTask(task.id, { user, profile: {} });

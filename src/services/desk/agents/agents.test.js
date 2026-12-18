@@ -150,3 +150,41 @@ describe('learner log', () => {
     expect(withoutColumn(log, '').tests).toHaveLength(2);
   });
 });
+
+describe('robot notes, schedules and the chosen lesson plan template', () => {
+  it('keeps a template only when it is a Word file in the KaTuro folder', async () => {
+    const { AGENT_RULES: R, cleanValue: clean } = await import('./agentRules.js');
+    const rule = R['lesson-plan'].rules.find((r) => r.key === 'template');
+    expect(clean(rule, 'Templates/School DLP.docx')).toBe('Templates/School DLP.docx');
+    expect(clean(rule, 'Templates\\School DLP.docx')).toBe('Templates/School DLP.docx');
+    expect(clean(rule, '../outside.docx')).toBe('');
+    expect(clean(rule, 'Templates/Plan.xlsx')).toBe('');
+    expect(clean(rule, 42)).toBe('');
+    expect(R['lesson-plan'].rules.some((r) => r.key === 'format')).toBe(false); // "Layout" is gone
+  });
+
+  it('gives the planner the chosen template and each robot\'s notes', async () => {
+    const { rulesBrief: brief, robotNotes } = await import('./agentRules.js');
+    const stored = {
+      'lesson-plan': { values: { template: 'Templates/School format.docx' }, notes: 'Use simple English.' },
+      'test-maker': { values: {}, notes: '  No "all of the above".  ' },
+      intervention: { values: {}, notes: 'not a robot with notes' },
+    };
+    const text = brief(stored, {});
+    expect(text).toMatch(/use_template with templatePath "Templates\/School format\.docx"/);
+    expect(text).toMatch(/notes for the Lesson Plan Maker.*Use simple English\./);
+    expect(text).toMatch(/notes for the Test Maker.*No "all of the above"\./);
+    expect(text).not.toMatch(/not a robot with notes/);
+    expect(robotNotes('test-maker', stored)).toBe('No "all of the above".');
+    expect(robotNotes('intervention', stored)).toBe('');
+  });
+
+  it('treats the chosen template as a lesson plan whatever its name', async () => {
+    const { applyAgentRules: apply } = await import('./agentRules.js');
+    const stored = { 'lesson-plan': { values: { template: 'Templates/School format.docx', objectives: 2 } } };
+    const out = apply('use_template', { templatePath: 'Templates/School format.docx', instructions: 'Cells, Science 7' }, { stored });
+    expect(out.args.instructions).toMatch(/Write 2 measurable objective/);
+    const other = apply('use_template', { templatePath: 'Templates/Letter.docx', instructions: 'A letter to parents' }, { stored });
+    expect(other.args.instructions).toBe('A letter to parents');
+  });
+});

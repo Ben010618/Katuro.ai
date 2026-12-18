@@ -148,3 +148,14 @@ describe('shortName', () => {
     expect(shortName('Short one')).toBe('Short one');
   });
 });
+
+describe("a robot's own schedule", () => {
+  it('keeps the robot it belongs to', async () => {
+    const { createTask: make } = await import('./schedule.js');
+    const now = new Date(2026, 11, 18, 8, 0).getTime();
+    const schedule = { repeat: 'weekly', date: '2026-12-18', time: '16:00', weekdays: [5] };
+    const t = make({ prompt: "Make next week's DLL", schedule, workspaceId: 'w1', agentId: 'lesson-plan' }, now);
+    expect(t.agentId).toBe('lesson-plan');
+    expect(make({ prompt: 'Sort my Inbox', schedule, workspaceId: 'w1' }, now)).not.toHaveProperty('agentId');
+  });
+});

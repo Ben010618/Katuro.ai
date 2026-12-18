@@ -45,8 +45,8 @@ import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
-import { applyAgentRules, classFolderOf, isLessonTemplate, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
-import { robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
+import { applyAgentRules, classFolderOf, isLessonTemplate, latestLessonPath, robotNotes, rulesBrief } from '../agents/agentRules.js';
+import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
@@ -566,6 +566,11 @@ export async function runDeskAgentTurn({
   async function withAgentRules(task, handed) {
     const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
     const args = ruled.args;
+    // The teacher's notes for this robot go with every job of it that takes instructions.
+    const notes = robotNotes(agentOfTool(task.tool)?.id, ruleEnv.stored);
+    if (notes && /"instructions"/.test(TOOLS[task.tool]?.args || '')) {
+      args.instructions = [String(args.instructions || '').trim(), `The teacher's notes for this robot: ${notes}`].filter(Boolean).join('\n');
+    }
     // The class's latest lesson plan, unless a robot this one waited for handed its lesson over.
     // A plan saved earlier in this turn counts too (a template DLL hands no lesson over).
     if (ruled.findLessonIn && !handed && !args.lessonPath) {

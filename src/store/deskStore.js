@@ -255,8 +255,8 @@ export const useDeskStore = create(
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
       /** Saves one robot's rules; teachingPatch: its rules that live in My classes' settings. */
-      saveAgentRules: (agentId, { values = {}, byClass = {} } = {}, teachingPatch = null) => set((s) => ({
-        agentRules: { ...s.agentRules, [agentId]: { values, byClass, saved: true } },
+      saveAgentRules: (agentId, { values = {}, byClass = {}, notes = '' } = {}, teachingPatch = null) => set((s) => ({
+        agentRules: { ...s.agentRules, [agentId]: { values, byClass, saved: true, ...(String(notes).trim() ? { notes: String(notes).trim().slice(0, 1000) } : {}) } },
         ...(teachingPatch && Object.keys(teachingPatch).length ? { teachingSettings: { ...s.teachingSettings, ...teachingPatch } } : {}),
       })),
       /** No classes on a day: for every class (classId null) or one class. on=false undoes it. */
