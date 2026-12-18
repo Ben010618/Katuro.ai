@@ -46,7 +46,10 @@ export const classNameOfRecord = (pathOrName) => String(pathOrName || '').split(
  * came from the older Records folder (by the move log; not the Test Encoder's older outputs). Not the
  * robots' other work in a class's folder (a consolidation, an item analysis). Never
  * the Class Record Template, an Excel lock file, KaTuro's own outputs or an attendance file.
- * TODO (phase 3): tell a class record by its Grade & Section / Learning Area cells instead.
+ * For the lists only (the phone's Record Books, Tests, make_test); writing into one is gated by
+ * mustBeReadyToRecord, which checks more.
+ * TODO (phase 3): the Grade & Section / Learning Area cells tell a class record; that replaces this
+ * naming rule for the lists.
  */
 export function isClassRecordPath(path) {
   const p = String(path || '').replace(/\\/g, '/');
@@ -56,6 +59,21 @@ export function isClassRecordPath(path) {
   const inside = p.replace(/^\/+/, '').slice(RECORDS_DIR.length + 1);
   if (!inside.includes('/') || / Record Sheet\.(xlsx|xlsm)$/i.test(name) || parseClassRecordFileName(name)) return true;
   return cameFrom(p, 'Records') && !cameFrom(p, 'Records/Test Encoder');
+}
+
+/**
+ * The records rule's gate (understandTools.requireReadyClassRecord): every Excel file in 6. Score
+ * Sheets is checked before anything is written into it, unless it is known not to be a class record:
+ * the Class Record Template, an Excel lock file, KaTuro's own outputs, an attendance file, or the Test
+ * Encoder's older outputs moved in from Records (by the move log). Fails closed: a file of unknown kind,
+ * any name, any sub-folder, also before the move log is read. (isClassRecordPath is narrower: the
+ * lists of class records to choose from.)
+ */
+export function mustBeReadyToRecord(path) {
+  const p = String(path || '').replace(/\\/g, '/');
+  if (!isInRecords(p) || isUnder(p, RECORD_TEMPLATE_DIR) || !/\.(xlsx|xlsm)$/i.test(p)) return false;
+  if (p.split('/').pop().startsWith('~$') || /\/KaTuro Outputs\//i.test(p) || /\/Attendance\//i.test(p)) return false;
+  return !cameFrom(p, 'Records/Test Encoder');
 }
 
 /** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */

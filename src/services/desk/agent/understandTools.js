@@ -21,19 +21,20 @@ import { sharedTemplateMemory } from '../understand/templateMemory.js';
 import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
-import { RECORDS_DIR, checkClassList, classRecordFileName, isClassRecordPath, readinessText } from '../records/classRecords.js';
+import { RECORDS_DIR, checkClassList, classRecordFileName, mustBeReadyToRecord, readinessText } from '../records/classRecords.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
 import { lessonFromParsed } from '../agents/lessonHandoff.js';
 
 /**
- * The records rule: nothing is recorded into a class record in 6. Score Sheets/ (classRecords.isClassRecordPath)
- * unless every learner has a clear full name and a 12-digit LRN (see records/classRecords.js). Other
- * files (the Class Record Template, which is copied, never recorded into, and the robots' outputs) are not checked here.
+ * The records rule: nothing is written into an Excel file in 6. Score Sheets/ unless every learner
+ * has a clear full name and a 12-digit LRN (see records/classRecords.js). Only the files known not to
+ * be class records (classRecords.mustBeReadyToRecord: the Class Record Template, attendance, KaTuro's
+ * outputs…) are not checked here.
  * Throws a NEEDS_INFO error listing what to fix; returns the check when the record is ready.
  */
 export async function requireReadyClassRecord(path, ctx, table) {
-  if (!isClassRecordPath(path)) return null;
+  if (!mustBeReadyToRecord(path)) return null;
   const t = table || pickTable((await understandFile(path, ctx)).data, 'class_record');
   const check = checkClassList(t?.learners || []);
   if (!check.ready) throw needsInfo(readinessText(path.split('/').pop(), check));

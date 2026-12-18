@@ -46,9 +46,13 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    index, tests' record paths and check files (rebased onto the test's own folder) and older phones'
    paths follow that log (`src/services/desk/folderMoves.js`), then the general moves. Files in the
    numbered folders, the inbox included, are edited in place with a backup in KaTuro Backups first; the
-   templates (Lessonplan templates, Class Record Template) are copied, never edited. Class records in
-   6. Score Sheets: files right in it, "… Record Sheet.xlsx" and files moved in from Records (phase 3
-   replaces this with the Grade & Section / Learning Area cells).
+   templates (Lessonplan templates, Class Record Template) are copied, never edited. The records rule
+   gates writing into every Excel file in 6. Score Sheets (fails closed) except the Class Record
+   Template, lock files, KaTuro Outputs, attendance and the Test Encoder's older outputs. The lists of
+   class records (phone Record Books, Tests, make_test) take the files right in it, ones named as a
+   class record, "… Record Sheet.xlsx" and files moved in from Records; phase 3's Grade & Section /
+   Learning Area cells replace that naming rule for the lists. The move log is written as the moves
+   happen; a folder left behind (open file, unreadable) is retried at its own merge level.
 3. **DepEd class record.** The Class Record Template follows the DepEd class record layout (written
    work, performance tasks, quarterly assessment, weights by learning area, transmuted grade — the
    current grading order is checked first). A class's record is found by its Grade & Section and

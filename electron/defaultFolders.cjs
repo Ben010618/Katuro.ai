@@ -126,7 +126,7 @@ function readMoveLog(home) {
     const log = JSON.parse(fs.readFileSync(path.join(home, MOVES_FILE), 'utf-8'));
     if (!log || typeof log !== 'object' || !Number.isInteger(log.layout)) return null;
     const pairs = (list) => (Array.isArray(list) ? list.filter((m) => typeof m?.from === 'string' && typeof m?.to === 'string') : []);
-    return { layout: log.layout, moves: pairs(log.moves), left: pairs(log.left) };
+    return { layout: log.layout, moves: pairs(log.moves), left: pairs(log.left).map((m) => ({ ...m, levels: Number.isInteger(m.levels) && m.levels > 0 ? Math.min(m.levels, 3) : 0 })) };
   } catch {
     return null;
   }
@@ -141,25 +141,41 @@ function moveOne(src, dest, run) {
   run.done.push({ from: run.rel(src), to: run.rel(to) });
 }
 
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+
+/**
+ * One item of a merge: a folder whose name is already a folder there is merged into it (while
+ * `levels` > 0: the class folders), anything else moves (under a free name when taken).
+ */
+function moveItem(src, dest, run, levels) {
+  if (levels > 0 && isDir(src) && isDir(dest)) mergeInto(src, dest, run, levels - 1);
+  else moveOne(src, dest, run);
+}
+
 /**
  * Moves everything in `from` into `to`, then removes `from` when it is empty. Never overwrites.
  * Folders are merged only `levels` deep (the class folders); below that, a work folder (a test with
  * its key, check file and photos) moves whole, under a free name when the name is taken, so two
- * tests' files are never mixed. Each move is written in run.done; what could not move in run.left.
+ * tests' files are never mixed. Each move is written in run.done; what could not move (or a folder
+ * that could not be read) in run.left, with its level, so a later start does the same step.
  */
 function mergeInto(from, to, run, levels = 1) {
   let items;
-  try { items = fs.readdirSync(from, { withFileTypes: true }); } catch { return; }
+  try {
+    items = fs.readdirSync(from, { withFileTypes: true });
+  } catch {
+    run.left.push({ from: run.rel(from), to: run.rel(to), levels: levels + 1 });
+    return;
+  }
   fs.mkdirSync(to, { recursive: true });
   for (const it of items) {
     const src = path.join(from, it.name);
     const dest = path.join(to, it.name);
     try {
-      if (levels > 0 && it.isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) mergeInto(src, dest, run, levels - 1);
-      else moveOne(src, dest, run);
+      moveItem(src, dest, run, levels);
     } catch {
       // A file open in another app stays; it is moved on a later start.
-      run.left.push({ from: run.rel(src), to: run.rel(dest) });
+      run.left.push({ from: run.rel(src), to: run.rel(dest), levels });
     }
   }
   try { fs.rmdirSync(from); } catch { /* not empty (a file could not move): kept */ }
@@ -191,16 +207,21 @@ function moveOldFolders(home) {
   const log = readMoveLog(home);
   const run = { done: [], left: [], rel: (abs) => path.relative(home, abs).split(path.sep).join('/') };
   const abs = (rel) => path.join(home, ...rel.split('/'));
+  const file = path.join(home, MOVES_FILE);
+  const logged = (layout, left) => ({ layout, moves: [...(log?.moves || []), ...run.done].slice(-MAX_LOGGED), left });
+  // Written as the moves happen: a start cut off (or a write that failed) keeps the names already
+  // given; until the last write the layout is not marked done, so the next start moves the rest.
+  const save = (next) => { try { fs.writeFileSync(file, JSON.stringify(next)); return true; } catch { return false; } };
   if (log && log.layout >= LAYOUT) {
     if (!log.left.length) { settled.add(id); return log; }
-    for (const { from, to } of log.left) {
+    for (const { from, to, levels } of log.left) {
       const src = abs(from);
       if (!isInsideFolder(src, home) || !isInsideFolder(abs(to), home) || !fs.existsSync(src)) continue; // gone: the teacher moved it
       try {
-        moveOne(src, abs(to), run);
-        removeEmptyUp(path.dirname(src), home);
+        moveItem(src, abs(to), run, levels);
+        removeEmptyUp(fs.existsSync(src) ? src : path.dirname(src), home);
       } catch {
-        run.left.push({ from, to });
+        run.left.push({ from, to, levels });
       }
     }
   } else {
@@ -208,16 +229,14 @@ function moveOldFolders(home) {
       const src = abs(from);
       let st;
       try { st = fs.statSync(src); } catch { continue; }
-      if (st.isDirectory()) { mergeInto(src, abs(to), run); continue; }
+      if (st.isDirectory()) mergeInto(src, abs(to), run);
       // One file (the Score Sheet Template): a file already there is kept, the moved one gets " (2)".
-      try { moveOne(src, abs(to), run); } catch { run.left.push({ from, to }); }
+      else try { moveOne(src, abs(to), run); } catch { run.left.push({ from, to, levels: 0 }); }
+      if (run.done.length) save(logged(1, run.left)); // 1: under way
     }
   }
-  const next = { layout: LAYOUT, moves: [...(log?.moves || []), ...run.done].slice(-MAX_LOGGED), left: run.left };
-  try {
-    fs.writeFileSync(path.join(home, MOVES_FILE), JSON.stringify(next));
-    if (!next.left.length) settled.add(id);
-  } catch { /* read-only: tried again next start */ }
+  const next = logged(LAYOUT, run.left);
+  if (save(next) && !next.left.length) settled.add(id);
   return next;
 }
 

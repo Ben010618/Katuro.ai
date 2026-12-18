@@ -10,8 +10,10 @@ import { runDeskAgentTurn, clearAnswerMemory } from '../agent/deskAgent';
 import { resetTaskActionSupport } from '../agent/llm';
 import { createVirtualWorkspace, readFileBytes, editsInPlace } from '../../localFileSystem';
 import { setFolderMoves } from '../folderMoves';
+import { requireReadyClassRecord } from '../agent/understandTools';
 import { buildClassRecordWorkbook } from '../generators/xlsxWriters.js';
 import {
+  mustBeReadyToRecord,
   classRecordFileName, parseClassRecordFileName, gradeLabel, isInRecords, isKaturoHome,
   unclearNameReason, checkClassList, readinessText, defaultOutputFolder, isClassRecordPath,
 } from './classRecords.js';
@@ -56,6 +58,34 @@ describe('class record file names', () => {
     ]) expect(isClassRecordPath(p)).toBe(false);
     // Its score sheet of a class is.
     expect(isClassRecordPath('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx')).toBe(true);
+  });
+
+  it('writing into any Excel file in 6. Score Sheets is gated by the records rule (fails closed), unless it is known not to be a class record', async () => {
+    const blank = { learners: [{ name: 'Cruz, Ana B.', lrn: '' }, { name: 'Reyes, Jose', lrn: '' }] };
+    // An unnamed workbook in a sub-folder, and a file from Records before the move log is read.
+    for (const p of ['6. Score Sheets/Grade 7/Science Q1.xlsx', '6. Score Sheets/My class files/Rizal scores.xlsx', '6. Score Sheets/Grade 7 - Rizal - Science/Consolidated.xlsx']) {
+      expect(mustBeReadyToRecord(p)).toBe(true);
+      await expect(requireReadyClassRecord(p, {}, blank)).rejects.toMatchObject({ code: 'NEEDS_INFO' });
+    }
+    for (const p of [
+      '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx',
+      '6. Score Sheets/Grade 7/~$Science Q1.xlsx',
+      '6. Score Sheets/KaTuro Outputs/2026-01-05/Grade_Check.xlsx',
+      '6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx',
+      '5. Checked Papers/Grade 7/Item_Analysis.xlsx',
+      '6. Score Sheets/Grade 7/Notes.docx',
+    ]) {
+      expect(mustBeReadyToRecord(p)).toBe(false);
+      expect(await requireReadyClassRecord(p, {}, blank)).toBeNull();
+    }
+    // The Test Encoder's older outputs (from Records/Test Encoder, by the move log) are not class records.
+    setFolderMoves({ layout: 2, moves: [{ from: 'Records/Test Encoder/G7/Consolidated.xlsx', to: '6. Score Sheets/G7/Consolidated.xlsx' }] });
+    try {
+      expect(mustBeReadyToRecord('6. Score Sheets/G7/Consolidated.xlsx')).toBe(false);
+      expect(mustBeReadyToRecord('6. Score Sheets/G7/Science Q1.xlsx')).toBe(true);
+    } finally {
+      setFolderMoves(null);
+    }
   });
 
   it('a file moved in from the older Records folder is a class record wherever it is in 6. Score Sheets (the move log); the Test Encoder\'s older outputs are not', () => {

@@ -235,7 +235,7 @@ describe('KaTuro home folder', () => {
     expect(fs.readFileSync(path.join(home, 'Records', 'Open.xlsx'), 'utf-8')).toBe('open');
     expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Closed.xlsx'), 'utf-8')).toBe('closed');
     // The log keeps what was left; only that is tried again (a folder the teacher made since is not).
-    expect(folders.readMoveLog(home).left).toEqual([{ from: 'Records/Open.xlsx', to: '6. Score Sheets/Open.xlsx' }]);
+    expect(folders.readMoveLog(home).left).toEqual([{ from: 'Records/Open.xlsx', to: '6. Score Sheets/Open.xlsx', levels: 1 }]);
     fs.mkdirSync(path.join(home, 'Tests'));
     fs.writeFileSync(path.join(home, 'Tests', 'Mine.docx'), 'mine');
     // Meanwhile a file of that name was made: the moved one gets " (2)".
@@ -251,6 +251,72 @@ describe('KaTuro home folder', () => {
       { from: 'Records/Closed.xlsx', to: '6. Score Sheets/Closed.xlsx' },
       { from: 'Records/Open.xlsx', to: '6. Score Sheets/Open (2).xlsx' },
     ]);
+  });
+
+  it('a folder left behind is merged on a later start, at its own level (no "G7 (2)" beside G7)', () => {
+    const env = fresh();
+    const home = path.join(env.desktopDir, 'Katuro Teaching Assistant');
+    const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true }); fs.writeFileSync(path.join(home, rel), text); };
+    put('Tests/G7/Quiz 2/KaTuro bubble quiz.json', 'quiz 2');
+    const rename = fs.renameSync;
+    fs.renameSync = (from, to) => { if (String(from).endsWith(path.join('Tests', 'G7'))) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return rename(from, to); };
+    try {
+      folders.ensureHomeFolder(home);
+    } finally {
+      fs.renameSync = rename;
+    }
+    expect(folders.readMoveLog(home).left).toEqual([{ from: 'Tests/G7', to: '4. Tests/G7', levels: 1 }]);
+    // Meanwhile the Test Maker made 4. Tests/G7.
+    put('4. Tests/G7/Quiz 1/KaTuro bubble quiz.json', 'quiz 1');
+    folders.ensureHomeFolder(home);
+    expect(fs.readdirSync(path.join(home, '4. Tests'))).toEqual(['G7']);
+    expect(fs.readdirSync(path.join(home, '4. Tests', 'G7')).sort()).toEqual(['Quiz 1', 'Quiz 2']);
+    expect(fs.readFileSync(path.join(home, '4. Tests/G7/Quiz 2/KaTuro bubble quiz.json'), 'utf-8')).toBe('quiz 2');
+    expect(fs.existsSync(path.join(home, 'Tests'))).toBe(false);
+    expect(folders.readMoveLog(home)).toMatchObject({ left: [], moves: [{ from: 'Tests/G7/Quiz 2', to: '4. Tests/G7/Quiz 2' }] });
+  });
+
+  it('an older folder that could not be read is tried again (merged) on a later start', () => {
+    const env = fresh();
+    const home = path.join(env.desktopDir, 'Katuro Teaching Assistant');
+    fs.mkdirSync(path.join(home, 'Records', 'SY 2025'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'Records', 'SY 2025', 'G7.xlsx'), 'record');
+    const readdir = fs.readdirSync;
+    fs.readdirSync = (p, ...rest) => { if (String(p).endsWith(`${path.sep}Records`)) throw Object.assign(new Error('denied'), { code: 'EACCES' }); return readdir(p, ...rest); };
+    try {
+      folders.ensureHomeFolder(home);
+    } finally {
+      fs.readdirSync = readdir;
+    }
+    expect(folders.readMoveLog(home).left).toEqual([{ from: 'Records', to: '6. Score Sheets', levels: 2 }]);
+    folders.ensureHomeFolder(home);
+    expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'SY 2025', 'G7.xlsx'), 'utf-8')).toBe('record');
+    expect(fs.existsSync(path.join(home, 'Records'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '6. Score Sheets', 'Class Record Template'))).toBe(true);
+    expect(folders.readMoveLog(home).left).toEqual([]);
+  });
+
+  it('the names a move gave are kept when the last write of the log fails: the next start finishes and keeps them', () => {
+    const env = fresh();
+    const home = path.join(env.desktopDir, 'Katuro Teaching Assistant');
+    const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true }); fs.writeFileSync(path.join(home, rel), text); };
+    put('Records/G7.xlsx', 'old');
+    put('6. Score Sheets/G7.xlsx', 'new');
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (p, data, ...rest) => { if (String(p).endsWith(folders.MOVES_FILE) && String(data).includes('"layout":2')) throw Object.assign(new Error('full'), { code: 'ENOSPC' }); return write(p, data, ...rest); };
+    try {
+      folders.ensureHomeFolder(home);
+    } finally {
+      fs.writeFileSync = write;
+    }
+    // Not marked done, but the move is written.
+    expect(folders.readMoveLog(home)).toMatchObject({ layout: 1, moves: [{ from: 'Records/G7.xlsx', to: '6. Score Sheets/G7 (2).xlsx' }] });
+    put('Records/Later.xlsx', 'later');
+    folders.ensureHomeFolder(home);
+    expect(folders.readMoveLog(home)).toEqual({ layout: 2, left: [], moves: [
+      { from: 'Records/G7.xlsx', to: '6. Score Sheets/G7 (2).xlsx' },
+      { from: 'Records/Later.xlsx', to: '6. Score Sheets/Later.xlsx' },
+    ] });
   });
 
   it('knows where an older path is now', () => {

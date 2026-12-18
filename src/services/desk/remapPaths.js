@@ -11,9 +11,9 @@ export function remapPaths(paths, oldPath, newPath) {
 export const isUnderPath = (p, folder) => p === folder || String(p).startsWith(`${folder}/`);
 
 // The saved settings that hold a path: a robot's file rule ("template"), My classes' "materialsFolder",
-// a task's "attachedPaths", a prepared lesson's files ("path"), Explorer "pins"; "sheets" is a map
+// a task's "attachedPaths" and the "files" its runs made, a prepared lesson's files ("path"), Explorer "pins"; "sheets" is a map
 // (class → its score sheet). Text the teacher wrote (a task's prompt and name, notes) is never a path.
-const PATH_KEYS = new Set(['path', 'paths', 'attachedPaths', 'template', 'templatePath', 'materialsFolder', 'guidePath', 'recordPath', 'listPath', 'pins']);
+const PATH_KEYS = new Set(['path', 'paths', 'files', 'attachedPaths', 'template', 'templatePath', 'materialsFolder', 'guidePath', 'recordPath', 'listPath', 'pins']);
 const MAP_KEYS = new Set(['sheets']);
 
 /**

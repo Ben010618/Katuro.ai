@@ -74,7 +74,7 @@ describe('saved settings follow the files', () => {
       lessonSequences: { c1: { guidePath: 'Lessons/MELC Science.pdf', topics: [{ code: 'S7-1', topic: 'Cells' }] } },
       myClasses: [{ id: 'c1', subject: 'Science', grade: '7', section: 'Rizal', materialsFolder: 'Lessons' }],
       scheduledTasks: [
-        { id: 't1', workspaceId: homeId, name: 'Records/Grades check', prompt: 'Check my quiz, then copy Lessons/Week 1 to Records/Week 1', attachedPaths: ['Tests/G7/Quiz 1/KaTuro bubble quiz.json'] },
+        { id: 't1', workspaceId: homeId, name: 'Records/Grades check', prompt: 'Check my quiz, then copy Lessons/Week 1 to Records/Week 1', attachedPaths: ['Tests/G7/Quiz 1/KaTuro bubble quiz.json'], runs: [{ at: 1, status: 'done', summary: 'Saved in Lessons/Week 1', files: ['Lesson Plans/Science 7/DLP.docx', 'Seminars/x.docx'] }] },
         { id: 't2', workspaceId: 'D:\\Other', prompt: 'Sort', attachedPaths: ['Lessons/x.docx'] },
       ],
       preparedLessons: { k1: { workspaceId: homeId, status: 'ready', note: 'Used Lessons/Cells.pdf', files: [{ path: 'Lesson Plans/Science 7/DLP.docx', name: 'Lesson Plans/DLP.docx', format: 'docx' }] } },
@@ -94,6 +94,8 @@ describe('saved settings follow the files', () => {
     expect(s.scheduledTasks[0].attachedPaths).toEqual(['4. Tests/G7/Quiz 1/KaTuro bubble quiz.json']);
     // A task's name and prompt are the teacher's words, never paths, even when they look like one.
     expect(s.scheduledTasks[0]).toMatchObject({ name: 'Records/Grades check', prompt: 'Check my quiz, then copy Lessons/Week 1 to Records/Week 1' });
+    // The files its past runs made follow too (the summary is words).
+    expect(s.scheduledTasks[0].runs[0]).toEqual({ at: 1, status: 'done', summary: 'Saved in Lessons/Week 1', files: ['2. Lesson Plans/Science 7/DLP.docx', 'Seminars/x.docx'] });
     expect(s.scheduledTasks[1].attachedPaths).toEqual(['Lessons/x.docx']); // another folder's task: left alone
     expect(s.preparedLessons.k1.files).toEqual([{ path: '2. Lesson Plans/Science 7/DLP.docx', name: 'Lesson Plans/DLP.docx', format: 'docx' }]);
     expect(s.preparedLessons.k1.note).toBe('Used Lessons/Cells.pdf');
