@@ -95,8 +95,8 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
        `electron/assets/Class Record Template.xlsx`, made by `scripts/make-class-record-template.mjs`. A test
        checks that the asset matches the generator.
      - `ensureHomeFolder` puts the template in 6. Score Sheets › Class Record Template only when it is
-       missing (flag `wx`, never over a file). The web build does the same once per folder
-       (`ensureClassRecordTemplate`).
+       missing (flag `wx`, never over a file), so a deleted template comes back at the next start. The web
+       build does the same at each start (`ensureClassRecordTemplate`).
      - **Sheets:** there are three term sheets (Term 1-3), plus Summary (the Term Grades, the Final Grade
        and its descriptor) and Weights (the groups, the transmutation table and the sources).
      - **Term sheet layout:**
@@ -105,12 +105,21 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
        - MALE and FEMALE rows, 40 each, with No., LRN and name.
        - Columns WW 1-10 and PT 1-10, each with its Total, PS and WS. Then ST 1, ST 2 and TE with
          their PS and WS, the Initial Grade and the Term Grade.
-       - An HPS row under the headers.
+       - An HPS row under the headers. A score typed under a task with a blank HPS turns red
+         (conditional formatting), with a note on the HPS row.
      - All values come from Excel formulas. Text typed in a score cell ("Absent") counts as 0, and a
        part with no HPS is left out of the EX average.
      - Terms 2 and 3 take the header and learners from Term 1.
      - **Current term:** the Summary's CURRENT TERM cell picks the term sheet that scores are recorded
-       into (`readClassRecord`).
+       into (`records/currentTerm.js`). It applies to:
+       - `readClassRecord`: the phone, make_test and the Test Encoder.
+       - The workbook writers in `fillTemplates.js` when no sheet is named: encode_scores and
+         fill_table_from_files.
+       - The table chosen by transfer_data, record_quiz_scores and voice encoding (`pickTable`).
+       - A phone recording's undo goes back to the sheet it wrote.
+     - A term sheet with the record's header is read with any number of learners. With none, the
+       teacher is told: "This class record has no learners yet. Type their names (and LRNs) in Term 1
+       first." 
      - **Exam columns:** ST 1, ST 2 and TE are qa1-qa3. The lists show them as "Summative Test 1/2" and
        "Term Exam". A DO 015 record has no single "Quarterly Assessment", so asking for one gets a
        question back.
@@ -119,8 +128,10 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
        the tests.
      - **A new class record** is a copy of the template, never the template itself. It covers
        `setup_class_record` and the Test Encoder's "Make one". The copy gets the grade and section,
-       learning area, weights, the About you details and the learners filled in. When only an older
-       Score Sheet Template is there, it is still copied as before.
+       learning area, weights, the About you details and the learners filled in. The template copied is:
+       1. the one chosen in Test Encoder › Your class record template;
+       2. else the Class Record Template;
+       3. else an older Score Sheet Template left in its folder.
      - **Telling a class record** (`src/services/desk/records/recordDetect.js`):
        - Any workbook in 6. Score Sheets counts when its Grade & Section and Learning Area cells are
          found in the first rows, together with the Written Work and Performance Task headings.

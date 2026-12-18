@@ -13,6 +13,7 @@
  * working copy "<name> (KaTuro edit)", see localFileSystem.saveWorkingCopy).
  */
 
+import { currentTermSheet, rowsFromCells } from '../records/currentTerm.js';
 import { recognizeMap, harvestNames } from '../understand/recognize.js';
 import { extractData } from '../understand/extract.js';
 import { planTransfer, compareTables, mapColumns, locationLabel } from '../understand/transfer.js';
@@ -35,7 +36,8 @@ import { lessonFromParsed } from '../agents/lessonHandoff.js';
  */
 export async function requireReadyClassRecord(path, ctx, table) {
   if (!mustBeReadyToRecord(path)) return null;
-  const t = table || pickTable((await understandFile(path, ctx)).data, 'class_record');
+  const u = table ? null : await understandFile(path, ctx);
+  const t = table || pickTable(u.data, 'class_record', u.map);
   const check = checkClassList(t?.learners || []);
   if (!check.ready) throw needsInfo(readinessText(path.split('/').pop(), check));
   return check;
@@ -91,8 +93,15 @@ export async function understandFile(path, ctx, { hint } = {}) {
   return promise;
 }
 
-function pickTable(data, preferPurpose) {
-  const tables = data.tables.filter((t) => t.learners.length);
+/**
+ * The learner table to work on. In a record with a sheet per term (the Class Record Template), only the
+ * CURRENT TERM's sheet (Summary › Current Term) is offered, so scores never land on another term.
+ * map = the file's docmap (for its CURRENT TERM).
+ */
+function pickTable(data, preferPurpose, map = null) {
+  let tables = data.tables.filter((t) => t.learners.length);
+  const term = map?.kind === 'xlsx' ? currentTermSheet(rowsFromCells(map.sheets, (c) => c?.text ?? c?.v ?? '')) : '';
+  if (term && tables.some((t) => t.location?.sheet === term)) tables = tables.filter((t) => t.location?.sheet === term);
   if (!tables.length) return null;
   return tables.find((t) => t.purpose === preferPurpose) || [...tables].sort((a, b) => b.learners.length - a.learners.length)[0];
 }
@@ -170,7 +179,7 @@ export const UNDERSTAND_TOOLS = {
 
       report(`Reading the learners in ${listPath}…`);
       const u = await understandFile(listPath, ctx);
-      const table = pickTable(u.data, 'masterlist');
+      const table = pickTable(u.data, 'masterlist', u.map);
       const check = checkClassList(table?.learners || []);
       if (!check.ready) throw needsInfo(readinessText(listPath.split('/').pop(), check));
 
@@ -219,7 +228,7 @@ export const UNDERSTAND_TOOLS = {
     async run({ path }, ctx, report) {
       report(`Reading the learners in ${path}…`);
       const u = await understandFile(path, ctx);
-      const check = checkClassList(pickTable(u.data, 'class_record')?.learners || []);
+      const check = checkClassList(pickTable(u.data, 'class_record', u.map)?.learners || []);
       return { summary: readinessText(path.split('/').pop(), check), artifacts: [] };
     },
   },
@@ -259,9 +268,9 @@ export const UNDERSTAND_TOOLS = {
       if (!EDITABLE.test(targetPath)) throw new Error('I can type data into Excel (.xlsx) and Word (.docx) files. Please choose one of those as the target.');
       report('Reading both papers…');
       const [src, tgt] = await Promise.all([understandFile(sourcePath, ctx, { hint: instructions }), understandFile(targetPath, ctx, { hint: instructions })]);
-      const sTable = pickTable(src.data);
+      const sTable = pickTable(src.data, undefined, src.map);
       if (!sTable) throw new Error(`I couldn't find learner data in ${sourcePath}.`);
-      const tTable = pickTable(tgt.data, sTable.purpose);
+      const tTable = pickTable(tgt.data, sTable.purpose, tgt.map);
       if (!tTable) throw new Error(`I couldn't find the learner list in ${targetPath} to fill in.`);
       await requireReadyClassRecord(targetPath, ctx, tTable);
 
@@ -352,7 +361,7 @@ export const UNDERSTAND_TOOLS = {
       report(`Reading the learner list in ${targetPath}…`);
       const u = await understandFile(targetPath, ctx);
       if (!u.editable) throw new Error(`${targetPath} can't be edited (it may be protected or read-only).`);
-      const table = pickTable(u.data, 'class_record');
+      const table = pickTable(u.data, 'class_record', u.map);
       if (!table) throw new Error(`I couldn't find a learner list in ${targetPath}.`);
       await requireReadyClassRecord(targetPath, ctx, table);
       // Only columns a score can go into (never names, totals, grades or attendance).
@@ -406,7 +415,7 @@ export const UNDERSTAND_TOOLS = {
       if (!listPath) throw new Error('Which class list should I use for the names? Attach your class list (Excel, Word, CSV or PDF), or open a quiz KaTuro made before.');
       report(`Reading the learner list in ${listPath}…`);
       const u = await understandFile(listPath, ctx);
-      const table = pickTable(u.data);
+      const table = pickTable(u.data, undefined, u.map);
       if (!table) throw new Error(`I couldn't find a learner list in ${listPath}. It needs a column of names.`);
       const learners = table.learners.map((l) => ({ name: l.name, lrn: l.lrn ? String(l.lrn).replace(/\s/g, '') : '', include: true }));
       const withLrn = learners.filter((l) => l.lrn).length;
@@ -462,7 +471,7 @@ export const UNDERSTAND_TOOLS = {
       report(`Reading the learner list in ${targetPath}…`);
       const u = await understandFile(targetPath, ctx);
       if (!u.editable) throw new Error(`${targetPath} can't be edited (it may be protected or read-only).`);
-      const table = pickTable(u.data, 'class_record');
+      const table = pickTable(u.data, 'class_record', u.map);
       if (!table) throw new Error(`I couldn't find a learner list in ${targetPath}.`);
       await requireReadyClassRecord(targetPath, ctx, table);
       const columns = table.columns

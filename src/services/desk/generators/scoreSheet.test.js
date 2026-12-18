@@ -116,17 +116,44 @@ describe('the Score Sheet as the teacher changes it', () => {
     expect(ws.getCell('I3').value).toBe('Science');
   });
 
-  it('is made once per KaTuro folder: one the teacher deleted stays deleted', async () => {
+  it('comes back at the next start when the teacher deleted it (as on the desktop app)', async () => {
     const { createVirtualWorkspace } = await import('../../localFileSystem');
     const { ensureClassRecordTemplate } = await import('../records/scoreSheets');
-    const store = new Map();
-    const storage = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
     const a = createVirtualWorkspace('KaTuro');
     a.handle.katuroHome = true;
-    expect(await ensureClassRecordTemplate(a.handle, { rootPath: 'C:/KaTuro', storage })).toBe(true);
+    expect(await ensureClassRecordTemplate(a.handle)).toBe(true);
+    expect(await ensureClassRecordTemplate(a.handle)).toBe(false); // once per session
     const b = createVirtualWorkspace('KaTuro'); // the same folder, next start, template deleted
     b.handle.katuroHome = true;
-    expect(await ensureClassRecordTemplate(b.handle, { rootPath: 'c:/katuro', storage })).toBe(false);
+    expect(await ensureClassRecordTemplate(b.handle)).toBe(true);
+  });
+
+  it('"Make one" copies the template the teacher chose, else the ready Class Record Template over an older Score Sheet Template', async () => {
+    const { createVirtualWorkspace, readFileBytes } = await import('../../localFileSystem');
+    const { makeScoreSheetFor } = await import('../records/scoreSheets');
+    const { buildClassRecordTemplate } = await import('./classRecordTemplate.js');
+    const OLD = '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx';
+    const NEW = '6. Score Sheets/Class Record Template/Class Record Template.xlsx';
+    const sheetsOf = async (bytes) => {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(bytes);
+      return wb.worksheets.map((w) => w.name);
+    };
+    const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
+    const both = async () => {
+      const home = createVirtualWorkspace('KaTuro');
+      home.handle.katuroHome = true;
+      home.handle.saveVirtualFile(OLD, await buildScoreSheetWorkbook());
+      home.handle.saveVirtualFile(NEW, await buildClassRecordTemplate());
+      return home;
+    };
+    let home = await both();
+    expect(await sheetsOf(await readFileBytes(home.handle, await makeScoreSheetFor(home.handle, dao, [dao])))).toEqual(['Term 1', 'Term 2', 'Term 3', 'Summary', 'Weights']);
+    home = await both();
+    const before = [Array.from(await readFileBytes(home.handle, OLD)), Array.from(await readFileBytes(home.handle, NEW))];
+    expect(await sheetsOf(await readFileBytes(home.handle, await makeScoreSheetFor(home.handle, dao, [dao], { template: OLD })))).toEqual(['Score Sheet']);
+    // The templates themselves are never changed.
+    expect([Array.from(await readFileBytes(home.handle, OLD)), Array.from(await readFileBytes(home.handle, NEW))]).toEqual(before);
   });
 });
 

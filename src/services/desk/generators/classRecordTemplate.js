@@ -227,6 +227,20 @@ function termSheet(wb, name, index) {
     });
   }
 
+  // A score typed under a task whose HPS is blank does not count: its cell turns red until the HPS is typed.
+  for (const [c1, c2] of [[C.ww, C.ww + 9], [C.pt, C.pt + 9], [C.st1, C.te]]) {
+    for (const rows of [male, female]) {
+      const top = `${L(c1)}${rows[0]}`;
+      ws.addConditionalFormatting({
+        ref: `${top}:${L(c2)}${rows[rows.length - 1]}`,
+        rules: [{ type: 'expression', priority: 1, formulae: [`AND(${L(c1)}$${H}="",${top}<>"")`], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFECACA' } }, font: { color: { argb: 'FF991B1B' } } } }],
+      });
+    }
+  }
+  if (first) {
+    ws.getCell(H, C.no).note = 'Type each task\'s Highest Possible Score (HPS) in this row. A score under a task with no HPS turns red: it does not count until the HPS is typed.';
+  }
+
   ws.getColumn(C.no).width = 5;
   ws.getColumn(C.lrn).width = 15;
   ws.getColumn(C.name).width = 32;

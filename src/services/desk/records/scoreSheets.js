@@ -1,7 +1,7 @@
 /**
  * scoreSheets.js — the Test Encoder's class records: the ready Class Record Template in 6. Score Sheets ›
  * Class Record Template (DO 015 s.2026), and a copy of it for one class. An older Score Sheet Template
- * there (made by KaTuroDesk 1.34 and before) is still copied for a class when it is the only template.
+ * there (made by KaTuroDesk 1.34 and before) is copied when the teacher chose it, or when it is the only one.
  */
 import { SCORE_SHEET_TEMPLATE } from '../generators/scoreSheet.js';
 import { CLASS_RECORD_TEMPLATE, buildClassRecordTemplate, fillClassRecord } from '../generators/classRecordTemplate.js';
@@ -15,21 +15,15 @@ const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/
 const made = new WeakSet(); // the folders whose template was made sure of in this session
 
 /**
- * Puts the ready Class Record Template in 6. Score Sheets › Class Record Template, once per KaTuro folder on this
- * computer (never over one that is there; a template the teacher deleted on purpose stays deleted). The desktop
- * app puts it there too when it makes the KaTuro folder (electron/defaultFolders.cjs).
+ * Puts the ready Class Record Template in 6. Score Sheets › Class Record Template when it is not there: once per
+ * session for each folder, never over a file. A template the teacher deleted comes back at the next start, as
+ * the desktop app does (electron/defaultFolders.cjs): the teacher always has the ready template to copy.
  */
-export async function ensureClassRecordTemplate(handle, { rootPath = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
+export async function ensureClassRecordTemplate(handle) {
   if (!handle?.katuroHome || made.has(handle)) return false;
   made.add(handle);
-  const key = rootPath ? `katuro.classRecordTemplate:${String(rootPath).toLowerCase()}` : '';
-  if (key && storage?.getItem(key)) return false;
-  if (await fileExists(handle, CLASS_RECORD_TEMPLATE).catch(() => true)) {
-    if (key) storage?.setItem(key, '1');
-    return false;
-  }
+  if (await fileExists(handle, CLASS_RECORD_TEMPLATE).catch(() => true)) return false;
   await writeFileToDirectory(handle, CLASS_RECORD_TEMPLATE, await buildClassRecordTemplate(), XLSX, { overwrite: false });
-  if (key) storage?.setItem(key, '1');
   return true;
 }
 
@@ -47,39 +41,44 @@ export function scoreSheetPathFor(c, classes = []) {
 }
 
 /**
- * A class's own class record → its path: a copy of the Class Record Template (never the template itself) with
- * the class's grade and section, learning area and weights, the teacher's details (about = { teacher, region,
- * division, school, schoolId }, from About you) and the learners ([{ name, lrn, sex }], when known) filled in. With only an older Score Sheet Template in the folder, a copy of
- * that (as before).
+ * A class's own class record → its path: a copy of a template (never the template itself) with the class's grade
+ * and section, learning area and weights, the teacher's details (about = { teacher, region, division, school,
+ * schoolId }, from About you) and the learners ([{ name, lrn, sex }], when known) filled in.
+ * The template: the one the teacher chose (template, Test Encoder › Your class record template), else the
+ * Class Record Template (DO 015 s.2026), else an older Score Sheet Template left in its folder, else a fresh
+ * Class Record Template.
  */
-export async function makeScoreSheetFor(handle, c, classes = [], { about = {}, learners = [] } = {}) {
+export async function makeScoreSheetFor(handle, c, classes = [], { about = {}, learners = [], template = '' } = {}) {
   const path = scoreSheetPathFor(c, classes);
   if (await fileExists(handle, path)) return path; // made before: it is the class's record
   const meta = { ...about, gradeSection: gradeSection(c), subject: c.subject, weights: weightGroupFor(c.subject, c.grade) };
-  const bytes = (await copyOfClassRecordTemplate(handle, meta, learners))
-    || (await copyOfTemplate(handle, meta))
-    || await fillClassRecord(await buildClassRecordTemplate(), { meta, learners });
+  let bytes = null;
+  for (const from of [...new Set([template, CLASS_RECORD_TEMPLATE, SCORE_SHEET_TEMPLATE].filter(Boolean))]) {
+    bytes = (await copyOfClassRecordTemplate(handle, from, meta, learners)) || (await copyOfTemplate(handle, from, meta));
+    if (bytes) break;
+  }
+  bytes ||= await fillClassRecord(await buildClassRecordTemplate(), { meta, learners });
   return (await writeFileToDirectory(handle, path, bytes, XLSX, { overwrite: false })).path;
 }
 
-/** The teacher's Class Record Template (as they changed it) filled in for a class, or null when there is none. */
-async function copyOfClassRecordTemplate(handle, meta, learners) {
-  if (!(await fileExists(handle, CLASS_RECORD_TEMPLATE).catch(() => false))) return null;
+/** A Class Record Template (as the teacher changed it) at `from`, filled in for a class; null when it is not there or not one. */
+async function copyOfClassRecordTemplate(handle, from, meta, learners) {
+  if (!(await fileExists(handle, from).catch(() => false))) return null;
   try {
-    return await fillClassRecord(await readFileBytes(handle, CLASS_RECORD_TEMPLATE), { meta, learners });
+    return await fillClassRecord(await readFileBytes(handle, from), { meta, learners });
   } catch (e) {
     if (/rows for \d+/.test(e.message || '')) throw e; // more learners than rows: the teacher is told
-    return null; // a template changed past reading: a fresh one instead
+    return null; // not this layout (an older Score Sheet Template), or changed past reading
   }
 }
 
-/** The teacher's older Score Sheet Template (as they changed it) with the class's details filled in, or null. */
-async function copyOfTemplate(handle, meta) {
+/** Another template at `from` (an older Score Sheet Template, as the teacher changed it) with the class's details filled in, or null. */
+async function copyOfTemplate(handle, from, meta) {
   try {
-    if (!(await fileExists(handle, SCORE_SHEET_TEMPLATE))) return null;
+    if (!(await fileExists(handle, from))) return null;
     const ExcelJS = interop(await import('exceljs'));
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await readFileBytes(handle, SCORE_SHEET_TEMPLATE));
+    await wb.xlsx.load(await readFileBytes(handle, from));
     const ws = wb.worksheets[0];
     // Next to its label (rows 2 to 6): two cells to the right as made, or the very next one when the
     // teacher moved the value there.

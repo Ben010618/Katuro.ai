@@ -71,12 +71,22 @@ export function isClassRecordPath(path) {
  */
 export function mustBeReadyToRecord(path) {
   const p = String(path || '').replace(/\\/g, '/');
-  if (!isInRecords(p) || isUnder(p, RECORD_TEMPLATE_DIR) || !/\.(xlsx|xlsm)$/i.test(p)) return false;
-  if (p.split('/').pop().startsWith('~$') || /\/KaTuro Outputs\//i.test(p) || /\/Attendance\//i.test(p)) return false;
   // A listed class record is always checked. The older-output exception holds only for a file the log
   // names itself: a file put later into a class folder that moved whole is not one of those outputs.
-  if (isClassRecordPath(p)) return true;
-  return !fileCameFrom(p, 'Records/Test Encoder');
+  return isRecordCandidate(p, { excludeOldOutputs: false }) && (isClassRecordPath(p) || isRecordCandidate(p));
+}
+
+/**
+ * An Excel file in 6. Score Sheets that may be a class record: not the Class Record Template (or any file
+ * in its folder), an Excel lock file, KaTuro's own outputs, an attendance file, nor (excludeOldOutputs)
+ * one of the Test Encoder's older outputs the move log names. The records rule's gate checks every one;
+ * recordDetect.js reads them to tell a class record by its cells.
+ */
+export function isRecordCandidate(path, { excludeOldOutputs = true } = {}) {
+  const p = String(path || '').replace(/\\/g, '/');
+  if (!isInRecords(p) || isUnder(p, RECORD_TEMPLATE_DIR) || !/\.(xlsx|xlsm)$/i.test(p)) return false;
+  if (p.split('/').pop().startsWith('~$') || /\/KaTuro Outputs\//i.test(p) || /\/Attendance\//i.test(p)) return false;
+  return !excludeOldOutputs || !fileCameFrom(p, 'Records/Test Encoder');
 }
 
 /** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */

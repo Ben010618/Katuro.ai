@@ -115,7 +115,8 @@ export const AGENT_RULES = {
       { key: 'names', type: 'locked', label: 'Never guesses a learner', text: 'An unclear name stops and asks you.' },
     ],
     saves: [
-      { key: 'sheets', type: 'classFiles', label: "Each class's score sheet", text: 'Browse for the file each class\'s scores go into (e.g. Grade 10 - Dao Record Sheet), or make one from the ready Score Sheet Template. None chosen: you pick one when recording.', accept: /\.xlsx$/i, default: {} },
+      { key: 'template', type: 'file', label: 'Your class record template', text: 'The Excel file "Make one" copies for a class. None chosen: the ready Class Record Template (DepEd Order No. 15, s. 2026) in 6. Score Sheets › Class Record Template.', accept: /\.xlsx$/i, default: '' },
+      { key: 'sheets', type: 'classFiles', label: "Each class's score sheet", text: 'Browse for the file each class\'s scores go into (e.g. Grade 10 - Dao Record Sheet), or make one from your class record template. None chosen: you pick one when recording.', accept: /\.xlsx$/i, default: {} },
       { key: 'record', type: 'info', label: 'Or your E-Class Record in 6. Score Sheets' },
       ownFolder('test-encoder'),
     ],

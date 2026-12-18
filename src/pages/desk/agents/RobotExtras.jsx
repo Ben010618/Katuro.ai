@@ -3,7 +3,7 @@ import { FileText, FolderSearch, X, Search, CalendarClock, Plus, StickyNote, Fil
 import { useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree } from '../../../services/localFileSystem';
-import { NOTES_MAX, isScoreSheetTemplate } from '../../../services/desk/agents/agentRules';
+import { NOTES_MAX, isScoreSheetTemplate, resolveRules } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { makeScoreSheetFor } from '../../../services/desk/records/scoreSheets';
 import { teacherInfo } from '../../../services/teacherInfo';
@@ -102,6 +102,7 @@ export function ClassFilesRule({ rule, value, onChange }) {
   const classes = useDeskStore((s) => s.myClasses);
   const handle = useDeskStore((s) => s.workspace?.handle);
   const refreshFiles = useDeskStore((s) => s.refreshFiles);
+  const agentRules = useDeskStore((s) => s.agentRules);
   const { user, profile } = useAuth();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -111,7 +112,8 @@ export function ClassFilesRule({ rule, value, onChange }) {
     setError('');
     try {
       const t = teacherInfo(profile, user);
-      const p = await makeScoreSheetFor(handle, c, classes, { about: { teacher: t.name, region: t.region, division: t.division, school: t.school, schoolId: t.schoolId } });
+      const template = resolveRules('test-encoder', agentRules).template; // the teacher's chosen template, else the ready one
+      const p = await makeScoreSheetFor(handle, c, classes, { template, about: { teacher: t.name, region: t.region, division: t.division, school: t.school, schoolId: t.schoolId } });
       await refreshFiles?.();
       set(c.id, p);
     } catch (e) {

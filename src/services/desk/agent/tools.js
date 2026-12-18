@@ -8,6 +8,7 @@
  * Grades, item statistics and absences are computed in code (depedGrading.js), never by the AI.
  */
 
+import { readClassRecord, findRecordColumn } from '../records/recordSheet.js';
 import { describeParsed } from '../readers/index.js';
 import { detectInSheets, detectScoreTable, detectAttendance, toResponseMatrix, toTotals, toComponentLearners } from '../readers/scoreSheet.js';
 import {
@@ -1087,6 +1088,18 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       const totals = toTotals(table);
       const { writeScoresIntoWorkbook, findNameColumn } = await import('../generators/fillTemplates.js');
       const targetBytes = await ctx.readBytes(targetPath);
+      // A class record's column by its name ("WW3", "Written Work 3", "ST 1", "Term Exam") on the sheet scores
+      // go into (with no sheet named: the CURRENT TERM's sheet of a record with a sheet per term).
+      let column = targetColumn;
+      if (!sheetName && !/^[A-Z]{1,3}$/.test(String(targetColumn).trim())) {
+        try {
+          const rec = readClassRecord(await ctx.readParsed(targetPath));
+          const col = rec.error ? null : findRecordColumn(rec, targetColumn);
+          if (col) column = col.cell;
+        } catch {
+          // not a class record: the column by its heading, as before
+        }
+      }
       // The learners' name column: the one with names under it (never "SCHOOL NAME:", "Student No." or an LRN column).
       const nameCol = nameColumn || (await findNameColumn(targetBytes, sheetName)) || 'B';
       report(`Typing ${totals.learners.length} scores into ${targetPath}…`);
@@ -1094,7 +1107,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
         sheetName,
         nameColumn: nameCol,
         startRow,
-        targetColumn,
+        targetColumn: column,
         scores: totals.learners.map((l) => ({ name: l.name, score: l.score })),
         overwrite,
       });

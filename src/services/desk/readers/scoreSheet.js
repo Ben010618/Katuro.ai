@@ -88,9 +88,12 @@ function hasNumberSequence(row) {
   return false;
 }
 
+/** True when the row has an E-Class Record's column labels (WW 1, PT 1, Written Works…). */
+const hasComponentLabels = (row) => Boolean(row) && row.some((v) => /^(ww|pt)\s*#?\s*\d+$|^(written|performance)\b/i.test(str(v)));
+
 // ---------------------------------------------------------------- header / name column
 
-function findNameHeader(rows) {
+function findNameHeader(rows, minLearners = 2) {
   const limit = Math.min(rows.length, HEADER_SCAN_ROWS);
   for (let r = 0; r < limit; r++) {
     const row = rows[r] || [];
@@ -103,6 +106,8 @@ function findNameHeader(rows) {
         if (looksLikeName(rows[k]?.[c])) names += 1;
       }
       if (names >= 2) return { headerRow: r, nameCol: c };
+      // Fewer names (a known class record being prepared): only with the record's columns beside or under it.
+      if (minLearners < 2 && [row, rows[r + 1]].some((x) => hasNumberSequence(x) || hasComponentLabels(x))) return { headerRow: r, nameCol: c };
     }
   }
   return null;
@@ -133,8 +138,8 @@ function findNameColumnByData(rows) {
 }
 
 /** Works out header geometry: label row (numbers/WW1…), optional group row above, name parts. */
-function headerLayout(rows) {
-  const byHeader = findNameHeader(rows);
+function headerLayout(rows, minLearners = 2) {
+  const byHeader = findNameHeader(rows, minLearners);
   const found = byHeader || findNameColumnByData(rows);
   if (!found) return null;
   const { headerRow: h } = found;
@@ -345,15 +350,16 @@ function mapMark(v) {
 /**
  * Finds a learner score table in sheet rows.
  * Mode priority: 'components' (ECR WW/PT/QA) > 'items' (≥3 per-item columns) > 'totals'.
- * Returns null when fewer than 2 learners are found.
+ * Returns null when fewer than minLearners (2) learners are found; a known class record layout (the Class
+ * Record Template) passes 0, so one being prepared is read too.
  */
-export function detectScoreTable(rows) {
+export function detectScoreTable(rows, { minLearners = 2 } = {}) {
   if (!Array.isArray(rows) || rows.length < 3) return null;
-  const layout = headerLayout(rows);
+  const layout = headerLayout(rows, minLearners);
   if (!layout) return null;
   const notes = [];
   const { learners, hpsRowIndex, keyRowIndex, afterBreak } = scanRows(rows, layout, notes);
-  if (learners.length < 2) return null;
+  if (learners.length < minLearners) return null;
 
   const labels = columnLabels(rows, layout).filter((info) => info.col > layout.nameColMax && info.col !== layout.genderCol);
   const hpsRow = hpsRowIndex !== null ? rows[hpsRowIndex] || [] : [];

@@ -114,12 +114,13 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   }
 
-  async function load(path) {
+  // sheet: read that sheet (an undo, on the sheet its recording wrote); else the record's current term.
+  async function load(path, { sheet = '' } = {}) {
     const files = await recordFiles();
     const f = files.find((x) => x.path === path);
     if (!f) throw new RequestError('That class record is not in your 6. Score Sheets folder any more. Refresh the list.', 'NOT_FOUND');
     const bytes = await readFileBytes(handle, f.source);
-    const record = readClassRecord(await readDocument({ bytes, name: f.source.split('/').pop() }));
+    const record = readClassRecord(await readDocument({ bytes, name: f.source.split('/').pop() }), sheet ? { sheet } : undefined);
     return { file: f, bytes, record };
   }
 
@@ -190,6 +191,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
         at: now(),
         device: device?.name || 'Phone',
         path: file.path,
+        sheet: rec.sheet, // the sheet written (a term's sheet): the undo goes back to it
         class: classNameOfRecord(file.name),
         column: col.key,
         columnLabel: col.label,
@@ -235,7 +237,8 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const entry = history.all().find((e) => e.id === id);
     if (!entry) throw new RequestError('That recording is not in the history any more.', 'NOT_FOUND');
     if (entry.undoneAt) return { ok: true, already: true };
-    const { file, bytes, record: rec } = await load(entry.path);
+    // On the sheet the recording wrote (an older entry has none: the record's current sheet, as before).
+    const { file, bytes, record: rec } = await load(entry.path, { sheet: entry.sheet || '' });
     if (rec.error) throw new RequestError(rec.error, 'NOT_A_RECORD');
     const col = rec.columns.find((c) => c.key === entry.column);
     if (!col) throw new RequestError(`${entry.columnLabel} is no longer in ${file.name}.`, 'NO_COLUMN');
@@ -250,7 +253,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     if (edits.length) await writeRecord(file, bytes, edits);
     history.update(id, { undoneAt: now(), undoneBy: device?.name || 'Phone' });
     // Every score of the column taken back: its test no longer counts in the learner log.
-    await forgetColumnProgress(file.path, entry.column);
+    await forgetColumnProgress(file.path, entry.column, entry.sheet || '');
     return { ok: true, restored: edits.length, class: entry.class, column: entry.columnLabel };
   }
 
@@ -259,9 +262,9 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * (so sheets a phone sends later do not put them back), and they leave the class's learner log.
    * Best effort: the undo itself is done.
    */
-  async function forgetColumnProgress(recordPath, columnKey) {
+  async function forgetColumnProgress(recordPath, columnKey, sheet = '') {
     try {
-      const left = (await load(recordPath)).record.scores?.[columnKey] || {};
+      const left = (await load(recordPath, { sheet })).record.scores?.[columnKey] || {};
       if (Object.keys(left).length) return;
       for (const { test, quiz } of await listTests({ paths: (await allFiles()).map((f) => f.path), readText })) {
         if (quiz.recordedAt && quiz.recordPath === recordPath && quiz.column === columnKey) {

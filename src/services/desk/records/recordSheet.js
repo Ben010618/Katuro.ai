@@ -9,6 +9,8 @@
  * The rule (classRecords.js): learners are matched by LRN only, and nothing is recorded
  * into a record that is not ready (full name + 12-digit LRN for every learner).
  */
+import { headerOf } from './recordDetect.js';
+import { currentTermOf, termSheetName } from './currentTerm.js';
 import { detectScoreTable } from '../readers/scoreSheet.js';
 import { indexToCol } from '../docmap/addr.js';
 import { checkClassList, cleanLrn } from './classRecords.js';
@@ -17,7 +19,6 @@ const COMPONENTS = [['ww', 'Written Work'], ['pt', 'Performance Task'], ['qa', '
 // DO 015 s.2026: the Examinations (Summative Tests 1 and 2, the Term Exam) in the Quarterly Assessment's place.
 const EXAMS = [[/^(st|summative\s*tests?)\s*#?\s*1$/i, 'Summative Test 1'], [/^(st|summative\s*tests?)\s*#?\s*2$/i, 'Summative Test 2'], [/^(te|term\s*exam(ination)?)$/i, 'Term Exam']];
 const examLabelOf = (header) => EXAMS.find(([re]) => re.test(String(header || '').trim()))?.[1] || '';
-const TERM_LABEL = /^current\s+term:?$/i;
 const LRN_HEADER = /^\s*(lrn|learner'?s?\s+reference\s+(no\.?|number))\s*$/i;
 const HEADER_SCAN_ROWS = 15;
 
@@ -64,39 +65,33 @@ export function findRecordColumn(record, text) {
   return /^(ww|pt|qa)\d{1,2}$/.test(k) ? record.columns.find((c) => c.key === k) || null : null;
 }
 
-/**
- * The term whose sheet scores go into: the workbook's CURRENT TERM (the Class Record Template's
- * Summary sheet), or 0 when it has none. parsed = readDocument(...) of an .xlsx.
- */
-export function currentTermOf(parsed) {
-  for (const sheet of parsed?.sheets || []) {
-    for (const row of (sheet.rows || []).slice(0, 8)) {
-      const i = (row || []).findIndex((v) => TERM_LABEL.test(String(v ?? '').trim()));
-      if (i < 0) continue;
-      const v = row.slice(i + 1).find((x) => x !== null && x !== undefined && String(x).trim() !== '');
-      const n = Number(v);
-      if ([1, 2, 3].includes(n)) return n;
-    }
-  }
-  return 0;
-}
+export { currentTermOf };
+
+export const NO_LEARNERS_YET = 'This class record has no learners yet. Type their names (and LRNs) in Term 1 first.';
 
 /**
- * parsed = readDocument(...) of an .xlsx
+ * parsed = readDocument(...) of an .xlsx; options { term, sheet } (see below)
  * → { sheet, learners: [{ row, name, lrn, sex }], columns: [{ key, component, componentLabel, n, label, cell (column letter), hps, hpsCell, filled }],
  *     scores: { [key]: { [lrn]: number } }, ready, problems }
  *   or { error } when no E-Class Record table is found.
  * Rows are Excel row numbers (1-based).
  */
-export function readClassRecord(parsed, { term = currentTermOf(parsed) } = {}) {
-  // A record with a sheet per term (the Class Record Template): the current term's sheet first.
-  const sheets = [...(parsed?.sheets || [])];
-  const termSheet = term ? sheets.find((s) => new RegExp(`^term\\s*${term}$`, 'i').test(String(s.name || '').trim())) : null;
+export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: only = '' } = {}) {
+  // A record with a sheet per term (the Class Record Template): the current term's sheet first. sheet: that
+  // sheet only (an undo goes back to the sheet its recording wrote).
+  const all = parsed?.sheets || [];
+  const sheets = only && all.some((s) => s.name === only) ? all.filter((s) => s.name === only) : [...all];
+  const termName = termSheetName(sheets.map((s) => s.name), term);
+  const termSheet = termName ? sheets.find((s) => s.name === termName) : null;
   if (termSheet) sheets.sort((a, b) => (a === termSheet ? -1 : b === termSheet ? 1 : 0));
   for (const sheet of sheets) {
     const rows = sheet.rows || [];
-    const table = detectScoreTable(rows);
+    // A term sheet with the class record's header (the Class Record Template) is read with any number of
+    // learners, so one just made (or with 1 or 2 learners) is not mistaken for another file.
+    const known = /^term\s*\d$/i.test(String(sheet.name || '').trim()) && Boolean(headerOf({ sheets: [sheet] }));
+    const table = detectScoreTable(rows, known ? { minLearners: 0 } : undefined);
     if (!table || table.mode !== 'components') continue;
+    if (!table.learners.length) return { error: NO_LEARNERS_YET };
     const lrnCol = findLrnColumn(rows, table);
     const learners = table.learners.map((l) => ({
       row: l.row + 1,

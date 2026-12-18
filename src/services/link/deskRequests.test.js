@@ -216,6 +216,28 @@ describe('history and undo of phone recordings', () => {
   });
 });
 
+describe('undo on a record with a sheet per term (the Class Record Template)', () => {
+  it('goes back to the sheet the recording wrote, after the current term moved on', async () => {
+    const { buildClassRecordTemplate, fillClassRecord } = await import('../desk/generators/classRecordTemplate.js');
+    const path = '6. Score Sheets/Grade 6 - Rizal - Science.xlsx';
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    ws.handle.saveVirtualFile(path, await fillClassRecord(await buildClassRecordTemplate(), { meta: { gradeSection: 'Grade 6 - Rizal', subject: 'Science' }, learners: LEARNERS.map((l) => ({ ...l, sex: l.gender })) }));
+    const ask = createDeskRequestHandler({ handle: ws.handle });
+    await ask('record', { id: 't1', path, column: 'ww1', hps: 20, scores: [{ lrn: '136512340001', score: 18 }] });
+    // The teacher moves on to Term 2 (Summary › Current Term) in Excel.
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(await readFileBytes(ws.handle, path)));
+    wb.getWorksheet('Summary').getCell('C3').value = 2;
+    ws.handle.saveVirtualFile(path, new Uint8Array(await wb.xlsx.writeBuffer()));
+    expect(await ask('undo', { id: 't1' })).toMatchObject({ ok: true, restored: 2 });
+    const after = new ExcelJS.Workbook();
+    await after.xlsx.load(Buffer.from(await readFileBytes(ws.handle, path)));
+    expect(after.getWorksheet('Term 1').getCell('D12').value).toBeNull(); // Term 1's score taken back
+    expect(after.getWorksheet('Term 1').getCell('D10').value).toBeNull(); // and the HPS it set
+  });
+});
+
 describe('attendance by tap', () => {
   const ATT = '6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx';
 

@@ -4,6 +4,7 @@
  */
 
 import { toUint8, interop } from './shared.js';
+import { currentTermOf, termSheetName } from '../records/currentTerm.js';
 
 // ── Word templates ───────────────────────────────────────────────────────────
 
@@ -160,6 +161,22 @@ function looksLikePersonName(text) {
   return t.includes(',') || t.split(/\s+/).length >= 2;
 }
 
+/**
+ * The sheet a writer works on: the one named, else the CURRENT TERM's sheet of a record with a sheet per term
+ * (the Class Record Template: Summary › Current Term 2 → "Term 2"), else the first.
+ */
+function sheetOf(wb, sheetName) {
+  const named = sheetName ? wb.getWorksheet(sheetName) : null;
+  if (named) return named;
+  const first = wb.worksheets.map((ws) => ({ name: ws.name, rows: Array.from({ length: Math.min(8, ws.rowCount) }, (_, r) => {
+    const row = [];
+    ws.getRow(r + 1).eachCell({ includeEmpty: false }, (cell, c) => { if (!cell.isMerged || cell.master === cell) row[c - 1] = cellText(cell); });
+    return Array.from(row, (v) => v ?? '');
+  }) }));
+  const term = termSheetName(wb.worksheets.map((ws) => ws.name), currentTermOf({ sheets: first }));
+  return (term && wb.getWorksheet(term)) || wb.worksheets[0];
+}
+
 async function loadWorkbook(bytes) {
   const ExcelJS = interop(await import('exceljs'));
   const wb = new ExcelJS.Workbook();
@@ -199,7 +216,7 @@ const NOT_LEARNERS = /school|teacher|adviser|principal|subject|section|division|
  */
 export async function findNameColumn(workbookBytes, sheetName) {
   const wb = await loadWorkbook(workbookBytes);
-  const ws = (sheetName && wb.getWorksheet(sheetName)) || wb.worksheets[0];
+  const ws = sheetOf(wb, sheetName);
   if (!ws) return null;
   const last = Math.min(ws.rowCount, 1000);
   const namesIn = (col, fromRow) => {
@@ -233,7 +250,7 @@ export async function findNameColumn(workbookBytes, sheetName) {
 export async function findWorkbookColumns(workbookBytes, sheetName) {
   const wb = await loadWorkbook(workbookBytes);
   const sheets = wb.worksheets.map((w) => w.name);
-  const ws = (sheetName && wb.getWorksheet(sheetName)) || wb.worksheets[0];
+  const ws = sheetOf(wb, sheetName);
   const headers = [];
   if (ws) {
     for (let r = 1; r <= Math.min(15, ws.rowCount); r++) {
@@ -256,7 +273,7 @@ export async function writeScoresIntoWorkbook(workbookBytes, {
   sheetName, nameColumn = 'B', startRow, targetColumn, scores = [], overwrite = false,
 } = {}) {
   const wb = await loadWorkbook(workbookBytes);
-  const ws = (sheetName && wb.getWorksheet(sheetName)) || wb.worksheets[0];
+  const ws = sheetOf(wb, sheetName);
   if (!ws) throw new Error('Workbook has no worksheets.');
   const nameCol = resolveColumn(ws, nameColumn);
   if (!nameCol) throw new Error(`Name column "${nameColumn}" not found.`);
@@ -331,7 +348,7 @@ function isBlankLike(value) {
  */
 export async function fillColumnsInWorkbook(workbookBytes, { sheetName, nameColumn = 'B', columns = [], averageColumn = null } = {}) {
   const wb = await loadWorkbook(workbookBytes);
-  const ws = (sheetName && wb.getWorksheet(sheetName)) || wb.worksheets[0];
+  const ws = sheetOf(wb, sheetName);
   if (!ws) throw new Error('Workbook has no worksheets.');
   const nameCol = resolveColumn(ws, nameColumn);
   if (!nameCol) throw new Error(`Name column "${nameColumn}" not found.`);

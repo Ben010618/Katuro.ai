@@ -223,21 +223,20 @@ export default function KaTuroDeskPage() {
   useDeskScheduler({ user, profile, onOpenCanvas: openCanvas });
   // Talking with the persona (chat, bubble, Ctrl+Space) answers as the signed-in teacher.
   useEffect(() => { setTalkContext({ user, profile, onOpenCanvas: openCanvas }); }, [user, profile, openCanvas]);
-  // The Test Encoder's ready Score Sheet Template (6. Score Sheets › Class Record Template), made once if it is missing.
+  // The ready Class Record Template (6. Score Sheets › Class Record Template), put back at each start when it is missing.
   // And once (1.35): the saved settings' paths follow the files into the numbered folders, by the
   // KaTuro folder's move log (read first).
   useEffect(() => {
     const handle = workspace?.handle;
-    const rootPath = workspace?.rootPath;
     if (!handle?.katuroHome) return;
     loadFolderMoves(async (p) => new TextDecoder().decode(await readFileBytes(handle, p)))
       .catch(() => null)
       .then(() => useDeskStore.getState().moveSavedPaths(workspaceIdOf(useDeskStore.getState().workspace)));
     import('../../services/desk/records/scoreSheets')
-      .then(({ ensureClassRecordTemplate }) => ensureClassRecordTemplate(handle, { rootPath }))
+      .then(({ ensureClassRecordTemplate }) => ensureClassRecordTemplate(handle))
       .then((made) => { if (made) useDeskStore.getState().refreshFiles(); })
       .catch(() => { /* tried again next start */ });
-  }, [workspace?.handle, workspace?.rootPath]);
+  }, [workspace?.handle]);
   // "Hello Matt": listens for the wake phrase when the teacher turned it on (desktop app only).
   useEffect(() => startWakeController(), []);
   // The persona's voice on this computer (Piper) is downloaded once and loaded ahead, only for

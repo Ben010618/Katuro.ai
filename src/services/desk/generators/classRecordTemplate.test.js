@@ -11,7 +11,7 @@ import { buildClassRecordTemplate, fillClassRecord, TERM_SHEETS } from './classR
 import { computeTermGrade, transmuteAdjusted, termDescriptor, WEIGHT_GROUPS, weightGroupFor, ADJUSTED_TRANSMUTATION } from '../depedGrading.js';
 import { finalGrade } from '../knowledge/gradingRules.js';
 import { readDocument } from '../readers/index.js';
-import { readClassRecord, findRecordColumn, columnLabelOf, currentTermOf } from '../records/recordSheet.js';
+import { readClassRecord, findRecordColumn, columnLabelOf, currentTermOf, NO_LEARNERS_YET } from '../records/recordSheet.js';
 import { headerOf, classOfHeader, detectClassRecords, recordClassOf, sameClass, clearRecordDetection } from '../records/recordDetect.js';
 import { columnKeyFrom } from '../agent/testTools.js';
 
@@ -301,6 +301,14 @@ describe('the Class Record Template', () => {
     expect(await cells(asset)).toEqual(await cells(await buildClassRecordTemplate()));
   });
 
+  it('marks a score typed under a task with no HPS (conditional formatting on every score column)', async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await buildClassRecordTemplate());
+    const cf = wb.getWorksheet('Term 1').conditionalFormattings;
+    expect(cf.map((c) => c.ref)).toEqual(['D12:M51', 'D53:M92', 'Q12:Z51', 'Q53:Z92', 'AD12:AF51', 'AD53:AF92']);
+    expect(cf[0].rules[0].formulae).toEqual(['AND(D$10="",D12<>"")']);
+  });
+
   it('a copy for a class has its header and learners; too many learners is refused', async () => {
     const wb = await filled();
     const ws = wb.getWorksheet('Term 1');
@@ -338,6 +346,45 @@ describe('reading a class record made from the template', () => {
     expect(rec.sheet).toBe('Term 2');
     expect(rec.term).toBe(2);
     expect(rec.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Reyes, Pedro A.', 'Santos, Maria L.']);
+  });
+
+  it('a record just made (no learners) says so; one or two learners are read', async () => {
+    const empty = new ExcelJS.Workbook();
+    await empty.xlsx.load(await fillClassRecord(await buildClassRecordTemplate(), { meta: META, learners: [] }));
+    expect(readClassRecord(await parsedOf(empty))).toEqual({ error: NO_LEARNERS_YET });
+    expect(NO_LEARNERS_YET).toBe('This class record has no learners yet. Type their names (and LRNs) in Term 1 first.');
+    for (const n of [1, 2]) {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await fillClassRecord(await buildClassRecordTemplate(), { meta: META, learners: LEARNERS.slice(0, n) }));
+      const rec = readClassRecord(await parsedOf(wb));
+      expect(rec.error).toBeUndefined();
+      expect(rec.learners.map((l) => l.name)).toEqual(LEARNERS.slice(0, n).map((l) => l.name));
+      expect(rec.ready).toBe(true);
+    }
+  });
+
+  it('encode_scores types into the CURRENT TERM\'s sheet: Term 2, WW 3', async () => {
+    const wb = await filled();
+    wb.getWorksheet('Summary').getCell('C3').value = 2;
+    const target = new Uint8Array(await wb.xlsx.writeBuffer());
+    const SRC = 'Scores/Quiz.xlsx';
+    const TARGET = 'Other/Grade 6 - Rizal - Science.xlsx'; // outside 6. Score Sheets: no records gate here
+    let saved = null;
+    const ctx = {
+      masker: { addNames() {}, mask: (x) => x },
+      readBytes: async () => target,
+      readParsed: async (p) => (p === SRC
+        ? { sheets: [{ name: 'Quiz', rows: [['Name', 'Score'], ['Dela Cruz, Juan P.', 18], ['Reyes, Pedro A.', 15], ['Santos, Maria L.', 19]] }] }
+        : readDocument({ bytes: target, name: 'x.xlsx' })),
+      saveWorkingCopy: async (p, bytes) => { saved = bytes; return { name: p, inPlace: true, backups: [] }; },
+    };
+    const { TOOLS } = await import('../agent/tools.js');
+    await TOOLS.encode_scores.run({ sourcePath: SRC, targetPath: TARGET, targetColumn: 'WW 3' }, ctx, () => {});
+    const out = new ExcelJS.Workbook();
+    await out.xlsx.load(saved);
+    const t2 = out.getWorksheet('Term 2');
+    expect([t2.getCell('F12').value, t2.getCell('F13').value, t2.getCell('F53').value]).toEqual([18, 15, 19]);
+    expect(out.getWorksheet('Term 1').getCell('F12').value).toBeNull();
   });
 
   it('the exam names map to their columns for make_test', () => {

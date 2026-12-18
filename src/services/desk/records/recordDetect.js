@@ -11,9 +11,7 @@
  * workbooks found here. Reading is cached by path and the file's date and size.
  * Writing into any of them is still gated by mustBeReadyToRecord (fails closed).
  */
-import { isClassRecordPath, isInRecords, gradeLabel, parseClassRecordFileName } from './classRecords.js';
-import { RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
-import { fileCameFrom } from '../folderMoves.js';
+import { isClassRecordPath, isRecordCandidate, gradeLabel, parseClassRecordFileName } from './classRecords.js';
 
 const GRADE_SECTION = /^grade\s*(level)?\s*(&|and|\/|-)?\s*section$/i;
 const LEARNING_AREA = /^(learning\s*area|subject(\s*area)?|subject\s*taught)$/i;
@@ -72,17 +70,6 @@ export function classOfHeader({ gradeSection = '', subject = '' } = {}) {
   return { gradeLevel, section: m ? text(m[3]) : gs, subject: text(subject) };
 }
 
-/**
- * True for a file that may be a class record and is worth reading: an Excel file in 6. Score Sheets, not a
- * template, an Excel lock file, KaTuro's own outputs, an attendance file or the Test Encoder's older outputs.
- */
-export function mayBeClassRecord(path) {
-  const p = String(path || '').replace(/\\/g, '/');
-  if (!isInRecords(p) || isUnder(p, RECORD_TEMPLATE_DIR) || !/\.(xlsx|xlsm)$/i.test(p)) return false;
-  if (p.split('/').pop().startsWith('~$') || /\/KaTuro Outputs\//i.test(p) || /\/Attendance\//i.test(p)) return false;
-  return !fileCameFrom(p, 'Records/Test Encoder');
-}
-
 const cache = new Map(); // path → { stamp, found: { gradeLevel, section, subject } | null }
 const stampOf = (f) => `${f?.lastModified || ''}:${f?.size ?? ''}`;
 
@@ -107,7 +94,7 @@ export function classRecordOfParsed(parsed) {
  */
 export async function detectClassRecord(file, readParsed) {
   const f = typeof file === 'string' ? { path: file } : file;
-  if (!mayBeClassRecord(f?.path)) return null;
+  if (!isRecordCandidate(f?.path)) return null;
   const stamp = stampOf(f);
   const hit = cache.get(f.path);
   if (hit && hit.stamp === stamp && stamp !== ':') return hit.found;
@@ -131,7 +118,7 @@ export async function detectClassRecords(files, readParsed) {
   for (const file of files || []) {
     const path = typeof file === 'string' ? file : file?.path;
     const named = isClassRecordPath(path);
-    const byCells = readParsed && mayBeClassRecord(path) ? await detectClassRecord(file, readParsed) : null;
+    const byCells = readParsed && isRecordCandidate(path) ? await detectClassRecord(file, readParsed) : null;
     if (named || byCells) out.push(path);
   }
   return out;
