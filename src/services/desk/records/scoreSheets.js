@@ -58,12 +58,19 @@ async function copyOfTemplate(handle, meta) {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await readFileBytes(handle, SCORE_SHEET_TEMPLATE));
     const ws = wb.worksheets[0];
-    // Next to its label: "Grade & Section:" and "Learning Area:" (rows 2 to 4), two cells to the right.
-    for (let r = 2; r <= 4; r++) {
+    // Next to its label (rows 2 to 6): two cells to the right as made, or the very next one when the
+    // teacher moved the value there.
+    const fill = (r, col, value) => {
+      const near = ws.getCell(r, col + 1);
+      const far = ws.getCell(r, col + 2);
+      const nearUsed = String(near.text || '').trim() && !near.isMerged;
+      (nearUsed && !String(far.text || '').trim() ? near : far).value = value;
+    };
+    for (let r = 2; r <= 6; r++) {
       ws.getRow(r).eachCell((cell, col) => {
-        const label = String(cell.value || '').trim().toLowerCase();
-        if (label === 'grade & section:') ws.getCell(r, col + 2).value = meta.gradeSection;
-        if (label === 'learning area:') ws.getCell(r, col + 2).value = meta.subject;
+        const label = String(cell.text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (/^grade ?(&|and|\/) ?section:?$/.test(label)) fill(r, col, meta.gradeSection);
+        if (/^(learning area|subject):?$/.test(label)) fill(r, col, meta.subject);
       });
     }
     return new Uint8Array(await wb.xlsx.writeBuffer());

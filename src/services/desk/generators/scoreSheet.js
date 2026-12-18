@@ -127,7 +127,7 @@ export function scoreSheetLayout(map) {
     }
     // The learners' rows: numbered (No.) from the first; a line typed below (a signature) is not one.
     let lastRow = FIRST;
-    while (lastRow < (s.maxRow || FIRST) && /^\d+$/.test(at(`A${lastRow + 1}`))) lastRow += 1;
+    while (lastRow < (s.maxRow || FIRST) && /^\d+\.?$/.test(at(`A${lastRow + 1}`))) lastRow += 1;
     return {
       docType: 'class_record', title: 'Score Sheet', confidence: 1, fields: [],
       tables: [{ id: 'scores', purpose: 'scores', location: { sheet: s.name, firstRow: FIRST, lastRow }, nameColumn: 'C', columns }],

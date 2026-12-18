@@ -129,3 +129,26 @@ describe('the Score Sheet as the teacher changes it', () => {
     expect(await ensureScoreSheetTemplate(b.handle, { rootPath: 'c:/katuro', storage })).toBe(false);
   });
 });
+
+describe('a class sheet from a template the teacher rearranged', () => {
+  it('fills the cell next to a label the teacher moved, and a "Subject:" label', async () => {
+    const { createVirtualWorkspace, readFileBytes } = await import('../../localFileSystem');
+    const { makeScoreSheetFor } = await import('../records/scoreSheets');
+    const home = createVirtualWorkspace('KaTuro');
+    home.handle.katuroHome = true;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await buildScoreSheetWorkbook());
+    const ws = wb.getWorksheet('Score Sheet');
+    Object.assign(ws.getCell('A3'), { value: 'Grade/Section' });
+    ws.getCell('B3').value = '____';
+    ws.getCell('C3').value = null;
+    ws.getCell('G3').value = 'Subject:';
+    home.handle.saveVirtualFile('Score Sheets/Score Sheet Template.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
+    const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
+    const copy = new ExcelJS.Workbook();
+    await copy.xlsx.load(await readFileBytes(home.handle, await makeScoreSheetFor(home.handle, dao, [dao])));
+    const out = copy.getWorksheet('Score Sheet');
+    expect(out.getCell('B3').value).toBe('Grade 10 - Dao');
+    expect(out.getCell('I3').value).toBe('Science');
+  });
+});
