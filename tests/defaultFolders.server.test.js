@@ -470,6 +470,8 @@ describe('Phone levels of the robots\' output folders', () => {
     expect(access.levelFor({}, key('5. Checked Papers'))).toBe('add');
     expect(access.levelFor({ access: { 'home:5. checked papers': 'view' } }, key('5. Checked Papers'))).toBe('view');
     expect(access.levelFor({ access: { 'home:checked papers': 'view' } }, key('5. Checked Papers'))).toBe('view');
+    expect(access.levelFor({ access: { 'home:records': 'view' } }, key('5. Checked Papers'))).toBe('view'); // Records set: a choice
+    expect(access.levelFor({ access: { 'home:records': 'full' } }, key('5. Checked Papers'))).not.toBe('hidden');
     expect(access.levelFor({}, key('6. Score Sheets'))).toBe('view');
     expect(access.levelFor({}, key('7. Intervention Plans'))).toBe('view');
     // Records hidden → the class records (6. Score Sheets) and the learner progress (7. Intervention Plans) stay hidden.

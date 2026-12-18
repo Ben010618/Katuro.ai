@@ -71,7 +71,7 @@ export default function PhoneApp() {
   const [online, setOnline] = useState(null); // null = checking, true, false
   const [deskOld, setDeskOld] = useState(false); // KaTuroDesk older than 1.35 (no scanner)
   const [deskNote, setDeskNote] = useState(''); // why KaTuroDesk refused (e.g. another account signed in there)
-  const [, setOutboxVersion] = useState(0); // bumped after batches are sent: the waiting list is drawn again
+  const [outboxVersion, setOutboxVersion] = useState(0); // bumped after each try to send: the waiting lists are drawn again
   const [update, setUpdate] = useState(null); // a newer KaTuro App (appUpdate.js)
   // PIN lock: locked when the app opens and after 5 minutes away (appLock.js).
   const [locked, setLocked] = useState(() => hasPin());
@@ -171,11 +171,9 @@ export default function PhoneApp() {
         setOnline(true);
         setDeskNote('');
         setDeskOld(old);
-        if (!old) {
-          const r = await sendBatches(client);
-          if (alive && (r.sent.length || r.failed.length)) setOutboxVersion((v) => v + 1);
-        }
+        if (!old) await sendBatches(client);
         await sendLegacy(client);
+        if (alive) setOutboxVersion((v) => v + 1);
       } catch (err) {
         if (!alive) return;
         if (err.code === 'UNREACHABLE' || err.code === 'OTHER_ACCOUNT' || err.code === 'DESK_STARTING') setOnline(false);
@@ -271,6 +269,7 @@ export default function PhoneApp() {
                 online={online}
                 deskOld={deskOld}
                 paused={pinScreen}
+                outboxVersion={outboxVersion}
                 onQueued={() => { setOutboxVersion((v) => v + 1); tryRef.current(); }}
               />
             )}

@@ -277,13 +277,16 @@ describe('the scanner (KaTuro App 3) on KaTuroDesk: book and scanResults', () =>
     };
     const first = await ask('scanResults', batch, phone);
     const folder = '5. Checked Papers/Grade 7 Rizal - Quiz 1';
-    expect(first).toEqual({ ok: true, repeated: false, folder, resultsPath: `${folder}/KaTuro scan results.json` });
+    expect(first).toEqual({ ok: true, repeated: false, keyChanged: false, folder, resultsPath: `${folder}/KaTuro scan results.json` });
     const check = await text(ws, T.replace(QUIZ_FILE, CHECK_FILE));
     expect(Object.keys(check.sheets)).toEqual(['phone:p1:Scan 001-a']);
     let saved = await text(ws, first.resultsPath);
     expect(saved.test).toMatchObject({ path: T, title: 'Quiz 1', recordPath: record, column: 'ww1' });
-    expect(saved.uploads).toEqual([expect.objectContaining({ uploadId: 'batch-00001', device: 'Phone', recordedAt: null, results: [{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001', score: 3, sheet: 'Scan 001' }] })]);
-    expect(onResults).toHaveBeenCalledWith({ testPath: T, resultsPath: first.resultsPath, uploadId: 'batch-00001' });
+    expect(saved.uploads).toEqual([expect.objectContaining({ uploadId: 'batch-00001', device: 'Phone', recordedAt: null, results: [{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001', score: 3, sheet: 'Scan 001', photo: '' }] })]);
+    expect(onResults).toHaveBeenCalledWith({ testPath: T, resultsPath: first.resultsPath, uploadId: 'batch-00001', keyChanged: false });
+    expect(check.checkedFolder).toBe(folder);
+    // The book now says who is checked already (Juan's sheet, Maria absent): the phone never counts them absent again.
+    expect((await ask('book', { path: record })).tests[0].done).toEqual([1, 2]);
 
     // Sent again (the phone did not hear the answer): kept once, nothing recorded.
     expect(await ask('scanResults', batch, phone)).toMatchObject({ ok: true, repeated: true });
@@ -291,5 +294,47 @@ describe('the scanner (KaTuro App 3) on KaTuroDesk: book and scanResults', () =>
     expect(saved.uploads).toHaveLength(1);
     expect(onResults).toHaveBeenCalledTimes(1);
     await expect(ask('scanResults', { ...batch, uploadId: 'batch-00002', results: [{ n: 7, score: 1 }] }, phone)).rejects.toMatchObject({ code: 'INVALID' });
+    // An absent learner must be one of the test's learners (number, LRN and name agree).
+    await expect(ask('scanResults', { ...batch, uploadId: 'batch-00003', results: [], absent: [{ n: 2, name: 'Someone Else', lrn: '999999999999' }] }, phone)).rejects.toMatchObject({ code: 'INVALID' });
+  });
+
+  it("KaTuroDesk's key is the truth: a batch scored with an older key on the phone is scored again and marked", async () => {
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    const record = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
+    ws.handle.saveVirtualFile(record, await buildClassRecordWorkbook({ meta: { subject: 'Science', school: 'Rizal NHS' }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: learners.map((l, i) => ({ ...l, gender: i ? 'F' : 'M' })), withLrn: true }));
+    const ask = createDeskRequestHandler({ handle: ws.handle, now: () => Date.parse('2026-12-19T08:00:00Z') });
+    const T = (await ask('testCreate', { recordPath: record, title: 'Quiz 5', column: 'ww1', items: 5, choices: 4, paper: 'a4', perPage: 4 })).test.path;
+    await ask('testKey', { path: T, key: ['A', 'B', 'C', 'D', 'C'] }); // item 5 is C on KaTuroDesk
+    const answers = { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'B' }; // the phone's older key had item 5 = B: 5 there, 4 here
+    const res = await ask('scanResults', {
+      path: T, uploadId: 'batch-key-01', keyText: 'ABCDB',
+      sheets: { 'Scan 001-a': { ok: true, number: 1, answers } }, decisions: {},
+      results: [{ n: 1, score: 5, sheet: 'Scan 001', photo: 'Scan 001-a' }], absent: [], notInRecord: [],
+    }, { id: 'p1', name: 'Phone' });
+    expect(res.keyChanged).toBe(true);
+    const saved = await text(ws, res.resultsPath);
+    expect(saved.uploads[0]).toMatchObject({ keyChanged: true, keyText: 'ABCDB', testPath: T, results: [{ n: 1, score: 4, phoneScore: 5 }] });
+  });
+
+  it('two older tests with one name get their own folders in 5. Checked Papers, always the same', async () => {
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    const A = `4. Tests/Grade 7 - Rizal - Science/Quiz 1/${QUIZ_FILE}`;
+    const B = `Lessons/Tests/Grade 7 - Rizal - Science/Quiz 1/${QUIZ_FILE}`;
+    for (const p of [A, B]) {
+      ws.handle.saveVirtualFile(p, JSON.stringify(newQuiz({ title: 'Quiz 1', items: 4, choices: 4, paper: 'a4', perPage: 4, learners, className: 'Grade 7 - Rizal - Science' }).quiz));
+    }
+    const ask = createDeskRequestHandler({ handle: ws.handle, now: () => Date.parse('2026-12-19T08:00:00Z') });
+    const phone = { id: 'p1', name: 'Phone' };
+    const send = (path, uploadId) => ask('scanResults', { path, uploadId, sheets: {}, decisions: {}, results: [{ n: 1, score: 2 }], absent: [], notInRecord: [] }, phone);
+    const a = await send(A, 'batch-a-0001');
+    const b = await send(B, 'batch-b-0001');
+    expect(a.folder).toBe('5. Checked Papers/Grade 7 - Rizal - Science - Quiz 1');
+    expect(b.folder).toBe('5. Checked Papers/Grade 7 - Rizal - Science - Quiz 1 (2)');
+    expect((await send(A, 'batch-a-0002')).folder).toBe(a.folder);
+    expect((await send(B, 'batch-b-0002')).folder).toBe(b.folder);
+    expect((await text(ws, a.resultsPath)).uploads.map((u) => u.testPath)).toEqual([A, A]);
+    expect((await text(ws, b.resultsPath)).uploads.map((u) => u.testPath)).toEqual([B, B]);
   });
 });

@@ -4,8 +4,9 @@ import BubbleLiveScan from './BubbleLiveScan';
 import ScanReview from './ScanReview';
 import {
   batchOf, bookOf, chooseBook, chosenBook, isOffline, keptBooks, loadBook, matchTestByCode, newSheetId, queueBatch, queuedBatches,
-  refusalText, saveScan, scanOf, scanReview, testChip, UPDATE_DESK,
+  refusalText, removeBatch, retryBatch, saveScan, scanOf, scanReview, sentOf, testChip, UPDATE_DESK,
 } from '../../services/link/scanBooks';
+import { legacyRefused, removeLegacy } from '../../services/link/legacyPhone';
 
 const day = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 const FULL = 'This phone’s storage is full, so the last sheets are not kept if you leave. Send what you have now.';
@@ -73,9 +74,10 @@ function BookPicker({ client, deskOld, onPick, onCancel }) {
  * The scanner's home: the chosen Record Book, Start scanning, then the review and Send. A sent batch
  * waits on the phone until KaTuroDesk is on the same Wi-Fi (scanBooks.sendBatches, started by PhoneApp).
  *   online: KaTuroDesk answered (null = checking)   deskOld: KaTuroDesk is older than 1.35
- *   paused: the PIN screen is up (the camera closes)   onQueued(): a batch was kept to send
+ *   paused: the PIN screen is up (the camera closes)   onQueued(): a batch was kept (or freed) to send
+ *   outboxVersion: bumped after each try to send (the waiting and refused lists are read again)
  */
-export default function ScanHome({ client, online, deskOld, paused, onQueued }) {
+export default function ScanHome({ client, online, deskOld, paused, outboxVersion = 0, onQueued }) {
   const [bookPath, setBookPath] = useState(() => chosenBook());
   const [book, setBook] = useState(() => (chosenBook() ? bookOf(chosenBook()) : null));
   const [picking, setPicking] = useState(() => !chosenBook() || !bookOf(chosenBook()));
@@ -87,13 +89,26 @@ export default function ScanHome({ client, online, deskOld, paused, onQueued }) 
   const scanRef = useRef(scan);
   const [full, setFull] = useState(false);
   const [done, setDone] = useState('');
+  const [, setChanged] = useState(0); // a batch removed on this screen
+  const [olderRefused, setOlderRefused] = useState([]); // what the App 2 left that KaTuroDesk refused
+  useEffect(() => {
+    let alive = true;
+    legacyRefused().then((list) => alive && setOlderRefused(list), () => {});
+    return () => { alive = false; };
+  }, [outboxVersion]);
 
   // The chosen book again from KaTuroDesk (new tests, keys, learners) whenever it answers.
   useEffect(() => {
     if (!online || !bookPath || picking || deskOld) return undefined;
     let alive = true;
     loadBook(client, bookPath).then(
-      (b) => { if (alive) { setBook(b); setNote(''); } },
+      (b) => {
+        if (!alive) return;
+        setBook(b);
+        setNote('');
+        // The test being scanned follows the refreshed book (a new answer key, learners already checked).
+        setActive((a) => (a ? b.tests.find((t) => t.test.path === a.test.path) || a : a));
+      },
       (err) => { if (alive && !isOffline(err)) setNote(refusalText(err)); },
     );
     return () => { alive = false; };
@@ -154,12 +169,16 @@ export default function ScanHome({ client, online, deskOld, paused, onQueued }) 
     return undefined;
   }, [book, open]);
 
-  const review = useMemo(() => (active ? scanReview(active.quiz, active.answerKey, scan.sheets, scan.decisions, book?.learners || [], scan.absent) : null), [active, scan, book]);
+  const review = useMemo(() => {
+    if (!active) return null;
+    const doneHere = [...sentOf(active.test.path), ...(active.done || [])];
+    return scanReview(active.quiz, active.answerKey, scan.sheets, scan.decisions, book?.learners || [], scan.absent, doneHere);
+  }, [active, scan, book]);
 
-  if (picking) {
+  // No book on the phone (none chosen yet, or it could not be kept): the picker, never an empty screen.
+  if (picking || !book) {
     return <BookPicker client={client} deskOld={deskOld} onCancel={book ? () => setPicking(false) : null} onPick={(p) => { setBookPath(p); setBook(bookOf(p)); setPicking(false); setActive(null); }} />;
   }
-  if (!book) return null;
 
   const scanner = scanning && !paused ? (
     <BubbleLiveScan
@@ -180,7 +199,7 @@ export default function ScanHome({ client, online, deskOld, paused, onQueued }) 
       keep({ decisions: { ...scanRef.current.decisions, [photo]: { ...before, ...change, at: Date.now(), answers: { ...(before.answers || {}), ...(change.answers || {}) } } } });
     };
     const send = () => {
-      const batch = batchOf(active.quiz, review, scan.sheets);
+      const batch = batchOf(active.quiz, review, scan.sheets, active.answerKey);
       if (!batch) return;
       const item = queueBatch({ path: active.test.path, title: active.test.title, sheets: scan.sheets, decisions: scan.decisions, batch });
       if (!item) { setFull(true); return; }
@@ -249,9 +268,45 @@ export default function ScanHome({ client, online, deskOld, paused, onQueued }) 
         <div className="nm-in space-y-1 rounded-2xl p-4 text-sm" role="status">
           <p className="font-semibold">{waiting.length} batch{waiting.length === 1 ? '' : 'es'} waiting to send</p>
           <p className="nm-muted text-xs">{online ? 'Sending to KaTuroDesk…' : 'They go to KaTuroDesk by themselves when this phone is on the same Wi-Fi.'}</p>
-          {refused.map((w) => <p key={w.uploadId} className="text-xs text-amber-900">{w.title}: {w.error}</p>)}
         </div>
       )}
+      {refused.map((w) => (
+        <div key={w.uploadId} role="alert" className="nm-in space-y-2 rounded-2xl p-4 text-sm">
+          <p className="font-semibold">{w.title}: not taken by KaTuroDesk</p>
+          <p className="text-xs text-amber-900">{w.error}</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => { retryBatch(w.uploadId); onQueued?.(); }} className="nm-sm nm-press rounded-xl px-3 py-2 text-xs font-semibold">Try again now</button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.confirm(`Remove this batch of ${w.title}? Its ${w.results?.length || 0} result(s) are not sent and are deleted from this phone.`)) return;
+                removeBatch(w.uploadId);
+                setChanged((n) => n + 1);
+              }}
+              className="nm-sm nm-press rounded-xl px-3 py-2 text-xs font-semibold text-red-700"
+            >
+              Remove this batch
+            </button>
+          </div>
+        </div>
+      ))}
+      {olderRefused.map((o) => (
+        <div key={o.id} role="alert" className="nm-in space-y-2 rounded-2xl p-4 text-sm">
+          <p className="font-semibold">From the older app: {o.label}</p>
+          <p className="text-xs text-amber-900">KaTuroDesk did not take it: {o.error}</p>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!window.confirm(`Remove “${o.label}” from this phone? It is not sent to KaTuroDesk.`)) return;
+              await removeLegacy(o.id);
+              setOlderRefused((list) => list.filter((x) => x.id !== o.id));
+            }}
+            className="nm-sm nm-press rounded-xl px-3 py-2 text-xs font-semibold text-red-700"
+          >
+            Remove
+          </button>
+        </div>
+      ))}
       {book.tests.length > 0 && (
         <ul className="space-y-1">
           {book.tests.map((t) => <li key={t.test.path} className="nm-muted text-xs">{testChip(t)}</li>)}

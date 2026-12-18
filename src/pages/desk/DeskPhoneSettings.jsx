@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { Folder, FolderPlus, Smartphone, ShieldCheck, Trash2, Wifi, X } from 'lucide-react';
 
+const SCAN_NOTICE = 'katuro-desk-scan-notice-v1';
+const SCANS_KEY = 'home:5. checked papers';
 const desk = () => (typeof window !== 'undefined' ? window.katuroDeskApi : undefined);
 
 function QrImage({ text }) {
@@ -39,6 +41,17 @@ function PhoneAccess({ api, status, onStatus }) {
   const [chosen, setChosen] = useState('');
   const [error, setError] = useState('');
   const device = devices.find((d) => d.id === chosen) || devices[0];
+  // 1.35, once: phones may now add the scanner's results to 5. Checked Papers (phoneAccess.cjs).
+  const [scanNotice, setScanNotice] = useState(() => { try { return !localStorage.getItem(SCAN_NOTICE); } catch { return false; } });
+  const selects = useRef({});
+  const scansFolder = folders.find((f) => f.key === SCANS_KEY);
+  const closeNotice = () => { try { localStorage.setItem(SCAN_NOTICE, '1'); } catch { /* storage blocked */ } setScanNotice(false); };
+  const changeScans = () => {
+    closeNotice();
+    const el = selects.current[SCANS_KEY];
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus();
+  };
   const run = async (fn) => {
     setError('');
     try {
@@ -68,6 +81,12 @@ function PhoneAccess({ api, status, onStatus }) {
               </select>
             </label>
           )}
+          {scanNotice && scansFolder && (
+            <div role="status" className="mb-2 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-900">
+              <p className="flex-1">Phones can now add scanned results to 5. Checked Papers (the KaTuro App scanner). <button type="button" onClick={changeScans} className="font-semibold underline">Change it</button></p>
+              <button type="button" onClick={closeNotice} aria-label="Close this note" className="p-0.5 rounded text-emerald-800 hover:bg-emerald-100"><X size={13} /></button>
+            </div>
+          )}
           <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
             {folders.map((f) => (
               <li key={f.key} className="flex items-center gap-3 px-3 py-2">
@@ -77,6 +96,7 @@ function PhoneAccess({ api, status, onStatus }) {
                   {f.kind === 'outside' && <p className="text-[10.5px] text-gray-500 truncate" title={f.path}>{f.path}</p>}
                 </div>
                 <select
+                  ref={(el) => { selects.current[f.key] = el; }}
                   aria-label={`What ${device.name} may do in ${f.name}`}
                   value={device.levels?.[f.key] || 'view'}
                   onChange={(e) => run(() => api.setPhoneAccess(device.id, f.key, e.target.value))}

@@ -3,7 +3,7 @@ import { newQuiz } from '../desk/bubble/quiz.js';
 import { sheetCode } from '../desk/bubble/layout.js';
 import {
   batchOf, bookOf, chooseBook, chosenBook, deskTooOld, keepBook, keptBooks, loadBook, matchTestByCode, newSheetId,
-  queueBatch, queuedBatches, refusalText, saveScan, scanOf, scanReview, sendBatches, unsentScans, UPDATE_DESK,
+  queueBatch, queuedBatches, refusalText, removeBatch, retryBatch, saveScan, scanOf, scanReview, sendBatches, sentOf, unsentScans, UPDATE_DESK,
 } from './scanBooks.js';
 
 const learners = [
@@ -38,6 +38,17 @@ describe('Record Books on the phone', () => {
     // A refusal (a phone level) is passed on, not hidden behind the kept copy.
     const refused = { request: async () => { throw Object.assign(new Error('Allow the phone to read Score Sheets in KaTuroDesk Settings → Phones.'), { code: 'PHONE_LEVEL' }); } };
     await expect(loadBook(refused, '6. Score Sheets/A.xlsx')).rejects.toMatchObject({ code: 'PHONE_LEVEL' });
+  });
+
+  it('a book that cannot be kept (storage full) is a clear error', async () => {
+    const setItem = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try {
+      const online = { request: async () => ({ book: { name: 'A' }, learners: [], tests: [] }) };
+      await expect(loadBook(online, '6. Score Sheets/A.xlsx')).rejects.toMatchObject({ code: 'STORAGE_FULL', message: expect.stringMatching(/storage is full/) });
+    } finally {
+      localStorage.setItem = setItem;
+    }
   });
 
   it('the sheet code finds the test in the book', () => {
@@ -81,11 +92,46 @@ describe('the review before sending', () => {
     expect(settled.open).toBe(0);
     expect(settled.ready).toBe(true);
     const batch = batchOf(quiz, settled, sheets);
-    expect(batch.results).toEqual([{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001', score: 3, sheet: 'Scan 001' }]);
-    expect(batch.notInRecord).toEqual([{ n: 2, name: 'Santos, Maria L.', lrn: '136512340003', score: 3, sheet: 'Scan 004' }]);
+    expect(batch.results).toEqual([expect.objectContaining({ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001', score: 3, sheet: 'Scan 001' })]);
+    expect(batch.results[0].photo).toMatch(/^Scan 001-/);
+    expect(batch.notInRecord).toEqual([{ n: 2, name: 'Santos, Maria L.', lrn: '136512340003', score: 3, sheet: 'Scan 004', photo: 'Scan 004-d' }]);
     expect(batch.absent).toEqual([{ n: 3, name: 'Reyes, Ana', lrn: '136512340005' }]);
     expect(batch.unread).toBe(1);
     expect(batch.skipped).toBe(2);
+  });
+
+  it('a second batch of the same test: learners sent before (from this phone or on KaTuroDesk) are never absent', () => {
+    const three = newQuiz({ title: 'Quiz 2', items: 4, choices: 4, paper: 'a4', perPage: 4, learners: [{ name: 'Ana', lrn: '100000000001' }, { name: 'Ben', lrn: '100000000002' }, { name: 'Cy', lrn: '100000000003' }] }).quiz;
+    const rec = three.learners.map(({ name, lrn }) => ({ name, lrn }));
+    const first = { 'Scan 001-a': sheet(1), 'Scan 002-b': sheet(2) };
+    const r1 = scanReview(three, KEY, first, {}, rec, {}, sentOf('t2'));
+    expect(r1.absentees.map((a) => a.name)).toEqual(['Cy']);
+    expect(r1.ready).toBe(false);
+    // Ana and Ben are sent; Cy is not here today.
+    const r1b = scanReview(three, KEY, first, {}, rec, { '100000000003': true }, sentOf('t2'));
+    queueBatch({ path: 't2', title: 'Quiz 2', sheets: first, decisions: {}, batch: batchOf(three, r1b, first, KEY) });
+    expect(sentOf('t2')).toEqual([1, 2, 3]);
+    // Cy's sheet comes later, alone.
+    const later = { 'Scan 001-c': sheet(3) };
+    const r2 = scanReview(three, KEY, later, {}, rec, {}, sentOf('t2'));
+    expect(r2.absentees).toEqual([]);
+    expect(r2.alreadySent.map((l) => l.name)).toEqual(['Ana', 'Ben']);
+    expect(r2.ready).toBe(true);
+    const b2 = batchOf(three, r2, later, KEY);
+    expect(b2.absent).toEqual([]);
+    expect(b2.results.map((r) => r.name)).toEqual(['Cy']);
+    expect(b2.keyText).toBe('ABCD');
+    // Learners KaTuroDesk already has (the book's done) count the same.
+    expect(scanReview(three, KEY, later, {}, rec, {}, [1, 2]).absentees).toEqual([]);
+  });
+
+  it('an LRN corrected in the class record since: the learner is found by name', () => {
+    const rec = [{ name: 'Dela Cruz, Juan P.', lrn: '136512349999' }, { name: 'Santos, Maria L.', lrn: '136512340003' }, { name: 'Reyes, Ana', lrn: '136512340005' }];
+    const sheets = { 'Scan 001-a': sheet(1) };
+    const r = scanReview(quiz, KEY, sheets, {}, rec, { '136512340003': true, '136512340005': true });
+    expect(r.notInRecord).toEqual([]);
+    expect(r.absentees.map((a) => a.name)).toEqual(['Santos, Maria L.', 'Reyes, Ana']);
+    expect(batchOf(quiz, r, sheets, KEY).absent.map((a) => a.n)).toEqual([2, 3]);
   });
 
   it('scans are kept at every sheet', () => {
@@ -134,9 +180,26 @@ describe('the results queue', () => {
         throw Object.assign(new Error('Allow the phone to add to Checked Papers in KaTuroDesk Settings → Phones.'), { code: 'PHONE_LEVEL' });
       },
     };
-    const [a, b] = await Promise.all([sendBatches(client), sendBatches(client)]);
+    let t = 1000;
+    const now = () => t;
+    const [a, b] = await Promise.all([sendBatches(client, { now }), sendBatches(client, { now })]);
     expect(a).toBe(b);
     expect(calls).toBe(1);
-    expect(queuedBatches()[0]).toMatchObject({ code: 'PHONE_LEVEL', error: expect.stringMatching(/Settings → Phones/) });
+    const item = queuedBatches()[0];
+    expect(item).toMatchObject({ code: 'PHONE_LEVEL', error: expect.stringMatching(/Settings → Phones/), tries: 1, retryAt: 1000 + 2 * 60 * 1000 });
+    // Not tried again every 30 s: it waits, longer each time.
+    t += 30 * 1000;
+    await sendBatches(client, { now });
+    expect(calls).toBe(1);
+    t += 2 * 60 * 1000;
+    await sendBatches(client, { now });
+    expect(calls).toBe(2);
+    expect(queuedBatches()[0]).toMatchObject({ tries: 2, retryAt: t + 4 * 60 * 1000 });
+    // "Try again now", then "Remove this batch".
+    retryBatch(item.uploadId);
+    await sendBatches(client, { now });
+    expect(calls).toBe(3);
+    removeBatch(item.uploadId);
+    expect(queuedBatches()).toEqual([]);
   });
 });

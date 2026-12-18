@@ -13,6 +13,9 @@ const QUEUE_KEY = 'katuro-score-queue-v1';
 const CHECKS_KEY = 'katuro-phone-checks-v1';
 const FILES_DB = 'katuro-phone-files';
 const DONE_KEY = 'katuro-phone-legacy-cleared-v1';
+// Why KaTuroDesk refused an item (id → { error, tries, retryAt }): shown to the teacher, tried again later.
+const REFUSED_KEY = 'katuro-phone-legacy-refused-v1';
+const RETRY_MS = (tries) => Math.min(6 * 3600 * 1000, 2 * 60 * 1000 * 2 ** Math.max(0, tries - 1));
 // The App 2's other keys (learner names, schedule, chat): nothing to send, removed.
 export const LEGACY_KEYS = [
   'katuro-class-cache-v1',
@@ -97,31 +100,84 @@ export async function clearLegacyExtras() {
   write(DONE_KEY, true);
 }
 
+// ── refused items (shown with their reason; the teacher may remove them) ──
+const refusedAll = () => read(REFUSED_KEY, {});
+function refuse(id, err, now) {
+  const all = refusedAll();
+  const tries = (all[id]?.tries || 0) + 1;
+  write(REFUSED_KEY, { ...all, [id]: { error: err?.message || 'KaTuroDesk could not take it.', tries, retryAt: now + RETRY_MS(tries) } });
+}
+function settled(id) {
+  const all = refusedAll();
+  if (!(id in all)) return;
+  delete all[id];
+  write(REFUSED_KEY, all);
+}
+const waits = (id, now) => (refusedAll()[id]?.retryAt || 0) > now;
+
+/** What the App 2 left that KaTuroDesk refused. → [{ id, kind: 'recording' | 'check' | 'file', label, error }] */
+export async function legacyRefused() {
+  const refused = refusedAll();
+  const out = [];
+  for (const q of read(QUEUE_KEY, [])) if (refused[`q:${q.id}`]) out.push({ id: `q:${q.id}`, kind: 'recording', label: `Scores for ${String(q.path || '').split('/').pop()}`, error: refused[`q:${q.id}`].error });
+  for (const path of Object.keys(read(CHECKS_KEY, {}))) if (refused[`c:${path}`]) out.push({ id: `c:${path}`, kind: 'check', label: `Scanned sheets of ${String(path).split('/').slice(-2, -1)[0] || 'a test'}`, error: refused[`c:${path}`].error });
+  const { db, files } = await waitingFiles();
+  db?.close();
+  for (const f of files) if (refused[`f:${f.id}`]) out.push({ id: `f:${f.id}`, kind: 'file', label: f.name || 'A file', error: refused[`f:${f.id}`].error });
+  return out;
+}
+
+/** The teacher removes an older item KaTuroDesk refused (after a confirm on screen). */
+export async function removeLegacy(id) {
+  const [kind, ...rest] = String(id).split(':');
+  const key = rest.join(':');
+  if (kind === 'q') write(QUEUE_KEY, read(QUEUE_KEY, []).filter((x) => String(x.id) !== key));
+  if (kind === 'c') {
+    const all = read(CHECKS_KEY, {});
+    delete all[key];
+    write(CHECKS_KEY, all);
+  }
+  if (kind === 'f') {
+    const { db, files } = await waitingFiles();
+    try {
+      const f = files.find((x) => String(x.id) === key);
+      if (db && f) await inStore(db, 'outbox', 'readwrite', (st) => st.delete(f.id));
+    } finally {
+      db?.close();
+    }
+  }
+  settled(id);
+}
+
 let draining = null;
 /**
  * Sends what the App 2 left (recordings, scanned sheets, files), oldest first; stops at "can't reach".
- * A refused item stays for the next try. → { sent, unreachable }
+ * A refused item keeps its reason (legacyRefused) and is tried again later and later. → { sent, unreachable }
  */
-export function sendLegacy(client) {
-  if (!draining) draining = drain(client).finally(() => { draining = null; });
+export function sendLegacy(client, { now = Date.now } = {}) {
+  if (!draining) draining = drain(client, now()).finally(() => { draining = null; });
   return draining;
 }
-async function drain(client) {
+async function drain(client, now) {
   let sent = 0;
   const gone = (err) => OFFLINE.has(err?.code);
   for (const item of read(QUEUE_KEY, [])) {
+    if (waits(`q:${item.id}`, now)) continue;
     try {
       if (item.op && item.args) await client.request(item.op, { ...item.args, id: item.id });
       else await client.request('record', { id: item.id, path: item.path, column: item.column, hps: item.hps, scores: item.scores, overwrite: Boolean(item.overwrite) });
       if (item.testPath) await client.request('testRecorded', { path: item.testPath }).catch(() => {});
       write(QUEUE_KEY, read(QUEUE_KEY, []).filter((x) => x.id !== item.id));
+      settled(`q:${item.id}`);
       sent += 1;
     } catch (err) {
       if (gone(err)) return { sent, unreachable: true };
+      refuse(`q:${item.id}`, err, now);
     }
   }
   for (const [path, c] of Object.entries(read(CHECKS_KEY, {}))) {
     if (!c?.unsent && !c?.keyWaiting) continue;
+    if (waits(`c:${path}`, now)) continue;
     try {
       if (c.keyWaiting && Array.isArray(c.answerKey)) {
         const { answerKey: theirs } = await client.request('test', { path });
@@ -131,20 +187,25 @@ async function drain(client) {
       const all = read(CHECKS_KEY, {});
       delete all[path];
       write(CHECKS_KEY, all);
+      settled(`c:${path}`);
       sent += 1;
     } catch (err) {
       if (gone(err)) return { sent, unreachable: true };
+      refuse(`c:${path}`, err, now);
     }
   }
   const { db, files } = await waitingFiles();
   try {
     for (const f of files) {
+      if (waits(`f:${f.id}`, now)) continue;
       try {
         await client.upload(f.folder, f.name, f.bytes);
         await inStore(db, 'outbox', 'readwrite', (s) => s.delete(f.id));
+        settled(`f:${f.id}`);
         sent += 1;
       } catch (err) {
         if (gone(err)) return { sent, unreachable: true };
+        refuse(`f:${f.id}`, err, now);
       }
     }
   } finally {
@@ -155,13 +216,14 @@ async function drain(client) {
   if (!left.recordings && !left.checks && !left.files) {
     remove(QUEUE_KEY);
     remove(CHECKS_KEY);
+    remove(REFUSED_KEY);
   }
   return { sent, unreachable: false };
 }
 
 /** Unlink or sign-out: everything the App 2 left is removed, sent or not (the teacher was warned). */
 export async function forgetLegacy() {
-  for (const key of [...LEGACY_KEYS, QUEUE_KEY, CHECKS_KEY]) remove(key);
+  for (const key of [...LEGACY_KEYS, QUEUE_KEY, CHECKS_KEY, REFUSED_KEY]) remove(key);
   if (typeof indexedDB !== 'undefined') {
     try { indexedDB.deleteDatabase(FILES_DB); } catch { /* not there */ }
   }

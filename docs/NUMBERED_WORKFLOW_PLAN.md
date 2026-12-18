@@ -211,6 +211,22 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      4. Tests) and `scanResults` (add on the test and on 5. Checked Papers) and answers `PHONE_LEVEL` with
      "Allow the phone to read Score Sheets in KaTuroDesk Settings → Phones" (and the like). 5. Checked Papers
      is now add by default unless the teacher set it (phoneAccess.cjs).
+   - **Review round 1.**
+     - A later batch of the same test never marks learners absent who were sent before. The phone keeps
+       the learners it sent per test (`sentOf`), and `book` returns each test's `done` (from check.json and
+       the results). The review lists them as "Already sent".
+     - Every batch carries `keyText`. `scanResults` scores it again with KaTuroDesk's key (`rescoreUpload`);
+       a changed score keeps `phoneScore`, and the batch is marked `keyChanged`.
+     - Two tests never share a results file: "<name> (2)"… is used, and the folder is kept in the test's
+       check.json (`checkedFolder`). Each batch keeps its `testPath`; `pendingByTest` groups them.
+     - The ids of batches dropped from a full file stay in `seen` (up to 5000).
+     - A refused batch waits 2 min, 4, 8… (at most 6 h), with "Try again now" and "Remove this batch".
+       Refused App 2 items show their reason, with Remove.
+     - A record learner whose LRN was corrected is found by name.
+     - A Records level the teacher set is kept for 5. Checked Papers. Settings → Phones shows a one-time
+       note that phones can add scanned results there.
+     - A full phone storage is a clear error, and the book picker shows it.
+     - Absent learners are checked against the test's learners.
    - **Versions.** The hello carries `appVersion` (KaTuroDesk's) and `features: { scanner: 1 }`. A phone
      seeing no `scanner` feature (KaTuroDesk before 1.35) shows "Please update KaTuroDesk on your computer";
      an UNKNOWN_OP answer says the same. Older phones on a 1.35 KaTuroDesk keep their requests (classes,

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newQuiz } from './quiz.js';
 import {
-  checkedNameOf, cleanUpload, markScanResultsRecorded, mergeScanResults, parseScanResults, pendingScanResults, pendingScores, resultsPathOf,
+  checkedNameOf, cleanUpload, markScanResultsRecorded, mergeScanResults, parseScanResults, pendingByTest, pendingScanResults, pendingScores, rescoreUpload, resultsPathOf,
 } from './scanResults.js';
 
 const learners = [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { name: 'Santos, Maria L.', lrn: '136512340003' }];
@@ -39,5 +39,39 @@ describe('scan results in 5. Checked Papers', () => {
     const recorded = markScanResultsRecorded(again, ['batch-0001'], new Date('2026-12-19T02:00:00Z'));
     expect(pendingScanResults(recorded).map((u) => u.uploadId)).toEqual(['batch-0002']);
     expect(parseScanResults('{broken', NEW, quiz).uploads).toEqual([]);
+  });
+
+  it('a batch dropped from a full file is still known: sent again, it is repeated', () => {
+    let file = parseScanResults('', NEW, quiz);
+    for (let i = 0; i < 205; i += 1) {
+      file = mergeScanResults(file, cleanUpload({ uploadId: `batch-${String(i).padStart(5, '0')}`, results: [] }, quiz).upload).file;
+      file = markScanResultsRecorded(file, [`batch-${String(i).padStart(5, '0')}`]);
+    }
+    expect(file.uploads).toHaveLength(200);
+    expect(file.uploads.some((u) => u.uploadId === 'batch-00000')).toBe(false);
+    expect(mergeScanResults(file, cleanUpload({ uploadId: 'batch-00000', results: [] }, quiz).upload).repeated).toBe(true);
+  });
+
+  it('batches of two tests in one file are kept apart for phase 6', () => {
+    let file = parseScanResults('', 'a/quiz.json', quiz);
+    file = mergeScanResults(file, cleanUpload({ uploadId: 'batch-a-001', results: [{ n: 1, score: 3 }] }, quiz).upload, { testPath: 'a/quiz.json' }).file;
+    file = mergeScanResults(file, cleanUpload({ uploadId: 'batch-b-001', results: [{ n: 1, score: 9 }] }, quiz).upload, { testPath: 'b/quiz.json' }).file;
+    expect(pendingByTest(file).map((t) => [t.testPath, t.scores.map((x) => x.score)])).toEqual([['a/quiz.json', [3]], ['b/quiz.json', [9]]]);
+    expect(pendingScores(file).map((x) => x.score)).toEqual([3]);
+  });
+
+  it('absent learners are checked like results; scores are worked out again with the key on KaTuroDesk', () => {
+    expect(cleanUpload({ uploadId: 'abcdefgh12', absent: [{ n: 2, name: 'Santos, Maria L.', lrn: '136512340003' }] }, quiz).upload.absent).toEqual([{ n: 2, name: 'Santos, Maria L.', lrn: '136512340003' }]);
+    expect(cleanUpload({ uploadId: 'abcdefgh12', absent: [{ lrn: '136512340003' }] }, quiz).upload.absent).toEqual([{ n: 2, name: 'Santos, Maria L.', lrn: '136512340003' }]);
+    expect(cleanUpload({ uploadId: 'abcdefgh12', absent: [{ n: 2, name: 'Nobody', lrn: '999999999999' }] }, quiz).error).toMatch(/not in this test/);
+    expect(cleanUpload({ uploadId: 'abcdefgh12', absent: [{ name: 'Nobody' }] }, quiz).error).toMatch(/not in this test/);
+    expect(cleanUpload({ uploadId: 'abcdefgh12', results: [{ n: 2, score: 1 }], absent: [{ n: 2 }] }, quiz).error).toMatch(/absent and has a result/);
+
+    const small = newQuiz({ title: 'Q', items: 2, choices: 4, paper: 'a4', perPage: 4, learners }).quiz;
+    const up = cleanUpload({ uploadId: 'abcdefgh12', keyText: 'AB', results: [{ n: 1, score: 2, photo: 'Scan 001-a' }] }, small).upload;
+    const sheets = { 'Scan 001-a': { ok: true, number: 1, answers: { 1: 'A', 2: 'B' } } };
+    expect(rescoreUpload(up, small, ['A', 'B'], sheets, {})).toMatchObject({ keyChanged: false, results: [{ score: 2 }] });
+    expect(rescoreUpload(up, small, ['A', 'C'], sheets, {})).toMatchObject({ keyChanged: true, results: [{ score: 1, phoneScore: 2 }] });
+    expect(rescoreUpload(up, small, null, sheets, {})).toMatchObject({ keyChanged: false, results: [{ score: 2 }] });
   });
 });

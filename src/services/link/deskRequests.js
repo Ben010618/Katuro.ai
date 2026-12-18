@@ -18,11 +18,13 @@
  *
  * The scanner (KaTuro App 3, KaTuroDesk 1.35):
  *   book { path }           → one Record Book: the class record's learners (names, LRNs, sex, in its order) and
- *                             its tests with their quiz and answer key, kept on the phone to scan with no Wi-Fi
+ *                             its tests with their quiz, answer key and the learners already checked (done),
+ *                             kept on the phone to scan with no Wi-Fi
  *   scanResults { path, uploadId, sheets, decisions, results, absent, notInRecord, unread, skipped, scannedAt }
  *                           → the sheets go into the test's KaTuro check.json (as testSheets); the reviewed batch
  *                             into 5. Checked Papers/<test name>/KaTuro scan results.json (bubble/scanResults.js),
- *                             once per uploadId. Nothing is recorded: onResults() is the hook for phase 6.
+ *                             once per uploadId, scored again with KaTuroDesk's key (keyChanged when that
+ *                             differs). Nothing is recorded: onResults() is the hook for phase 6.
  *
  * Writing: a backup in KaTuro Backups first, every time, then the scores go straight into the
  * class record (one file per class; localFileSystem.saveWorkingCopy edits 6. Score Sheets in place).
@@ -36,7 +38,7 @@ import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/reco
 import { classNameOfRecord, parseClassRecordFileName } from '../desk/records/classRecords.js';
 import { detectClassRecords, recordClassOf, sameClass } from '../desk/records/recordDetect.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder, testNameFor } from '../desk/bubble/quiz.js';
-import { resultsPathOf, checkedFolderOf, parseScanResults, cleanUpload, mergeScanResults } from '../desk/bubble/scanResults.js';
+import { RESULTS_FILE, resultsPathOf, checkedFolderOf, otherFolderOf, resultsFileIsFor, parseScanResults, cleanUpload, rescoreUpload, mergeScanResults, learnersInResults } from '../desk/bubble/scanResults.js';
 import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress, keyOf } from '../desk/bubble/tests.js';
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
@@ -464,6 +466,21 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
 
   // ── the scanner (KaTuro App 3) ──
   const MAX_BOOK_TESTS = 30;
+  const readIf = async (p) => ((await fileExists(handle, p)) ? readText(p) : '');
+  /** The learners already checked in a test: its sheets on KaTuroDesk and the batches in 5. Checked Papers. */
+  async function learnersDone(path, quiz, check) {
+    const known = new Set(quiz.learners.map((l) => l.n));
+    const done = new Set();
+    for (const [id, s] of Object.entries(check?.sheets || {})) {
+      const d = check?.decisions?.[id] || {};
+      const n = Number.isInteger(d.learner) ? d.learner : s?.number;
+      if (!d.skip && s?.ok && known.has(n)) done.add(n);
+    }
+    const raw = await readIf(resultsPathOf(path, quiz, check)).catch(() => '');
+    if (raw && resultsFileIsFor(raw, path)) for (const n of learnersInResults(parseScanResults(raw, path, quiz), path)) done.add(n);
+    return [...done].sort((x, y) => x - y);
+  }
+
   /** One Record Book: what the phone keeps to scan this class with no Wi-Fi. */
   async function book({ path } = {}) {
     const { file, record: rec } = await load(String(path || ''));
@@ -475,7 +492,8 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const tests = [];
     for (const { test, quiz, check } of await listTests({ paths: files.map((f) => f.path), readText })) {
       if (tests.length >= MAX_BOOK_TESTS || !ofThis(quiz)) continue;
-      tests.push({ test, quiz, answerKey: keyOf(quiz, check) });
+      // done: learners already checked (the phone does not count them absent).
+      tests.push({ test, quiz, answerKey: keyOf(quiz, check), done: await learnersDone(test.path, quiz, check) });
     }
     return {
       book: summary(file, rec),
@@ -484,33 +502,53 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     };
   }
 
-  /** A batch the phone scanned and reviewed: its sheets with the test, the batch in 5. Checked Papers. Once per uploadId. */
+  /**
+   * The test's folder in 5. Checked Papers: the one kept in its check.json, else its name, else "<name> (2)"…
+   * when another test's results are there (two older tests can have one name).
+   */
+  async function checkedFolderFor(path, quiz, check) {
+    if (check?.checkedFolder) return checkedFolderOf(path, quiz, check);
+    for (let n = 1; n <= 50; n += 1) {
+      const folder = n === 1 ? checkedFolderOf(path, quiz) : otherFolderOf(path, quiz, n);
+      if (resultsFileIsFor(await readIf(`${folder}/${RESULTS_FILE}`), path)) return folder;
+    }
+    throw new RequestError('5. Checked Papers has too many tests with this name. Rename one of them on KaTuroDesk.', 'INVALID');
+  }
+
+  /**
+   * A batch the phone scanned and reviewed: its sheets with the test, the batch in 5. Checked Papers. Once per
+   * uploadId. The scores are worked out again with KaTuroDesk's key (the phone's may be older).
+   */
   async function scanResults(args = {}, device) {
     if (!device?.id) throw new RequestError('This phone is not known.', 'INVALID');
     const path = String(args.path || '');
-    const { quiz } = await loadOne(path);
+    const { quiz, check } = await loadOne(path);
     const clean = cleanUpload(args, quiz);
     if (clean.error) throw new RequestError(clean.error, 'INVALID');
-    const resultsPath = resultsPathOf(path, quiz);
+    const folder = await checkedFolderFor(path, quiz, check);
+    const resultsPath = `${folder}/${RESULTS_FILE}`;
     let repeated = false;
+    let keyChanged = false;
     await withCheckFile(handle, resultsPath, async () => {
-      const raw = (await fileExists(handle, resultsPath)) ? await readText(resultsPath) : '';
-      const out = mergeScanResults(parseScanResults(raw, path, quiz), clean.upload, { device: device.name || 'Phone', now: new Date(now()) });
+      const upload = rescoreUpload(clean.upload, quiz, keyOf(quiz, check), args.sheets, args.decisions);
+      const out = mergeScanResults(parseScanResults(await readIf(resultsPath), path, quiz), upload, { device: device.name || 'Phone', now: new Date(now()), testPath: path });
       repeated = out.repeated;
       if (repeated) return;
-      // The sheets first (the Test Checker's place); a batch sent again merges them the same way.
+      keyChanged = upload.keyChanged;
+      // The sheets first (the Test Checker's place), with the folder chosen for the test.
       await withCheckFile(handle, checkPathOf(path), async () => {
-        const { check } = await loadOne(path);
-        await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(withPhoneSheets(quiz, check, device.id, args.sheets, args.decisions), null, 2), 'application/json');
+        const { check: latest } = await loadOne(path);
+        const next = { ...withPhoneSheets(quiz, latest, device.id, args.sheets, args.decisions), checkedFolder: folder };
+        await writeFileToDirectory(handle, checkPathOf(path), JSON.stringify(next, null, 2), 'application/json');
       });
       onWrote(checkPathOf(path));
       await writeFileToDirectory(handle, resultsPath, JSON.stringify(out.file, null, 2), 'application/json');
       onWrote(resultsPath);
     });
     if (!repeated) {
-      try { onResults({ testPath: path, resultsPath, uploadId: clean.upload.uploadId }); } catch { /* the batch is kept */ }
+      try { onResults({ testPath: path, resultsPath, uploadId: clean.upload.uploadId, keyChanged }); } catch { /* the batch is kept */ }
     }
-    return { ok: true, repeated, folder: checkedFolderOf(path, quiz), resultsPath };
+    return { ok: true, repeated, keyChanged, folder, resultsPath };
   }
 
   // Writes go one at a time (two phones, or a recording and an undo, never mix).

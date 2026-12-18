@@ -8,17 +8,22 @@
  *   scans    per test: { sheets, decisions, absent, at }, saved at every sheet (closing the app loses nothing)
  *   outbox   reviewed batches waiting for KaTuroDesk on the same Wi-Fi (`scanResults`). Each one has the
  *            id it got when the teacher tapped Send, so a batch sent again is kept once on KaTuroDesk.
+ *            A batch KaTuroDesk refused is tried again later and later (backoff), or removed by the teacher.
+ *   sent     per test: the learners this phone already sent (a result or absent). With the learners
+ *            KaTuroDesk already has (the book's `done`), they are never counted absent in a later batch.
  *
  * Everything here is forgotten with the rest of the teacher's data (phoneData.js).
  */
 import { parseSheetCode } from '../desk/bubble/layout.js';
 import { reviewSheets, finalScores, parseQuiz } from '../desk/bubble/quiz.js';
+import { keyTextOf } from '../desk/bubble/scanResults.js';
 
 const BOOKS_KEY = 'katuro-phone-books-v1';
 const CHOSEN_KEY = 'katuro-phone-book-chosen-v1';
 const SCANS_KEY = 'katuro-phone-scans-v1';
 const OUTBOX_KEY = 'katuro-phone-scan-outbox-v1';
-export const SCAN_DATA_KEYS = [BOOKS_KEY, CHOSEN_KEY, SCANS_KEY, OUTBOX_KEY];
+const SENT_KEY = 'katuro-phone-sent-v1';
+export const SCAN_DATA_KEYS = [BOOKS_KEY, CHOSEN_KEY, SCANS_KEY, OUTBOX_KEY, SENT_KEY];
 const MAX_BOOKS = 20;
 
 function read(key, fallback) {
@@ -39,6 +44,7 @@ export const isOffline = (err) => OFFLINE.has(err?.code);
 /** KaTuroDesk does not know the request (older than 1.35). */
 export const isOldDesk = (err) => err?.code === 'UNKNOWN_OP';
 export const UPDATE_DESK = 'Please update KaTuroDesk on your computer. Scanning with Record Books needs KaTuroDesk 1.35 or newer.';
+export const STORAGE_FULL = 'This phone’s storage is full, so the Record Book could not be kept. Free some space on the phone (or send the waiting results), then choose it again.';
 /** The hello of a KaTuroDesk older than 1.35 (it has no scanner): the phone asks for the update. */
 export const deskTooOld = (hello) => Boolean(hello) && !hello.features?.scanner;
 /** What to tell the teacher when KaTuroDesk refused (a phone level, an older KaTuroDesk, …). */
@@ -71,16 +77,17 @@ export const chooseBook = (path) => write(CHOSEN_KEY, path || '');
  * → { book, learners, tests, fromPhone } ; throws when neither is there.
  */
 export async function loadBook(client, path) {
+  let data;
   try {
-    const data = await client.request('book', { path });
-    keepBook(path, data);
-    return { ...bookOf(path), fromPhone: false };
+    data = await client.request('book', { path });
   } catch (err) {
     const kept = bookOf(path);
     if (isOffline(err) && kept) return { ...kept, fromPhone: true };
     if (isOffline(err)) throw Object.assign(new Error('KaTuroDesk can’t be reached, and this Record Book is not on the phone yet. Choose it once on the same Wi-Fi as KaTuroDesk.'), { code: err.code });
     throw err;
   }
+  if (!keepBook(path, data)) throw Object.assign(new Error(STORAGE_FULL), { code: 'STORAGE_FULL' });
+  return { ...bookOf(path), fromPhone: false };
 }
 
 /** The test of a bubble sheet, from its QR code: → { test, number } | { unknown: true } (another test) | null (not a KaTuro sheet). */
@@ -116,10 +123,17 @@ export function newSheetId(sheets = {}, random = Math.random) {
 }
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9ñ]+/g, '');
-/** The class record's learner a test's learner is, by LRN, else by name. */
+/** The class record's learner a test's learner is: by LRN, else by name (an LRN corrected in the record since). */
 function inRecord(l, recordLearners) {
-  if (/^\d{12}$/.test(String(l?.lrn || ''))) return recordLearners.find((r) => r.lrn === l.lrn) || null;
-  return recordLearners.find((r) => norm(r.name) && norm(r.name) === norm(l?.name)) || null;
+  const byLrn = /^\d{12}$/.test(String(l?.lrn || '')) ? recordLearners.find((r) => r.lrn === l.lrn) : null;
+  return byLrn || recordLearners.find((r) => norm(r.name) && norm(r.name) === norm(l?.name)) || null;
+}
+
+/** The learners (numbers) of a test this phone already sent: a result, or absent. */
+export const sentOf = (testPath) => read(SENT_KEY, {})[testPath] || [];
+function markSent(testPath, ns) {
+  const all = read(SENT_KEY, {});
+  return write(SENT_KEY, { ...all, [testPath]: [...new Set([...(all[testPath] || []), ...ns])].sort((a, b) => a - b) });
 }
 const learnerKey = (l) => (/^\d{12}$/.test(String(l?.lrn || '')) ? l.lrn : `name:${norm(l?.name)}`);
 
@@ -128,10 +142,12 @@ const learnerKey = (l) => (/^\d{12}$/.test(String(l?.lrn || '')) ? l.lrn : `name
  *   unreadable sheets, a learner scanned twice, a sheet whose learner is not in the record (any more),
  *   absentees (learners in the record with no sheet).
  * decisions[photo].keep = true: keep a sheet of a learner not in the record. absent[key] = true: the teacher
- * marked that learner absent.
- * → { rows (each with issues), open, byLearner, notInRecord: [row], absentees: [{ key, name, lrn, sex, marked }], ready }
+ * marked that learner absent. done: the test's learners (numbers) already sent or checked on KaTuroDesk:
+ * never absentees, shown as already sent.
+ * → { rows (each with issues), open, byLearner, notInRecord: [row], absentees: [{ key, name, lrn, sex, marked }],
+ *     alreadySent: [{ n, name }], ready }
  */
-export function scanReview(quiz, key, sheets = {}, decisions = {}, recordLearners = [], absent = {}) {
+export function scanReview(quiz, key, sheets = {}, decisions = {}, recordLearners = [], absent = {}, done = []) {
   const review = reviewSheets(quiz, key, sheets, decisions);
   const byN = new Map(quiz.learners.map((l) => [l.n, l]));
   const notInRecord = [];
@@ -143,31 +159,37 @@ export function scanReview(quiz, key, sheets = {}, decisions = {}, recordLearner
       if (!decisions[r.photo]?.keep) r.issues.push({ kind: 'notInRecord', note: `${l.name} is not in the class record now. Leave the sheet out, or keep it (KaTuroDesk will ask before recording).` });
     }
   }
-  const scanned = new Set([...review.byLearner.keys()].map((n) => learnerKey(byN.get(n))));
+  const doneSet = new Set(done);
+  const alreadySent = quiz.learners.filter((q) => doneSet.has(q.n) && !review.byLearner.has(q.n)).map((q) => ({ n: q.n, name: q.name }));
+  const covered = (l) => quiz.learners.some((q) => (review.byLearner.has(q.n) || doneSet.has(q.n)) && inRecord(q, [l]));
   const absentees = recordLearners
-    .filter((l) => !scanned.has(learnerKey(l)) && !quiz.learners.some((q) => review.byLearner.has(q.n) && inRecord(q, [l])))
+    .filter((l) => !covered(l))
     .map((l) => ({ key: learnerKey(l), name: l.name, lrn: l.lrn || '', sex: l.sex || '', marked: Boolean(absent[learnerKey(l)]) }));
   const open = review.rows.reduce((n, r) => n + r.issues.length, 0) + absentees.filter((a) => !a.marked).length;
   const scoredRows = review.rows.filter((r) => !r.skipped && Number.isFinite(r.score));
-  return { ...review, notInRecord, absentees, open, ready: open === 0 && Boolean(key) && scoredRows.length > 0 };
+  return { ...review, notInRecord, absentees, alreadySent, open, ready: open === 0 && Boolean(key) && scoredRows.length > 0 };
 }
 
 /**
- * The batch to send once the review is settled. → { results, absent, notInRecord, unread, skipped } or null while something is open.
- *   unread: sheets that could not be read (left out); skipped: every sheet left out.
+ * The batch to send once the review is settled. → { results, absent, notInRecord, unread, skipped, keyText } or null
+ * while something is open.
+ *   unread: sheets that could not be read (left out); skipped: every sheet left out; keyText: the key it was scored with.
+ *   absent: only learners of the test (a learner new in the record since has no sheet of this test).
  */
-export function batchOf(quiz, review, sheets = {}) {
+export function batchOf(quiz, review, sheets = {}, key = null) {
   if (!review || review.open) return null;
   const scores = finalScores(quiz, { ...review, open: 0 }) || [];
   const away = new Set(review.notInRecord.map((r) => r.learner));
-  const sheetOf = (n) => String(review.byLearner.get(n)?.photo || '').split('-')[0];
+  const photoOf = (n) => String(review.byLearner.get(n)?.photo || '');
+  const entry = (s) => ({ n: s.n, name: s.name, lrn: s.lrn, score: s.score, sheet: photoOf(s.n).split('-')[0], photo: photoOf(s.n) });
   return {
-    results: scores.filter((s) => s.score !== null && !away.has(s.n)).map((s) => ({ n: s.n, name: s.name, lrn: s.lrn, score: s.score, sheet: sheetOf(s.n) })),
-    notInRecord: scores.filter((s) => s.score !== null && away.has(s.n)).map((s) => ({ n: s.n, name: s.name, lrn: s.lrn, score: s.score, sheet: sheetOf(s.n) })),
+    results: scores.filter((s) => s.score !== null && !away.has(s.n)).map(entry),
+    notInRecord: scores.filter((s) => s.score !== null && away.has(s.n)).map(entry),
     absent: review.absentees.filter((a) => a.marked).map((a) => {
-      const q = quiz.learners.find((l) => learnerKey(l) === a.key);
-      return { n: q?.n ?? null, name: a.name, lrn: a.lrn };
-    }),
+      const q = quiz.learners.find((l) => inRecord(l, [a]));
+      return q ? { n: q.n, name: q.name, lrn: q.lrn || '' } : null;
+    }).filter(Boolean),
+    keyText: keyTextOf(key),
     unread: review.rows.filter((r) => r.skipped && sheets[r.photo] && !sheets[r.photo].ok).length,
     skipped: review.rows.filter((r) => r.skipped).length,
   };
@@ -185,13 +207,20 @@ export const queuedBatches = () => read(OUTBOX_KEY, []);
 export function queueBatch({ path, title, testName = '', sheets, decisions, batch }, now = Date.now()) {
   const item = { uploadId: newUploadId(), path, title, testName, sheets, decisions, ...batch, scannedAt: new Date(now).toISOString(), queuedAt: now, error: '' };
   if (!write(OUTBOX_KEY, [...queuedBatches(), item])) return false;
+  markSent(path, [...(batch.results || []), ...(batch.notInRecord || []), ...(batch.absent || [])].map((r) => r.n).filter(Number.isInteger));
   dropScan(path);
   return item;
 }
+/** The teacher removes a batch KaTuroDesk refused (after a confirm on screen). */
+export const removeBatch = (uploadId) => removeQueued(uploadId);
+/** "Try again now": the batch is sent at the next try, not after its wait. */
+export const retryBatch = (uploadId) => updateQueued(uploadId, { retryAt: 0 });
+/** The wait before a refused batch is tried again: 2 min, 4, 8… at most 6 hours. */
+export const retryDelay = (tries) => Math.min(6 * 3600 * 1000, 2 * 60 * 1000 * 2 ** Math.max(0, tries - 1));
 function updateQueued(uploadId, patch) {
   write(OUTBOX_KEY, queuedBatches().map((x) => (x.uploadId === uploadId ? { ...x, ...patch } : x)));
 }
-const removeQueued = (uploadId) => write(OUTBOX_KEY, queuedBatches().filter((x) => x.uploadId !== uploadId));
+function removeQueued(uploadId) { return write(OUTBOX_KEY, queuedBatches().filter((x) => x.uploadId !== uploadId)); }
 
 let sending = null;
 /**
@@ -200,18 +229,19 @@ let sending = null;
  * its reason for the teacher and is tried again later (a phone level changed, KaTuroDesk updated).
  * → { sent: [{ item, result }], failed: [{ item, error }], unreachable }
  */
-export function sendBatches(client) {
-  if (!sending) sending = sendOnce(client).finally(() => { sending = null; });
+export function sendBatches(client, { now = Date.now } = {}) {
+  if (!sending) sending = sendOnce(client, now).finally(() => { sending = null; });
   return sending;
 }
-async function sendOnce(client) {
+async function sendOnce(client, now) {
   const sent = [];
   const failed = [];
   for (const item of queuedBatches()) {
     if (client.closed) return { sent, failed, unreachable: true };
+    if (item.retryAt && item.retryAt > now()) continue; // refused before: waits its turn
     const args = {
       path: item.path, uploadId: item.uploadId, scannedAt: item.scannedAt, sheets: item.sheets, decisions: item.decisions,
-      results: item.results, absent: item.absent, notInRecord: item.notInRecord, unread: item.unread, skipped: item.skipped,
+      results: item.results, absent: item.absent, notInRecord: item.notInRecord, unread: item.unread, skipped: item.skipped, keyText: item.keyText || '',
     };
     try {
       const result = await client.request('scanResults', args);
@@ -219,7 +249,8 @@ async function sendOnce(client) {
       sent.push({ item, result });
     } catch (err) {
       if (isOffline(err)) return { sent, failed, unreachable: true };
-      updateQueued(item.uploadId, { error: refusalText(err), code: err.code || '' });
+      const tries = (item.tries || 0) + 1;
+      updateQueued(item.uploadId, { error: refusalText(err), code: err.code || '', tries, retryAt: now() + retryDelay(tries) });
       failed.push({ item, error: refusalText(err) });
     }
   }

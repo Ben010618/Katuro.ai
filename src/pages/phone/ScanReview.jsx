@@ -4,7 +4,7 @@ import { sheetName } from '../../services/desk/bubble/quiz';
 
 /**
  * The review before sending: every sheet with what to settle (an unreadable sheet, who is this, a learner
- * scanned twice, an unclear item, a learner not in the class record), then the absentees.
+ * scanned twice, an unclear item, a learner not in the class record), the learners already sent, then the absentees.
  *   review: scanBooks.scanReview(…)   onDecide(photo, change)   onAbsent(key, marked) / onAllAbsent()
  */
 export default function ScanReview({ quiz, review, decisions, onDecide, onAbsent, onAllAbsent }) {
@@ -57,6 +57,12 @@ export default function ScanReview({ quiz, review, decisions, onDecide, onAbsent
           ))}
         </div>
       ))}
+      {review.alreadySent?.length > 0 && (
+        <div className="nm space-y-1 rounded-3xl p-4">
+          <p className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 size={18} className="nm-green" /> Already sent ({review.alreadySent.length})</p>
+          <p className="nm-muted text-xs">{review.alreadySent.map((l) => l.name).join(' · ')}</p>
+        </div>
+      )}
       {review.absentees.length > 0 && (
         <div className={`${open.length ? 'nm-in' : 'nm'} space-y-2 rounded-3xl p-4`}>
           <p className="flex items-center gap-2 text-sm font-semibold"><UserX size={18} className="nm-muted" /> No sheet yet ({review.absentees.length})</p>

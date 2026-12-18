@@ -12,8 +12,8 @@
  * has its own levels; a folder nobody set uses its default:
  *   1. Learning Materials add (photos and files sent from the phone wait there for sorting) ·
  *   2. Lesson Plans, 3. Slides add · 4. Tests add (the phone saves answer keys and checks there) ·
- *   5. Checked Papers add (the scanner's reviewed batches go there, 1.35; view or hidden when the teacher set
- *   it so, or hid the older Records) · 6. Score Sheets, 7. Intervention Plans view (learners' records: scores go
+ *   5. Checked Papers add (the scanner's reviewed batches go there, 1.35; when the teacher set a level for it,
+ *   the older Checked Papers or Records, that level) · 6. Score Sheets, 7. Intervention Plans view (learners' records: scores go
  *   in through the checked Scores flow only) · other folders view · an outside folder view once the teacher adds it.
  * KaTuro Backups never goes above view. Files lying loose in the KaTuro folder are view.
  * 1. Learning Materials › School Papers (memos, letters, IPCRF: Records' before 1.35) has a level of
@@ -90,9 +90,10 @@ function levelFor(device, key) {
   if (validLevel(own)) level = own;
   else if (FROM_OLD[key]) level = FROM_OLD[key].map((k) => levelFor(device, k)).reduce((a, b) => (rank(b) < rank(a) ? b : a));
   else level = FOLLOWS[key] ? levelFor(device, FOLLOWS[key]) : defaultLevel(key);
-  // The scanner sends its reviewed batches into 5. Checked Papers (1.35): add, unless the teacher set this
-  // folder (or the older Checked Papers) or hid the learners' records.
-  if (key === SCANS_TO && !validLevel(own) && !validLevel(device?.access?.['home:checked papers']) && level === 'view') level = 'add';
+  // The scanner sends its reviewed batches into 5. Checked Papers (1.35): add, unless the teacher made a choice
+  // for this folder, the older Checked Papers or Records (any level set there is kept as it is).
+  const chose = (k) => validLevel(device?.access?.[k]);
+  if (key === SCANS_TO && !validLevel(own) && !chose('home:checked papers') && !chose('home:records') && level === 'view') level = 'add';
   return rank(level) > rank(maxLevel(key)) ? maxLevel(key) : level;
 }
 

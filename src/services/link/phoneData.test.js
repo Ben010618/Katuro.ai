@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { forgetPhoneData, unsentOnPhone } from './phoneData.js';
 import { keepBook, keptBooks, saveScan, queuedBatches } from './scanBooks.js';
-import { clearLegacyExtras, sendLegacy } from './legacyPhone.js';
+import { clearLegacyExtras, legacyRefused, removeLegacy, sendLegacy } from './legacyPhone.js';
 import { saveLink, loadLink } from './linkStore.js';
 
 beforeEach(() => localStorage.clear());
@@ -39,6 +39,23 @@ describe('what the App 2 left', () => {
     const [a, b] = await Promise.all([sendLegacy(client), sendLegacy(client)]);
     expect(a).toBe(b);
     expect(calls).toEqual([['record', 'q1']]);
+    expect((await unsentOnPhone()).older).toBe(0);
+  });
+});
+
+describe('an older item KaTuroDesk refused', () => {
+  it('shows its reason, waits before the next try, and can be removed', async () => {
+    localStorage.setItem('katuro-score-queue-v1', JSON.stringify([{ id: 'q9', path: 'Records/A.xlsx', column: 'ww1', hps: 10, scores: [] }]));
+    let calls = 0;
+    const client = { request: async () => { calls += 1; throw Object.assign(new Error('That class record is not ready.'), { code: 'NOT_READY' }); } };
+    let t = 1000;
+    await sendLegacy(client, { now: () => t });
+    expect(await legacyRefused()).toEqual([{ id: 'q:q9', kind: 'recording', label: 'Scores for A.xlsx', error: 'That class record is not ready.' }]);
+    t += 30 * 1000;
+    await sendLegacy(client, { now: () => t });
+    expect(calls).toBe(1);
+    await removeLegacy('q:q9');
+    expect(await legacyRefused()).toEqual([]);
     expect((await unsentOnPhone()).older).toBe(0);
   });
 });
