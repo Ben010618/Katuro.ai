@@ -300,8 +300,13 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      answered → the analysis and plan are saved with a note (`aiPending`); tried again 10, 20, 40, 80
      minutes later (at most 12 hours apart, `tries`/`retryAt` in the state file), silently; after 5 tries the
      teacher is told once, with Try again (`force`). New results start the tries over.
-   - **Lost runs.** Closing KaTuroDesk runs the waiting runs (`stop`); a minute after start, tests recorded
-     in the last 7 days whose results have no plan are done (`catchUp`; the fingerprint keeps it cheap).
+   - **Lost runs.** The first time it runs by itself it saves a start-from time in the KaTuro folder
+     (`.katuro-intervention-start.json`, hidden from the Explorer like the move log). A minute after each
+     start, every test recorded since then whose results have no plan is done (`catchUp`; the fingerprint
+     keeps it cheap; a plan whose AI part waits keeps its own time, a given-up one is left); tests from
+     before it are never sent. Quitting (the window's beforeunload) starts the waiting runs, best effort.
+     Signing out or another account cancels them (no note goes into the next account's chat); the next
+     start's catchUp does them.
    - **Output.** `7. Intervention Plans/<test name>/` (the name of 4. Tests and 5. Checked Papers; a folder
      of that name with other files → " (2)"): `- Item Analysis.xlsx`, `- Intervention Plan.docx` (profile
      header and sign-off, the e-signature placed when saved), `- Learning Materials.docx`. A re-run writes

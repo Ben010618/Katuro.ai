@@ -10,7 +10,7 @@ import { WEIGHT_PRESETS } from '../depedGrading.js';
 import { readDocument } from '../readers/index.js';
 import { createDeskRequestHandler } from '../../link/deskRequests.js';
 import { loadTest, liveSheets } from '../bubble/tests.js';
-import { createInterventionRunner, STATE_FILE } from './interventionRunner.js';
+import { createInterventionRunner, STATE_FILE, START_FILE } from './interventionRunner.js';
 import { analyzeTest, lessonsFor } from './testIntervention.js';
 import { emitScoresRecorded } from './scoresRecorded.js';
 import { useDeskStore } from '../../../store/deskStore';
@@ -328,30 +328,85 @@ describe('the trigger', () => {
     expect(await stop2.runner.flush()).toEqual([]);
     stop2();
   });
+
+  it('signed out: the waiting run is dropped, and a run still going posts no note into the next account\'s chat', async () => {
+    const { ws, T } = await home();
+    let release;
+    const slow = vi.fn(() => new Promise((resolve) => { release = () => resolve(AI_REPLY); }));
+    const stop = startInterventionAuto({ handle: ws.handle, llm: slow, debounceMs: 60000 });
+    emitScoresRecorded({ testPath: T });
+    const going = stop.runner.runTest(T);
+    await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+    stop(); // sign-out
+    release();
+    expect(await going).toMatchObject({ status: 'done' }); // its files are saved
+    expect(await stop.runner.flush()).toEqual([]); // the waiting run was dropped
+    expect(useDeskStore.getState().messages.filter((m) => /Intervention Teacher:/.test(m.content))).toEqual([]);
+    // After it: no more recordings heard.
+    emitScoresRecorded({ testPath: T });
+    expect(await stop.runner.flush()).toEqual([]);
+  });
 });
 
-describe('a run lost when KaTuroDesk closed', () => {
-  it('closing runs the waiting run; the start after it finds nothing to do: analysed exactly once', async () => {
+describe('a run lost when KaTuroDesk closed or the teacher signed out', () => {
+  it('quitting runs the waiting run; the start after it finds nothing to do: analysed exactly once', async () => {
     const { ws, ask, T } = await home();
-    // The Test Encoder recorded it (recordedAt), then KaTuroDesk closed within the 2 minutes.
-    await ask('testRecorded', { path: T });
     const llm = vi.fn(async () => AI_REPLY);
     const timers = { set: () => 1, clear: () => {} };
     const first = runnerFor(ws, { llm, timers });
+    await first.runner.startFrom();
+    await ask('testRecorded', { path: T });
     first.runner.onScoresRecorded({ testPath: T });
-    await first.runner.stop();
+    await first.runner.flush();
     expect(llm).toHaveBeenCalledTimes(1);
     const next = runnerFor(ws, { llm });
     expect(await next.runner.catchUp()).toEqual([]);
     expect(llm).toHaveBeenCalledTimes(1);
   });
 
-  it('a recorded test with no plan yet is done at the next start', async () => {
+  it('signed out before the wait ended: nothing runs and no note; 14 days later the start makes the plan once', async () => {
+    const { ws, ask, T } = await home();
+    const t0 = Date.now();
+    const llm = vi.fn(async () => AI_REPLY);
+    const timers = { set: () => 1, clear: () => {} };
+    const first = runnerFor(ws, { llm, timers, now: () => t0 });
+    await first.runner.startFrom();
+    expect(JSON.parse(await text(ws, START_FILE)).startedAt).toBe(new Date(t0).toISOString());
+    await ask('testRecorded', { path: T });
+    first.runner.onScoresRecorded({ testPath: T });
+    first.runner.cancel();
+    expect(await first.runner.flush()).toEqual([]);
+    expect(llm).not.toHaveBeenCalled();
+    expect(first.done).toEqual([]);
+    const later = runnerFor(ws, { llm, now: () => t0 + 14 * 24 * 3600 * 1000 });
+    expect(await later.runner.catchUp()).toEqual([expect.objectContaining({ status: 'done', testPath: T })]);
+    expect(await later.runner.catchUp()).toEqual([]);
+    expect(llm).toHaveBeenCalledTimes(1);
+  });
+
+  it('tests recorded before the start-from time are never sent', async () => {
     const { ws, ask, T } = await home();
     await ask('testRecorded', { path: T });
-    const { runner, llm } = runnerFor(ws, { now: () => Date.now() });
-    expect(await runner.catchUp()).toEqual([expect.objectContaining({ status: 'done', testPath: T })]);
-    expect(llm).toHaveBeenCalledTimes(1);
+    ws.handle.saveVirtualFile(START_FILE, JSON.stringify({ startedAt: new Date(Date.now() + 60000).toISOString() }));
+    const { runner, llm } = runnerFor(ws);
     expect(await runner.catchUp()).toEqual([]);
+    expect(llm).not.toHaveBeenCalled();
+  });
+
+  it('a plan whose AI part waits keeps its own time: catchUp does not try it early', async () => {
+    const { ws, ask, T } = await home();
+    const offline = vi.fn(async () => { throw new Error('offline'); });
+    const { runner } = runnerFor(ws, { llm: offline });
+    await runner.startFrom();
+    await ask('testRecorded', { path: T });
+    await runner.runTest(T);
+    expect(offline).toHaveBeenCalledTimes(1);
+    expect(await runnerFor(ws, { llm: offline }).runner.catchUp()).toEqual([]);
+    expect(offline).toHaveBeenCalledTimes(1);
+    // Given up: also left alone.
+    const state = JSON.parse(await text(ws, `${FOLDER}/${STATE_FILE}`));
+    ws.handle.saveVirtualFile(`${FOLDER}/${STATE_FILE}`, JSON.stringify({ ...state, retryAt: null, gaveUp: true }));
+    expect(await runnerFor(ws, { llm: offline }).runner.catchUp()).toEqual([]);
+    expect(offline).toHaveBeenCalledTimes(1);
   });
 });

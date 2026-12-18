@@ -39,8 +39,12 @@ const MAX_LESSON_FILES = 80;
 export const MAX_TRIES = 5;
 const FIRST_BACKOFF_MS = 10 * 60 * 1000;
 const MAX_BACKOFF_MS = 12 * 3600 * 1000;
-/** At start, tests recorded this recently with no plan for their results are done (a run lost on closing). */
-const CATCH_UP_DAYS = 7;
+/**
+ * When the Intervention Teacher first ran by itself (the KaTuro folder's root, hidden from the Explorer like the
+ * move log; electron/readTree.cjs). At start, tests recorded after it with no plan for their results are done
+ * (a run lost on closing); tests from before it are never sent.
+ */
+export const START_FILE = '.katuro-intervention-start.json';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -165,7 +169,8 @@ export function createInterventionRunner({
     const { folder, state } = await folderFor(testPath, quiz, paths);
     const sameResults = state?.fingerprint === fingerprint;
     if (sameResults && !state.aiPending) return { status: 'unchanged', testPath, testName, folder };
-    if (sameResults && state.gaveUp && !force) return { status: 'waiting', testPath, testName, folder };
+    // Its AI part waits (given up, or not its time yet): only the teacher's Try again, or its time (retryPending).
+    if (sameResults && !force && (state.gaveUp || (state.retryAt && Date.parse(state.retryAt) > now()))) return { status: 'waiting', testPath, testName, folder };
 
     // The AI part: never waited for (no answer → the code part is saved, tried again later, backing off).
     const weak = result.groups.slice(0, MAX_WEAK);
@@ -215,7 +220,9 @@ export function createInterventionRunner({
     tell(gaveUp ? { ...out, status: 'gave_up' } : out);
     return out;
   }
+  let cancelled = false; // signed out / another account: no note from a run still going
   const tell = (r) => {
+    if (cancelled) return;
     try { onDone(r); } catch { /* the files are saved */ }
   };
 
@@ -223,6 +230,21 @@ export function createInterventionRunner({
     console.warn('The Intervention Teacher could not run:', err);
     return { status: 'error', testPath, message: err?.message || String(err) };
   }));
+
+  let started = null;
+  async function startFrom() {
+    if (started !== null) return started;
+    const text = await readIf(START_FILE);
+    let at = (() => {
+      try { return Date.parse(JSON.parse(text).startedAt); } catch { return NaN; }
+    })();
+    if (!Number.isFinite(at)) {
+      at = now();
+      await writeFileToDirectory(handle, START_FILE, JSON.stringify({ kind: 'katuro-intervention-start', startedAt: new Date(at).toISOString() }, null, 2), 'application/json');
+    }
+    started = at;
+    return at;
+  }
 
   /** Every run that waits, now. */
   const flush = () => {
@@ -255,23 +277,31 @@ export function createInterventionRunner({
       }
       return out;
     }),
+    /** When it first ran by itself (saved the first time). → Promise of the time (ms) */
+    startFrom,
     /**
-     * At start: a run lost when KaTuroDesk closed (a test recorded in the last CATCH_UP_DAYS days whose results
-     * have no plan yet). The fingerprint makes a test already done cheap ('unchanged').
+     * At start: the runs lost when KaTuroDesk closed or the teacher signed out: every test recorded since the
+     * start-from time whose results have no plan yet (the fingerprint makes a test already done cheap; one
+     * whose AI part waits keeps its own time).
      */
     catchUp: () => serial(async () => {
       if (!enabled()) return [];
-      const since = now() - CATCH_UP_DAYS * 24 * 3600 * 1000;
+      const since = await startFrom();
       const out = [];
       for (const { test, quiz } of await listTests({ paths: await allPaths(), readText })) {
         if (!quiz.recordedAt || Date.parse(quiz.recordedAt) < since) continue;
         const r = await runTest(test.path).catch((err) => ({ status: 'error', testPath: test.path, message: err?.message }));
-        if (r.status !== 'unchanged') out.push(r);
+        if (r.status !== 'unchanged' && r.status !== 'waiting') out.push(r);
       }
       return out;
     }),
+    /** KaTuroDesk quitting: the runs that wait are run now (best effort; catchUp is the safety net). → Promise */
     flush,
-    /** KaTuroDesk closing: the runs that wait are run now. → Promise */
-    stop: () => flush(),
+    /** Signed out, or another account: the waiting runs are dropped (the next start's catchUp does them), no more notes. */
+    cancel: () => {
+      cancelled = true;
+      for (const t of waiting.values()) timers.clear(t);
+      waiting.clear();
+    },
   };
 }

@@ -72,6 +72,7 @@ export function startInterventionAuto({ handle, getAccount = () => ({}), ...opti
     llm: deskLLM,
     doc: () => docOf(getAccount),
     onDone: (r) => {
+      if (current !== runner) return; // stopped: never into another account's chat
       const n = interventionNote(r);
       if (!n) return;
       store().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content: n.content, ...(n.deskActions ? { deskActions: n.deskActions } : {}), artifacts: [{ type: 'files', title: `Intervention: ${r.testName}`, subtitle: `${r.needHelp} learner(s) · ${r.reteach.length} competenc${r.reteach.length === 1 ? 'y' : 'ies'}`, files: r.files.map((p) => ({ path: p, name: p.split('/').pop(), format: p.split('.').pop() })) }] });
@@ -81,17 +82,24 @@ export function startInterventionAuto({ handle, getAccount = () => ({}), ...opti
     ...options,
   });
   const off = onScoresRecorded((event) => runner.onScoresRecorded(event));
+  // The start-from time is saved now (a recording in the first minute counts for catchUp).
+  runner.startFrom().catch(() => {});
   const retry = () => runner.retryPending().catch(() => {});
   const first = setTimeout(() => runner.catchUp().catch(() => {}).then(retry), FIRST_RETRY_MS);
   const timer = setInterval(retry, RETRY_MS);
+  // Quitting KaTuroDesk (the window closes): the waiting runs start now, best effort; catchUp is the safety net.
+  const onQuit = () => { runner.flush().catch(() => {}); };
+  if (typeof window !== 'undefined') window.addEventListener('beforeunload', onQuit);
   current = runner;
-  // Closing: the runs that wait are run now (→ Promise).
+  // Signed out or another account (KaTuroDesk stays open): the waiting runs are dropped, not run, and a run
+  // still going posts no note (it would land in the next account's chat); the next start's catchUp does them.
   const stop = () => {
     off();
     clearTimeout(first);
     clearInterval(timer);
+    if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onQuit);
     if (current === runner) current = null;
-    return runner.stop();
+    runner.cancel();
   };
   stop.runner = runner;
   return stop;
