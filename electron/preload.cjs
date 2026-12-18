@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// The own key's answers being written (one listener for all of them, by request id).
+const streamWatchers = new Map();
+const streamText = (_, m) => {
+  const watch = streamWatchers.get(m?.id);
+  if (watch) watch(m.text);
+};
+
 contextBridge.exposeInMainWorld('katuroDeskApi', {
   isElectron: true,
   platform: process.platform,
@@ -134,12 +141,13 @@ contextBridge.exposeInMainWorld('katuroDeskApi', {
     /** The same as call, with onText(fullTextSoFar) as the answer is written. */
     callStream: async (req, onText) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const listener = (_, m) => { if (m?.id === id) onText(m.text); };
-      ipcRenderer.on('brain:text', listener);
+      streamWatchers.set(id, onText);
+      if (streamWatchers.size === 1) ipcRenderer.on('brain:text', streamText);
       try {
         return await ipcRenderer.invoke('brain:stream', { ...req, id });
       } finally {
-        ipcRenderer.removeListener('brain:text', listener);
+        streamWatchers.delete(id);
+        if (!streamWatchers.size) ipcRenderer.removeListener('brain:text', streamText);
       }
     },
   },

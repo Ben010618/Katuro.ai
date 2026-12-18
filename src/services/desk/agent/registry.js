@@ -16,10 +16,30 @@ export const TOOL_NAMES = Object.keys(TOOLS);
 
 /** Tool catalog text for the planner prompt. */
 const STOP = new Set('this that with from your have make into what when them they then their there these those please about sir maam ma\'am po naman lang yung mga para'.split(' '));
-const wordsOf = (text) => new Set(String(text || '').toLowerCase().match(/[a-z\u00f1]{4,}/g)?.filter((w) => !STOP.has(w)) || []);
+// Teachers' short terms count too (DLL, TOS, SF2, PDF…), not only longer words.
+const SHORT_TERMS = /\b(dll|dlp|tos|sf\d{1,2}|pdf|lrn|ppt|pptx|xlsx?|docx?|lms|las|ilaw|mps|wps|rpms)\b/g;
+const wordsOf = (text) => {
+  const t = String(text || '').toLowerCase();
+  return new Set([...(t.match(/[a-z\u00f1]{4,}/g)?.filter((w) => !STOP.has(w)) || []), ...(t.match(SHORT_TERMS) || [])]);
+};
+/** Cut to about 240 characters at a word, before an unclosed bracket (never "… (e.g. AP"). */
+const clip = (s) => {
+  if (s.length <= 240) return s;
+  let t = s.slice(0, 237).replace(/\s+\S*$/, '');
+  if (t.lastIndexOf('(') > t.lastIndexOf(')')) t = t.slice(0, t.lastIndexOf('(')).trimEnd();
+  return `${t.replace(/[,;:]$/, '')}…`;
+};
+/** The description's first full sentence (not cut at "e.g." or "i.e."), at most about 240 characters. */
 const firstSentence = (d) => {
-  const s = String(d).split(/(?<=[.!?])\s/)[0];
-  return s.length > 220 ? `${s.slice(0, 217)}…` : s;
+  const text = String(d);
+  const re = /[.!?](?=\s)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const before = text.slice(Math.max(0, m.index - 4), m.index + 1).toLowerCase();
+    if (m.index < 60 || /(e\.g\.|i\.e\.|etc\.|vs\.|no\.)$/.test(before)) continue;
+    return clip(text.slice(0, m.index + 1));
+  }
+  return clip(text);
 };
 
 /**

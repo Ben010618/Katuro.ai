@@ -112,15 +112,17 @@ function toClaude(contents, { model, temperature, maxTokens, responseMimeType })
  */
 function geminiThinking(model, thinking) {
   if (!thinking) return null;
-  const m = String(model || '').toLowerCase().match(/gemini-(\d+)(?:\.(\d+))?/);
-  if (!m) return null;
-  const major = Number(m[1]);
-  const pro = /pro/.test(model);
+  const name = String(model || '').toLowerCase();
+  if (!name.startsWith('gemini')) return null;
+  const pro = /pro/.test(name);
+  const m = name.match(/gemini-(\d+)(?:\.(\d+))?/);
+  // A name with no version ("gemini-flash-latest") is the newest model: a level (refused → asked again without).
+  const major = m ? Number(m[1]) : 3;
   if (major >= 3) {
     const level = pro ? (thinking === 'minimal' || thinking === 'low' ? 'low' : 'high') : thinking;
     return { thinkingLevel: level };
   }
-  if (major === 2 && Number(m[2] || 0) >= 5) {
+  if (major === 2 && Number(m?.[2] || 0) >= 5) {
     const budget = { minimal: pro ? 128 : 0, low: 512, medium: 4096, high: -1 }[thinking];
     return budget === undefined ? null : { thinkingBudget: budget };
   }
@@ -214,6 +216,12 @@ async function readGeminiStream(body, onText) {
     if (!line.startsWith('data:')) return;
     let chunk;
     try { chunk = JSON.parse(line.slice(5).trim()); } catch { return; }
+    // An error inside the stream (busy, a limit): the answer is not whole, so it is a failure.
+    if (chunk?.error) {
+      const e = new Error(problemText(Number(chunk.error.code) || 0, chunk));
+      e.status = Number(chunk.error.code) || 0;
+      throw e;
+    }
     const c = chunk?.candidates?.[0];
     const piece = (c?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
     if (c?.finishReason) finishReason = c.finishReason;
@@ -231,6 +239,12 @@ async function readGeminiStream(body, onText) {
     }
   }
   take(buffer.trim());
+  // Every whole answer ends with a reason (STOP, MAX_TOKENS…); without one the stream was cut.
+  if (!finishReason) {
+    const e = new Error('The answer stopped before it was finished (the connection dropped).');
+    e.status = 0;
+    throw e;
+  }
   return { candidates: [{ content: { parts: [{ text }] }, finishReason }] };
 }
 

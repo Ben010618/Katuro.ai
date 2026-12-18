@@ -11,4 +11,15 @@ describe('the planner\'s tool list', () => {
     const line = (text, name) => text.split('\n').find((l) => l.startsWith(`- ${name}: `));
     expect(line(focused, 'make_test')).toBe(line(all, 'make_test')); // about the request: whole
   });
+
+  it('teachers\' short terms count, and a shortened description is never cut at "e.g."', () => {
+    const all = toolCatalog();
+    const line = (text, name) => text.split('\n').find((l) => l.startsWith(`- ${name}: `));
+    const dlp = toolCatalog('Make a DLP');
+    expect(line(dlp, 'write_document')).toBe(line(all, 'write_document'));
+    expect(line(toolCatalog('convert to PDF'), 'convert_to_pdf')).toBe(line(all, 'convert_to_pdf'));
+    const short = toolCatalog('hello');
+    for (const l of short.split('\n').filter((x) => x.startsWith('- '))) expect(l).not.toMatch(/\(e\.g\.?…?$|\(e\.g\.$/);
+    expect(line(short, 'revise_document').length).toBeGreaterThan(60);
+  });
 });

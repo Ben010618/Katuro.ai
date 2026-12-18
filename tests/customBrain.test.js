@@ -194,4 +194,22 @@ describe('a faster answer from the teacher\'s Gemini key', () => {
     expect((await brain.call({ contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], thinking: 'low' })).text).toBe('OK');
     expect(JSON.parse(fetch.mock.calls[1][1].body).generationConfig.thinkingConfig).toBeUndefined();
   });
+
+  const streamOf = (pieces) => async () => ({ ok: true, status: 200, body: (async function* body() { for (const x of pieces) yield new TextEncoder().encode(x); })() });
+
+  it('an error inside the stream, or a stream that stops without its end, is a failure (not a whole answer)', async () => {
+    const hi = { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] };
+    const a = fakeBrain(streamOf(['data: {"candidates":[{"content":{"parts":[{"text":"Hello wor"}]}}]}\n\n', 'data: {"error":{"code":503,"message":"overloaded"}}\n\n']));
+    a.brain.save({ provider: 'gemini', model: 'gemini-3.8-flash', key: 'AIzaxxxxxxxxxxxxxxxxxxxxxxxx' });
+    await expect(a.brain.call(hi, () => {})).rejects.toMatchObject({ status: 503 });
+    const b = fakeBrain(streamOf(['data: {"candidates":[{"content":{"parts":[{"text":"Hello wor"}]}}]}\n\n']));
+    b.brain.save({ provider: 'gemini', model: 'gemini-3.8-flash', key: 'AIzaxxxxxxxxxxxxxxxxxxxxxxxx' });
+    await expect(b.brain.call(hi, () => {})).rejects.toMatchObject({ status: 0, message: expect.stringMatching(/stopped before/) });
+  });
+
+  it('a Gemini name without a version is the newest model (a level); "Pro" is read in any case', () => {
+    expect(geminiThinking('gemini-flash-latest', 'low')).toEqual({ thinkingLevel: 'low' });
+    expect(geminiThinking('Gemini-3-Pro', 'medium')).toEqual({ thinkingLevel: 'high' });
+    expect(geminiThinking('gpt-5', 'low')).toBeNull();
+  });
 });
