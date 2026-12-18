@@ -12,6 +12,12 @@ import { createTask, dueTasks } from '../desk/schedule/schedule.js';
 import { useDeskStore } from '../../store/deskStore';
 import { runScheduledTask } from '../../pages/desk/deskScheduler.js';
 import { startScanRecorder, onScoresRecorded, emitScoresRecorded } from '../../pages/desk/scanRecording.js';
+import { applyAgentRules, testSheetOf } from '../desk/agents/agentRules.js';
+import { readDocument } from '../desk/readers/index.js';
+import { readClassRecord } from '../desk/records/recordSheet.js';
+import { buildClassRecordTemplate, fillClassRecord } from '../desk/generators/classRecordTemplate.js';
+import ExcelJS from 'exceljs';
+import { Buffer } from 'node:buffer';
 
 const RECORD = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
 const learners = [
@@ -217,5 +223,188 @@ describe('the hook for phase 7', () => {
     off();
     emitScoresRecorded(event);
     expect(heard).toEqual([event]);
+  });
+});
+
+const allAbsent = (T, uploadId) => batch(T, uploadId, {
+  sheets: {}, results: [],
+  absent: [{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { n: 2, name: 'Reyes, Ana M.', lrn: '136512340005' }, { n: 3, name: 'Santos, Maria L.', lrn: '136512340003' }],
+});
+const newTest = async (ask, title, column = '') => (await ask('testCreate', { recordPath: RECORD, title, ...(column ? { column } : {}), items: 4, choices: 4, paper: 'a4', perPage: 4 })).test.path;
+const columnOf = async (ask, key) => (await ask('class', { path: RECORD })).columns.find((c) => c.key === key);
+
+describe('a column belongs to one test', () => {
+  it("never takes another test's column, even while it is still empty", async () => {
+    const { ask } = await home();
+    // WW1 and WW2 have scores; test A was made for WW3 (nothing in it yet).
+    await ask('record', { id: 'w1', path: RECORD, column: 'ww1', hps: 4, scores: [{ lrn: '136512340001', score: 2 }] });
+    await ask('record', { id: 'w2', path: RECORD, column: 'ww2', hps: 4, scores: [{ lrn: '136512340001', score: 2 }] });
+    await newTest(ask, 'Quiz A', 'ww3');
+    const B = await newTest(ask, 'Quiz B');
+    await ask('testKey', { path: B, key: ['A', 'B', 'C', 'D'] });
+    await ask('scanResults', batch(B, 'batch-000B'), phone);
+    expect(await ask.recordScans({ testPath: B })).toMatchObject({ status: 'recorded', column: 'Written Work 4' });
+    expect(await scoresIn(ask, 'ww3')).toEqual({});
+  });
+
+  it('a batch with everyone absent still takes its column and writes its HPS; the next test skips it', async () => {
+    const { ws, ask, T } = await home({ column: '' });
+    await ask('scanResults', allAbsent(T, 'batch-0001'), phone);
+    const out = await ask.recordScans({ testPath: T });
+    expect(out).toMatchObject({ status: 'recorded', written: 0, column: 'Written Work 1', historyId: null });
+    expect((await columnOf(ask, 'ww1')).hps).toBe(4);
+    expect(await scoresIn(ask)).toEqual({});
+    // Kept as the test's own in its check.json too.
+    expect((await text(ws, T.replace('KaTuro bubble quiz.json', 'KaTuro check.json'))).recordTo).toMatchObject({ path: RECORD, column: 'ww1' });
+    const C = await newTest(ask, 'Quiz C');
+    await ask('testKey', { path: C, key: ['A', 'B', 'C', 'D'] });
+    await ask('scanResults', batch(C, 'batch-000C'), phone);
+    expect(await ask.recordScans({ testPath: C })).toMatchObject({ status: 'recorded', column: 'Written Work 2' });
+  });
+
+  it('after Undo the column stays the test\'s own: another test takes the next, its own next batch goes back there', async () => {
+    const { ask, T } = await home({ column: '' });
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const first = await ask.recordScans({ testPath: T });
+    expect(first).toMatchObject({ column: 'Written Work 1', historyId: expect.stringMatching(/^scan:[0-9a-f]{64}$/) });
+    await ask.undoRecording(first.historyId);
+    expect(await scoresIn(ask)).toEqual({});
+    expect((await columnOf(ask, 'ww1')).hps).toBeNull();
+    const C = await newTest(ask, 'Quiz C');
+    await ask('testKey', { path: C, key: ['A', 'B', 'C', 'D'] });
+    await ask('scanResults', batch(C, 'batch-000C'), phone);
+    expect(await ask.recordScans({ testPath: C })).toMatchObject({ column: 'Written Work 2' });
+    await ask('scanResults', batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] }), phone);
+    expect(await ask.recordScans({ testPath: T })).toMatchObject({ status: 'recorded', column: 'Written Work 1' });
+  });
+
+  it('no free Written Work column: waits and tells, never shares one', async () => {
+    const { ask, T } = await home({ column: '' });
+    for (let i = 1; i <= 10; i += 1) await ask('record', { id: `w${i}`, path: RECORD, column: `ww${i}`, hps: 4, scores: [{ lrn: '136512340001', score: 1 }] });
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    expect(await ask.recordScans({ testPath: T })).toMatchObject({ status: 'no_column', message: expect.stringMatching(/no free Written Work column/) });
+    expect(await ask.pendingScanTests()).toEqual([T]);
+  });
+});
+
+describe('a late batch stays in its term', () => {
+  it('after the record moves on to Term 2, a later batch of the test still goes to Term 1', async () => {
+    const path = '6. Score Sheets/Grade 6 - Rizal - Science.xlsx';
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    ws.handle.saveVirtualFile(path, await fillClassRecord(await buildClassRecordTemplate(), { meta: { gradeSection: 'Grade 6 - Rizal', subject: 'Science' }, learners: learners.map((l, i) => ({ ...l, sex: i ? 'F' : 'M' })) }));
+    const ask = createDeskRequestHandler({ handle: ws.handle });
+    const T = (await ask('testCreate', { recordPath: path, title: 'Quiz 1', column: 'ww1', items: 4, choices: 4, paper: 'a4', perPage: 4 })).test.path;
+    await ask('testKey', { path: T, key: ['A', 'B', 'C', 'D'] });
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    expect(await ask.recordScans({ testPath: T })).toMatchObject({ status: 'recorded', sheet: 'Term 1' });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(await readFileBytes(ws.handle, path)));
+    wb.getWorksheet('Summary').getCell('C3').value = 2;
+    ws.handle.saveVirtualFile(path, new Uint8Array(await wb.xlsx.writeBuffer()));
+    await ask('scanResults', batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] }), phone);
+    expect(await ask.recordScans({ testPath: T })).toMatchObject({ status: 'recorded', sheet: 'Term 1' });
+    const read = async (sheetName) => readClassRecord(await readDocument({ bytes: await readFileBytes(ws.handle, path), name: 'r.xlsx' }), { sheet: sheetName }).scores.ww1 || {};
+    expect(await read('Term 1')).toEqual({ 136512340001: 3, 136512340005: 4 });
+    expect(await read('Term 2')).toEqual({});
+  });
+});
+
+describe('one rule for where a test is recorded (the phone, BubbleCheck and the chat)', () => {
+  it("the class's chosen score sheet comes before the test's own record, for all three", async () => {
+    const { ws, ask, T } = await home();
+    const chosen = '6. Score Sheets/Grade 7 - Rizal - Science/Grade 7 - Rizal - Science.xlsx';
+    ws.handle.saveVirtualFile(chosen, await buildClassRecordWorkbook({
+      meta: { subject: 'Science', school: 'Rizal NHS' }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] },
+      learners: learners.map((l, i) => ({ ...l, gender: i ? 'F' : 'M' })), withLrn: true,
+    }));
+    const targets = (await ask('classes')).classes.map((c) => c.path);
+    expect(targets).toContain(chosen);
+    const classes = [{ id: 'c1', subject: 'Science', grade: 'Grade 7', section: 'Rizal' }];
+    const stored = { 'test-encoder': { values: { sheets: { c1: chosen } } } };
+    const quiz = await text(ws, T);
+    useDeskStore.setState({ myClasses: classes, agentRules: stored, scheduledTasks: [], messages: [] });
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const phoneSide = await startScanRecorder(ask).recordNow(T);
+    expect(phoneSide).toMatchObject({ status: 'recorded', recordPath: chosen });
+    // BubbleCheck (chosenSheet) and the chat's record_quiz_scores pick the same file.
+    expect(testSheetOf({ quizPath: T, quiz, record: RECORD, targets, classes, stored })).toBe(chosen);
+    expect(applyAgentRules('record_quiz_scores', { quizPath: T }, { stored, classes, testManifest: { quiz, record: RECORD } }).args.targetPath).toBe(chosen);
+  });
+});
+
+describe('a record open in Excel when the teacher said yes, or at the recording time', () => {
+  const lock = (ws) => {
+    const save = ws.handle.saveVirtualFile.bind(ws.handle);
+    ws.handle.saveVirtualFile = (path, ...rest) => {
+      if (path === RECORD) throw new Error('EBUSY: resource busy or locked');
+      return save(path, ...rest);
+    };
+    return () => { ws.handle.saveVirtualFile = save; };
+  };
+
+  it('ask me first: the note has Try again now, and the timer tries again what the teacher approved', async () => {
+    const { ws, ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const { r, said } = recorderFor(ask, 'ask');
+    await r.onResults(events[0]);
+    const unlock = lock(ws);
+    expect((await r.recordNow(T)).status).toBe('locked');
+    const note = said.at(-1);
+    expect(note.deskActions).toEqual([{ kind: 'recordScans', testPath: T, label: 'Try again now' }]);
+    expect(note.content).toMatch(/tries again every 5 minutes while it is open, or tap Try again now/);
+    unlock();
+    expect((await r.retryPending()).map((x) => x.status)).toEqual(['recorded']);
+    expect(await scoresIn(ask)).toEqual({ 136512340001: 3 });
+  });
+
+  it('ask me first: a test the teacher has not said yes to is not recorded by the timer', async () => {
+    const { ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const { r } = recorderFor(ask, 'ask');
+    await r.onResults(events[0]);
+    expect(await r.retryPending()).toEqual([]);
+    expect(await scoresIn(ask)).toEqual({});
+  });
+
+  it('at a set time: a recording time that met a locked file is tried again by the timer', async () => {
+    const { ws, ask, T } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const { r } = recorderFor(ask, 'time');
+    const unlock = lock(ws);
+    expect((await r.runAll()).map((x) => x.status)).toEqual(['locked']);
+    unlock();
+    expect((await r.retryPending()).map((x) => x.status)).toEqual(['recorded']);
+  });
+});
+
+describe('the Test Encoder\'s notes', () => {
+  it('ask me first: one Record now message per test, a later batch replaces it', async () => {
+    useDeskStore.setState({ scheduledTasks: [], messages: [], agentRules: { 'test-encoder': { values: { whenRecord: 'ask' }, saved: true } } });
+    const { ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    await ask('scanResults', batch(T, 'batch-0002', { sheets: { 'Scan 009-a': sheet(2, { 1: 'A', 2: 'B', 3: 'C', 4: 'D' }) }, results: [{ n: 2, score: 4, photo: 'Scan 009-a' }], absent: [] }), phone);
+    const recorder = startScanRecorder(ask);
+    for (const e of events) await recorder.onResults(e);
+    const asks = useDeskStore.getState().messages.filter((m) => m.deskActions?.some((a) => a.label === 'Record now'));
+    expect(asks).toHaveLength(1);
+    expect(asks[0].deskActions[0]).toMatchObject({ kind: 'recordScans', testPath: T });
+  });
+
+  it('at a set time with no recording time: told once how to fix it', async () => {
+    const { ask, T, events } = await home();
+    await ask('scanResults', batch(T, 'batch-0001'), phone);
+    const said = [];
+    const r = createScanRecorder({ desk: ask, whenRecord: () => 'time', hasRecordingTime: () => false, say: (m) => said.push(m) });
+    await r.onResults(events[0]);
+    await r.onResults(events[0]);
+    expect(said).toHaveLength(1);
+    expect(said[0].content).toMatch(/Add a recording time in the Test Encoder's panel, or switch to Right away/);
+  });
+
+  it('a button is never added busy', () => {
+    useDeskStore.setState({ messages: [] });
+    useDeskStore.getState().addMessage({ role: 'assistant', content: 'x', deskActions: [{ kind: 'undoRecording', historyId: 'h', label: 'Undo', busy: true }] });
+    expect(useDeskStore.getState().messages[0].deskActions[0].busy).toBe(false);
   });
 });

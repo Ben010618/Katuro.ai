@@ -29,14 +29,30 @@ export function emitScoresRecorded(event) {
   }
 }
 
+/**
+ * A Test Encoder message in the chat. key: a message with this key whose buttons are not used yet is
+ * replaced (one "Record now" per test).
+ */
+function say({ content, deskActions = [], key = '' }) {
+  const state = useDeskStore.getState();
+  const waiting = key && state.messages.find((m) => m.deskKey === key && (m.deskActions || []).every((a) => !a.done && !a.busy));
+  if (waiting) {
+    state.updateMessage(waiting.id, { content, deskActions, timestamp: Date.now() });
+    return;
+  }
+  state.addMessage({ role: 'assistant', agentId: 'katuro_assistant', content, ...(deskActions.length ? { deskActions } : {}), ...(key ? { deskKey: key } : {}) });
+}
+
 /** Makes the recorder for the phone link's handler (deskRequests.js). → the recorder */
 export function startScanRecorder(handler) {
   const store = () => useDeskStore.getState();
   recorder = createScanRecorder({
     desk: handler,
     whenRecord: () => resolveRules('test-encoder', store().agentRules, { teaching: store().teachingSettings }).whenRecord,
-    targetFor: (testPath, quiz) => testSheetOf({ quizPath: testPath, quiz, classes: store().myClasses, stored: store().agentRules, teaching: store().teachingSettings }),
-    say: ({ content, deskActions = [] }) => store().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content, ...(deskActions.length ? { deskActions } : {}) }),
+    // The rule of BubbleCheck and record_quiz_scores: the class's chosen score sheet, else the test's own record.
+    targetFor: (testPath, quiz, { record, targets }) => testSheetOf({ quizPath: testPath, quiz, record, targets, classes: store().myClasses, stored: store().agentRules, teaching: store().teachingSettings }),
+    hasRecordingTime: () => store().scheduledTasks.some((t) => t.action === 'recordScans' && t.enabled),
+    say,
     notify,
     logActivity: () => store().logAgentActivity([{ tool: 'record_quiz_scores', status: 'done' }]),
   });

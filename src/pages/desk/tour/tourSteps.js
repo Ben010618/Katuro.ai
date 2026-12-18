@@ -96,7 +96,7 @@ export const WHATS_NEW = [
       {
         target: 'team',
         title: 'Scanned scores are recorded by themselves',
-        body: 'When the KaTuro App sends a test\'s results, the Test Encoder records them into that class\'s record (the test\'s column, or the next empty Written Work column) in the current term, after a backup. Choose when in Test Encoder › When scanned scores are recorded: Right away, At a set time (add the time under Runs by itself) or Ask me first. A score already in the record is never replaced: it is listed for you. Absent learners are left blank, learners not in the record are never written, and if the record is open in Excel the scores wait and are tried again. You get one short note per test, with Undo.',
+        body: 'When the KaTuro App sends a test\'s results, the Test Encoder records them into that class\'s record (the test\'s column, or the next Written Work column no other test has) in the current term, after a backup. Choose when in Test Encoder › When scanned scores are recorded: Right away, At a set time (add the time under Runs by itself) or Ask me first. A score already in the record is never replaced: it is listed for you. Absent learners are left blank, learners not in the record are never written, and if the record is open in Excel the scores wait and are tried again. You get one short note per test, with Undo.',
       },
     ],
   },

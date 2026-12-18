@@ -253,14 +253,21 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    {testPath, recordPath, sheet, column}), tests in `src/services/link/deskScanRecord.test.js`.
    - **When.** Test Encoder rule `whenRecord`: `now` (default), `time` (a robot schedule task with
      `action: 'recordScans'`, run by the existing scheduler whatever folder is open), `ask` (a chat note
-     with Record now). Only scanned scores skip the ask; the Test Checker's photo checks keep Review → Apply.
-   - **Where.** The record used before, else the test's own record (manifest `recordPath`, a detected
-     class record), else the class's chosen score sheet (`testSheetOf`); none → the batch waits and the
-     teacher is told. Current term; the test's column, else the next empty WW column whose HPS is empty
-     or equals the items.
+     with Record now, one per test). Only scanned scores skip the ask; the Test Checker's photo checks keep
+     Review → Apply. With `time` and no recording time the teacher is told once.
+   - **Where.** The record the test's scans were given before (`recordTo`), else BubbleCheck's and the
+     chat's rule, `testSheetOf` (the class's chosen score sheet, else the test's own detected record);
+     none → the batch waits and the teacher is told. The sheet given before (a late batch stays in its
+     term), else the current term. The test's column, else the next empty WW column whose HPS is empty or
+     equals the items and that no other test has (a manifest's column, or a `recordTo` in check.json or a
+     results file). The column is kept as the test's own at once (check.json and the results file
+     `recordTo`, its HPS written even when everyone was absent); Undo does not free it. No free column →
+     the batch waits and the teacher is told.
    - **Safety.** A different score already there is a conflict (not changed, listed; the rest recorded).
      Absent → blank. Not in the record → never written, listed. Key changed → KaTuroDesk's key, mentioned.
-     A record open in Excel → the batch waits; tried again 10 s after start and every 5 minutes.
+     A record open in Excel → the batch waits ("Try again now" on the note); tried again 10 s after start
+     and every 5 minutes: every waiting test with `now`, else the tests the teacher said yes to or whose
+     time came (while KaTuroDesk is open). The Undo id is `scan:` + sha256 of the test and its batch ids.
      Batches are marked recorded (`recordedAt`, `recordTo`) after the write, so a restart never records twice.
 7. **Intervention Teacher runs by itself.** After scores are recorded: item analysis and the learners
    who need help (code, exact), the competencies to re-teach (from the table of specifications and

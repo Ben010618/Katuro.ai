@@ -384,7 +384,9 @@ export const useDeskStore = create(
               attachments: msg.attachments || [],
               ...(msg.isThinking ? { isThinking: true } : {}),
               ...(msg.scheduled ? { scheduled: msg.scheduled } : {}),
-              ...(Array.isArray(msg.deskActions) && msg.deskActions.length ? { deskActions: msg.deskActions } : {}),
+              // A button's busy state is never kept from before (a message added again starts clean).
+              ...(Array.isArray(msg.deskActions) && msg.deskActions.length ? { deskActions: msg.deskActions.map((a) => ({ ...a, busy: false })) } : {}),
+              ...(msg.deskKey ? { deskKey: msg.deskKey } : {}),
             },
           ],
         }));

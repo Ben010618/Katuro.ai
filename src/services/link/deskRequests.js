@@ -192,10 +192,11 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     return { saved, skipped };
   }
 
-  async function record(args, device) {
+  // sheet: KaTuroDesk's own recordings only (a test's scans stay in the term they started in).
+  async function record(args, device, { sheet = '' } = {}) {
     const id = String(args.id || '');
     if (id && applied.get(id)) return { ...applied.get(id), repeated: true };
-    const { file, bytes, record: rec } = await load(String(args.path || ''));
+    const { file, bytes, record: rec } = await load(String(args.path || ''), { sheet });
     const plan = planRecord(rec, { column: args.column, hps: args.hps, scores: args.scores || [], overwrite: Boolean(args.overwrite) });
     if (!plan.ok) throw new RequestError(plan.message, plan.reason.toUpperCase(), { details: { conflicts: plan.conflicts, invalid: plan.invalid, unknown: plan.unknown, hpsInFile: plan.hpsInFile } });
     let saved = null;
@@ -574,10 +575,54 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   /**
+   * The columns of a class record already taken by other tests: their own column (manifest, for that
+   * record) or the one their scans were given (check.json / results file recordTo, same sheet).
+   */
+  async function claimedColumns(recordPath, sheet, testPath) {
+    const taken = new Set();
+    const sameSheet = (to) => !to.sheet || !sheet || to.sheet === sheet;
+    const files = await allFiles();
+    for (const { test, quiz, check } of await listTests({ paths: files.map((f) => f.path), readText })) {
+      if (test.path === testPath) continue;
+      if (quiz.column && quiz.recordPath === recordPath) taken.add(quiz.column);
+      const to = check?.recordTo;
+      if (to?.path === recordPath && to.column && sameSheet(to)) taken.add(to.column);
+    }
+    for (const f of files) {
+      if (f.name !== RESULTS_FILE) continue;
+      const t = parseScanResults(await readText(f.path).catch(() => '')).test;
+      const to = t?.recordTo;
+      if (t?.path !== testPath && to?.path === recordPath && to.column && sameSheet(to)) taken.add(to.column);
+    }
+    return taken;
+  }
+
+  /** Keeps a test's column as its own (check.json and its results file): no other test takes it, the term stays. */
+  async function claimColumn(testPath, resultsPath, quiz, recordTo) {
+    const checkPath = checkPathOf(testPath);
+    await withCheckFile(handle, checkPath, async () => {
+      const text = await readIf(checkPath);
+      let raw;
+      try { raw = text ? JSON.parse(text) : {}; } catch { return; } // a damaged check.json is left as it is
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+      await writeFileToDirectory(handle, checkPath, JSON.stringify({ ...raw, recordTo }, null, 2), 'application/json');
+    });
+    onWrote(checkPath);
+    await withCheckFile(handle, resultsPath, async () => {
+      const latest = parseScanResults(await readIf(resultsPath), testPath, quiz);
+      await writeFileToDirectory(handle, resultsPath, JSON.stringify({ ...latest, test: { ...latest.test, recordTo } }, null, 2), 'application/json');
+    });
+    onWrote(resultsPath);
+  }
+
+  /**
    * Records a test's scanned batches not recorded yet into its class record (the Test Encoder, phase 6).
-   * Where: the record this test was recorded into before, else its own class record (manifest recordPath,
-   * a detected class record), else targetFor(testPath, quiz) (the class's chosen score sheet); never a guess.
-   * The current term's sheet; the test's column, else the next empty Written Work column (HPS = items).
+   * Where (the rule of BubbleCheck and the chat's record_quiz_scores): the record this test's scans were
+   * given before, else targetFor(testPath, quiz, { record, targets }) = testSheetOf (the class's chosen
+   * score sheet, else the test's own detected class record); without targetFor its own record. Never a guess.
+   * The sheet: the one given before (a late batch stays in its term), else the current term. The column: the
+   * one given before, the test's own (for its own record), else the next empty Written Work column no other
+   * test has (HPS = items); it is kept as the test's own at once (with its HPS, even if all were absent).
    * Backup first (writeRecord). A cell holding another score is never replaced: a conflict, told. Absent
    * learners stay blank (the record's formulas treat blank as no score). Learners not in the record are
    * never written. The batches are marked recorded after the write, so nothing is recorded twice.
@@ -592,18 +637,19 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const base = { testPath, title: quiz.title, testName: checkedNameOf(testPath, quiz), keyChanged: uploads.some((u) => u.keyChanged), batches: uploads.length };
     if (!uploads.length) return { ...base, status: 'nothing' };
 
-    const records = new Set((await recordFiles()).map((f) => f.path));
-    const before = file.test.recordTo?.path;
-    let target = [before, quiz.recordPath].find((x) => x && records.has(x)) || '';
-    if (!target && targetFor) {
-      const chosen = await targetFor(testPath, quiz);
-      if (chosen && records.has(chosen)) target = chosen;
+    const records = (await recordFiles()).map((f) => f.path);
+    const given = [file.test.recordTo, check?.recordTo].find((to) => to?.path && to.column && records.includes(to.path)) || null;
+    let target = given?.path || '';
+    if (!target) {
+      const own = quiz.recordPath && records.includes(quiz.recordPath) ? quiz.recordPath : '';
+      const chosen = targetFor ? await targetFor(testPath, quiz, { record: own, targets: records }) : own;
+      if (chosen && records.includes(chosen)) target = chosen;
     }
     if (!target) return { ...base, status: 'no_record', message: `No class record found for ${base.testName}. Choose its class's score sheet in Test Encoder → Each class's score sheet, or make the test from its class record. The results wait in 5. Checked Papers.` };
 
     let loaded;
     try {
-      loaded = await load(target);
+      loaded = await load(target, { sheet: given?.sheet || '' });
     } catch (err) {
       return { ...base, status: 'error', recordPath: target, message: err.message };
     }
@@ -611,13 +657,18 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     if (rec.error) return { ...base, status: 'not_a_record', recordPath: target, message: rec.error };
     if (!rec.ready) return { ...base, status: 'not_ready', recordPath: target, recordName: recFile.name, message: `${recFile.name} is not ready: ${rec.problems[0]?.detail || 'check its class list'}. Fix it on KaTuroDesk; the results wait until then.` };
 
-    // The column: the one used before, the test's own (for its own record), else the next empty Written Work.
-    const wanted = before === target ? file.test.recordTo?.column : target === quiz.recordPath ? quiz.column : null;
+    // The column: the one given before, the test's own (for its own record), else the next free Written Work.
+    const wanted = given ? given.column : target === quiz.recordPath ? quiz.column : null;
     let col = wanted ? rec.columns.find((c) => c.key === wanted) : null;
-    if (!col) col = rec.columns.find((c) => c.component === 'ww' && !Object.keys(rec.scores[c.key] || {}).length && (c.hps === null || c.hps === quiz.items));
-    if (!col) return { ...base, status: 'no_column', recordPath: target, recordName: recFile.name, message: `${recFile.name} has no empty Written Work column for ${base.testName}. Add one, or record it with the Test Encoder.` };
+    if (!col) {
+      const taken = await claimedColumns(target, rec.sheet, testPath);
+      col = rec.columns.find((c) => c.component === 'ww' && !taken.has(c.key) && !Object.keys(rec.scores[c.key] || {}).length && (c.hps === null || c.hps === quiz.items));
+    }
+    if (!col) return { ...base, status: 'no_column', recordPath: target, recordName: recFile.name, message: `${recFile.name} has no free Written Work column for ${base.testName} (each column belongs to one test). Add a column, or record it with the Test Encoder; the results wait until then.` };
     const label = columnLabelOf(col);
     if (col.hps !== null && col.hps !== quiz.items) return { ...base, status: 'hps_differs', recordPath: target, recordName: recFile.name, column: label, message: `${label} in ${recFile.name} has ${col.hps} as its highest possible score, but ${base.testName} has ${quiz.items} items. Check it on KaTuroDesk.` };
+    const recordTo = { path: target, column: col.key, sheet: rec.sheet };
+    if (!given || given.path !== target || given.column !== col.key || given.sheet !== rec.sheet) await claimColumn(testPath, resultsPath, quiz, recordTo);
 
     // The learners: by LRN, else by one clear name (an LRN corrected in the record since).
     const byLrn = new Map(rec.learners.map((l) => [l.lrn, l]));
@@ -637,27 +688,27 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const absent = pendingAbsent(file, testPath).map((a) => ({ name: a.name, lrn: a.lrn }));
 
     const ids = uploads.map((u) => u.uploadId);
-    const historyId = `scan:${testPath}:${ids.join('+')}`.slice(0, 400);
+    const historyId = `scan:${await sha256Hex(new TextEncoder().encode(`${testPath}\n${[...ids].sort().join('\n')}`))}`;
     let res = { written: 0, unchanged: 0 };
-    if (scores.length) {
+    // Its HPS goes in with the first batch, even when every learner was absent.
+    if (scores.length || col.hps === null) {
       try {
-        res = await record({ id: historyId, path: target, column: col.key, hps: col.hps === null ? quiz.items : undefined, scores }, { name: 'Test Encoder' });
+        res = await record({ id: historyId, path: target, column: col.key, hps: col.hps === null ? quiz.items : undefined, scores }, { name: 'Test Encoder' }, { sheet: rec.sheet });
       } catch (err) {
         const status = err.code === 'FILE_OPEN' || err.code === 'FILE_CHANGED' ? 'locked' : 'error';
-        const message = status === 'locked' ? `${recFile.name} is open in Excel (or was just changed). Close it; KaTuroDesk tries again by itself.` : err.message;
+        const message = status === 'locked' ? `${recFile.name} is open in Excel (or was just changed). Close it: KaTuroDesk tries again every 5 minutes while it is open, or tap Try again now.` : err.message;
         return { ...base, status, recordPath: target, recordName: recFile.name, column: label, message };
       }
     }
 
     // Recorded: the batches are marked (never recorded twice), with where they went.
-    const recordTo = { path: target, column: col.key, sheet: rec.sheet };
     await withCheckFile(handle, resultsPath, async () => {
       const latest = parseScanResults(await readIf(resultsPath), testPath, quiz);
       const marked = markScanResultsRecorded(latest, ids, new Date(now()));
       const next = {
         ...marked,
         test: { ...marked.test, recordTo },
-        uploads: marked.uploads.map((u) => (ids.includes(u.uploadId) ? { ...u, recordedTo: { ...recordTo, historyId: scores.length ? historyId : null }, conflicts: conflicts.length ? conflicts : undefined } : u)),
+        uploads: marked.uploads.map((u) => (ids.includes(u.uploadId) ? { ...u, recordedTo: { ...recordTo, historyId: res.written ? historyId : null }, conflicts: conflicts.length ? conflicts : undefined } : u)),
       };
       await writeFileToDirectory(handle, resultsPath, JSON.stringify(next, null, 2), 'application/json');
     });
@@ -676,7 +727,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       conflicts,
       absent,
       notInRecord,
-      historyId: scores.length && res.written ? historyId : null,
+      historyId: res.written ? historyId : null,
     };
   }
 
