@@ -225,12 +225,13 @@ export default function KaTuroDeskPage() {
   // The Test Encoder's ready Score Sheet Template (Score Sheets), made once if it is missing.
   useEffect(() => {
     const handle = workspace?.handle;
+    const rootPath = workspace?.rootPath;
     if (!handle?.katuroHome) return;
     import('../../services/desk/records/scoreSheets')
-      .then(({ ensureScoreSheetTemplate }) => ensureScoreSheetTemplate(handle))
+      .then(({ ensureScoreSheetTemplate }) => ensureScoreSheetTemplate(handle, { rootPath }))
       .then((made) => { if (made) useDeskStore.getState().refreshFiles(); })
       .catch(() => { /* tried again next start */ });
-  }, [workspace?.handle]);
+  }, [workspace?.handle, workspace?.rootPath]);
   // "Hello Matt": listens for the wake phrase when the teacher turned it on (desktop app only).
   useEffect(() => startWakeController(), []);
   // The persona's voice on this computer (Piper) is downloaded once and loaded ahead, only for

@@ -122,10 +122,10 @@ describe('the Score Sheet as the teacher changes it', () => {
     const store = new Map();
     const storage = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
     const a = createVirtualWorkspace('KaTuro');
-    Object.assign(a.handle, { katuroHome: true, rootPath: 'C:/KaTuro' });
-    expect(await ensureScoreSheetTemplate(a.handle, storage)).toBe(true);
+    a.handle.katuroHome = true;
+    expect(await ensureScoreSheetTemplate(a.handle, { rootPath: 'C:/KaTuro', storage })).toBe(true);
     const b = createVirtualWorkspace('KaTuro'); // the same folder, next start, template deleted
-    Object.assign(b.handle, { katuroHome: true, rootPath: 'C:/KaTuro' });
-    expect(await ensureScoreSheetTemplate(b.handle, storage)).toBe(false);
+    b.handle.katuroHome = true;
+    expect(await ensureScoreSheetTemplate(b.handle, { rootPath: 'c:/katuro', storage })).toBe(false);
   });
 });

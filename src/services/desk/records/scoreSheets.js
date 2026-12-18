@@ -14,10 +14,10 @@ const made = new WeakSet(); // the folders whose template was made sure of in th
  * Puts the ready Score Sheet Template in Score Sheets, once per KaTuro folder on this computer
  * (never over one that is there; a template the teacher deleted on purpose stays deleted).
  */
-export async function ensureScoreSheetTemplate(handle, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export async function ensureScoreSheetTemplate(handle, { rootPath = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
   if (!handle?.katuroHome || made.has(handle)) return false;
   made.add(handle);
-  const key = handle.rootPath ? `katuro.scoreTemplate:${handle.rootPath}` : '';
+  const key = rootPath ? `katuro.scoreTemplate:${String(rootPath).toLowerCase()}` : '';
   if (key && storage?.getItem(key)) return false;
   if (await fileExists(handle, SCORE_SHEET_TEMPLATE).catch(() => true)) {
     if (key) storage?.setItem(key, '1');
