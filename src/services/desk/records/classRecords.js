@@ -39,7 +39,7 @@ export const classNameOfRecord = (pathOrName) => String(pathOrName || '').split(
 
 /**
  * A class record the teacher records into: an Excel file in Records, not an Excel lock file,
- * not KaTuro's own outputs or a robot's work (Records/Test Checker/…), not an attendance file.
+ * not KaTuro's own outputs or a robot's work (Checked Papers/…), not an attendance file.
  */
 export function isClassRecordPath(path) {
   const p = String(path || '').replace(/\\/g, '/');
@@ -67,8 +67,8 @@ export function isKaturoHome(tree = []) {
 
 /**
  * Where a tool's new files go by default (the teacher can still name another folder).
- * In the KaTuro folder: the robot's own folder, by class ("Lessons/PowerPoint Maker/Science 7",
- * "Records/Test Checker/Grade 7 - Rizal - Science"). Anywhere else: "KaTuro Outputs/<date>".
+ * In the KaTuro folder: the robot's own folder, by class ("Slides/Science 7",
+ * "Checked Papers/Grade 7 - Rizal - Science"). Anywhere else: "KaTuro Outputs/<date>".
  */
 export function defaultOutputFolder(toolName, { home = false, outputRoot = 'KaTuro Outputs', date, className = '' } = {}) {
   const robot = home ? robotFolderOf(toolName, className) : '';

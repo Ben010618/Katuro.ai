@@ -1,7 +1,7 @@
 /**
  * prepareLesson.js — prepares one lesson (or one week's DLL) in the background: the
  * lesson plan and the slides, written by the same tools as the chat, saved in each robot's own
- * folder ("Lessons/Lesson Plan Maker/Science 7", "Lessons/PowerPoint Maker/Science 7"). Never
+ * folder ("Lesson Plans/Science 7", "Slides/Science 7"). Never
  * touches the teacher's files.
  */
 import { runDeskAgentTurn } from '../../deskAgentAI.js';

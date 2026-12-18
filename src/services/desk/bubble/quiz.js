@@ -24,13 +24,14 @@ export const PHOTO_FILE = /\.(jpe?g|png|webp|heic|heif)$/i;
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const safeName = (s) => clean(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\.+$/, '').slice(0, 60).trim();
 
-/** Tests made in the KaTuro folder: the Test Maker's own folder, Lessons/Test Maker/<Class name>/<Test title>/ (older tests stay in Lessons/Tests). */
-export const TESTS_ROOT = 'Lessons/Test Maker';
-const OLD_TESTS_ROOT = 'Lessons/Tests'; // tests made before 1.32.0
+/** Tests made in the KaTuro folder: the Tests folder, Tests/<Class name>/<Test title>/. */
+export const TESTS_ROOT = 'Tests';
+// Where older versions put them (KaTuroDesk moves them into Tests; a test still there is found).
+const OLD_TESTS_ROOTS = ['Lessons/Tests', 'Tests'];
 
 /**
  * The quiz's folder in the workspace. In the KaTuro folder (home), a quiz for a class
- * ("Grade 7 - Rizal - Science", the class record's name) goes in Lessons/Test Maker/<class>/<title>;
+ * ("Grade 7 - Rizal - Science", the class record's name) goes in Tests/<class>/<title>;
  * anywhere else, or without a class, the old Bubble Quizzes/<title> - <section>.
  * base: a folder the teacher named for the test → <base>/Test - <title>.
  */
@@ -121,7 +122,7 @@ export function bubbleQuizArtifact(quiz, folder, stage = 'photos') {
 /** True for a file inside a quiz/test folder made by KaTuro (new or old place). */
 export const isTestFolderPath = (path) => {
   const p = String(path || '').replace(/\\/g, '/').toLowerCase();
-  return [QUIZ_ROOT, OLD_TESTS_ROOT, TESTS_ROOT].some((root) => p.startsWith(`${root.toLowerCase()}/`));
+  return [QUIZ_ROOT, ...OLD_TESTS_ROOTS, TESTS_ROOT].some((root) => p.startsWith(`${root.toLowerCase()}/`));
 };
 
 /**
@@ -162,7 +163,7 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
       blanks,
       learners: learners.map((l, i) => ({ n: i + 1, name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') })),
       ...(setup.listPath ? { listPath: setup.listPath } : {}),
-      // A Test (Lessons/Test Maker, or the older Lessons/Tests): its class, and where its scores are recorded.
+      // A Test (Tests, or the older Lessons/Tests): its class, and where its scores are recorded.
       ...(clean(setup.className) ? { className: clean(setup.className) } : {}),
       ...(setup.recordPath ? { recordPath: setup.recordPath, column: setup.column || null, columnLabel: setup.columnLabel || null } : {}),
       createdAt: now.toISOString(),

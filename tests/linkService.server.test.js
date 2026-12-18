@@ -199,6 +199,8 @@ describe('phone link', () => {
     await expect(client.request('checkPhotos', { path: T, photos: ['../secret.txt'] })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(client.request('testCreate', { recordPath: 'Records/A.xlsx', title: 'X' })).rejects.toMatchObject({ code: 'NOT_FOUND' }); // a hidden class record
     service.setAccess(id, 'home:lessons', 'view');
+    fs.mkdirSync(path.join(tmp, 'KaTuro', 'Tests'));
+    service.setAccess(id, 'home:tests', 'view'); // new tests are made in Tests
     expect(await client.request('test', { path: T })).toEqual({ ok: true });
     await expect(client.request('testRecorded', { path: T })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
     await expect(client.request('testSheets', { path: T, sheets: {} })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });

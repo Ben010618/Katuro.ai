@@ -3,7 +3,7 @@
  * the rules it follows, where it saves. The teacher sets them once (KaturoBot Automation → click a robot);
  * every job after that uses them, and what the teacher says in the chat still wins.
  *
- * Each robot saves in its own folder, by class (roster.robotFolderOf): Lessons/Lesson Plan Maker/Science 7/.
+ * Each robot saves in its output folder, by class (roster.robotFolderOf): Lesson Plans/Science 7/.
  * Pure code: rules in, task arguments out.
  */
 import { LESSONS_DIR, parseClassRecordFileName } from '../records/classRecords.js';
@@ -11,7 +11,7 @@ import { gradeNo } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
-const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its own folder', text: `${robotFolder(agentById(id)).replace(/\//g, ' › ')} › the class` });
+const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its folder', text: `${robotFolder(agentById(id)).replace(/\//g, ' › ')} › the class` });
 
 /**
  * Each robot's rules, in three parts. Rule types:

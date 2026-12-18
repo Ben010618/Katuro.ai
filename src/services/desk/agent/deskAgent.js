@@ -5,7 +5,7 @@
  *     → planner (1 Gemini call, JSON)          — or the offline keyword planner
  *     → task graph (runner.js, 3 at a time)    — READ / THINK / WRITE tools (tools.js)
  *     → outputs saved to "KaTuro Outputs/<date>/" (never overwrites; auto-renames); in the
- *       KaTuro folder: the robot's own folder, by class ("Lessons/PowerPoint Maker/Science 7/")
+ *       KaTuro folder: the robot's own folder, by class ("Slides/Science 7/")
  *     → reply + live checklist + Canvas artifacts
  *
  * Access is controlled by the teacher's plan (Free / Subscription) through the server's daily limits.
@@ -391,7 +391,7 @@ export async function runDeskAgentTurn({
       const clean = cleanReply(text);
       if (clean) emit({ reply: reply ? `${reply}\n\n${clean}` : clean });
     },
-    /** True when the open folder is the KaTuro folder (Records and Lessons): tests go in Lessons/Test Maker. */
+    /** True when the open folder is the KaTuro folder (Records and Lessons): tests go in Tests. */
     katuroHome: home,
     /**
      * KaTuro's own data file in a folder KaTuro just made (a test's manifest, its check file):

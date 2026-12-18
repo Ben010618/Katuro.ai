@@ -4,7 +4,7 @@
  *   "Who needs intervention in Grade 7 - Rizal - Science?" / "Make an intervention plan"
  *     → the class's learner log (Records/Learner Progress/<class>.json, written each time a
  *       test's scores are recorded) → the learners below 75% mastery on a skill, grouped by skill
- *     → Records/Intervention Teacher/<class>/Intervention Plan - <class>.docx (its own folder): class mastery by skill, then per
+ *     → Intervention Plans/<class>/Intervention Plan - <class>.docx (its own folder): class mastery by skill, then per
  *       weak skill an activity, its learners, their progress and a re-test line to fill in.
  *
  * Only the skills (and the class's grade and subject) go to the AI, for the activities; learner
@@ -83,7 +83,7 @@ const trendText = (trend) => trend.map((t) => `${t.percent}%`).join(' → ');
 export const INTERVENTION_TOOLS = {
   plan_intervention: {
     label: 'Plan intervention',
-    description: "The Intervention Teacher: find the learners of ONE class who need intervention (below 75% mastery on a skill in the tests recorded so far, from the class's learner progress kept in Records/Learner Progress) and make a Word Intervention Plan in Records/Intervention Teacher/<class>: the class's mastery by skill, then per weak skill a remedial activity, its learners with their mastery and progress (a re-test result shows), and a re-test line. Use for \"who needs intervention / remediation / help\", \"intervention plan\", \"learner progress\", \"who is below 75%\". className = the class (its class record's name, e.g. \"Grade 7 - Rizal - Science\") or recordPath = its E-Class Record.",
+    description: "The Intervention Teacher: find the learners of ONE class who need intervention (below 75% mastery on a skill in the tests recorded so far, from the class's learner progress kept in Records/Learner Progress) and make a Word Intervention Plan in Intervention Plans/<class>: the class's mastery by skill, then per weak skill a remedial activity, its learners with their mastery and progress (a re-test result shows), and a re-test line. Use for \"who needs intervention / remediation / help\", \"intervention plan\", \"learner progress\", \"who is below 75%\". className = the class (its class record's name, e.g. \"Grade 7 - Rizal - Science\") or recordPath = its E-Class Record.",
     args: '{ "className"?: string, "recordPath"?: string, "threshold"?: number }',
     async run({ className = '', recordPath = '', threshold = MASTERY_THRESHOLD }, ctx, report) {
       const paths = ctx.allFiles().map((f) => f.path);

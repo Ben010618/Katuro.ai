@@ -42,9 +42,9 @@ describe('class record file names', () => {
     expect(isClassRecordPath('Records/Grade 7 - Rizal - Science.xlsx')).toBe(true);
     expect(isClassRecordPath('Records/SY 2025-2026/Grade 7 - Rizal - Science.xlsx')).toBe(true);
     for (const p of [
-      'Records/Test Checker/Grade 7 - Rizal - Science/Item_Analysis_Quiz_1.xlsx',
-      'Records/Test Encoder/Grade 7 - Rizal - Science/e-Class_Record_Science.xlsx',
-      'Records/intervention teacher/Grade 7 - Rizal - Science/Plan.xlsx',
+      'Checked Papers/Grade 7 - Rizal - Science/Item_Analysis_Quiz_1.xlsx',
+      'Score Sheets/Grade 7 - Rizal - Science/e-Class_Record_Science.xlsx',
+      'intervention plans/Grade 7 - Rizal - Science/Plan.xlsx',
       'Records/KaTuro Outputs/2026-01-05/Grade_Check.xlsx',
       'Records/Attendance/Grade 7 - Rizal - Science.xlsx',
     ]) expect(isClassRecordPath(p)).toBe(false);
@@ -59,6 +59,7 @@ describe('class record file names', () => {
       'Records/Attendance/Grade 7 - Rizal - Science.xlsx',
       'Lessons/Week 2/Photosynthesis.docx',
       'Lessons/Cells.pptx',
+      'Slides/Science 7/Cells.pptx', // the robots' work too
       'Lessons/Module 1.pdf',
     ]) expect(editsInPlace(p, home)).toBe(true);
     // Another folder the teacher opened (e.g. D:\School\Records\…): never in place.
@@ -132,11 +133,11 @@ describe('readiness: every learner needs a clear full name and a 12-digit LRN', 
 describe('default save places', () => {
   const date = '2026-11-16';
   it('in the KaTuro folder: the robot\'s own folder, by class', () => {
-    expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('Records/Test Encoder');
-    expect(defaultOutputFolder('check_attendance', { home: true, date, className: 'Grade 7 - Rizal - Science' })).toBe('Records/Intervention Teacher/Grade 7 - Rizal - Science');
-    expect(defaultOutputFolder('write_document', { home: true, date, className: 'Science 7' })).toBe('Lessons/Lesson Plan Maker/Science 7');
-    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('Lessons/PowerPoint Maker/Sci-ence- 7');
-    expect(defaultOutputFolder('analyze_scores', { home: true, date })).toBe('Records/Test Checker');
+    expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('Score Sheets');
+    expect(defaultOutputFolder('check_attendance', { home: true, date, className: 'Grade 7 - Rizal - Science' })).toBe('Intervention Plans/Grade 7 - Rizal - Science');
+    expect(defaultOutputFolder('write_document', { home: true, date, className: 'Science 7' })).toBe('Lesson Plans/Science 7');
+    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('Slides/Sci-ence- 7');
+    expect(defaultOutputFolder('analyze_scores', { home: true, date })).toBe('Checked Papers');
     // The assistant's own tools have no robot folder.
     expect(defaultOutputFolder('search_files', { home: true, date })).toBe('KaTuro Outputs/2026-11-16');
   });
@@ -282,6 +283,6 @@ describe('setup_class_record / check_class_record', () => {
     aiAnswers({ title: 'Seat Plan', sheets: [{ name: 'Seats', columns: [{ header: 'Row' }], rows: [['1']] }] });
     const res = await run(workspace, 'make_spreadsheet', { request: 'a seat plan' });
     expect(res.createdFiles.length, res.content).toBeGreaterThan(0);
-    expect(res.createdFiles.every((f) => f.path.startsWith('Lessons/Doc Processing Head/'))).toBe(true);
+    expect(res.createdFiles.every((f) => f.path.startsWith('Documents/'))).toBe(true);
   });
 });

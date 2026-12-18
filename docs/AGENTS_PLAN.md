@@ -96,7 +96,7 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
    KaTuroDesk after the recording update the same entry. A phone Undo that empties the column takes
    that column's tests out of the log and marks those tests not recorded, so sheets a phone sends later never bring them back.
 4. **Intervention Teacher** (`plan_intervention`): the learners below 75% on a skill, grouped by skill, in
-   `Records/Intervention Teacher/<class>/Intervention Plan - <class>.docx` with an activity per skill (only the
+   `Intervention Plans/<class>/Intervention Plan - <class>.docx` with an activity per skill (only the
    skills go to the AI, never names), each learner's progress and a re-test line; beside it
    `KaTuro intervention plan - <class>.json` (skills and their learners).
 5. **Test Maker** makes the re-test: `make_test` with `fromPlan: true` (the plan's skills, or the ones

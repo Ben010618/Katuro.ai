@@ -299,9 +299,9 @@ describe('running a routine', () => {
     expect(no.steps.c4.status).toBe('skipped');
     expect(c2).toHaveLength(0); // "no": nothing written anywhere
     // A robot that always saves in its own folder: the card says where the files really are.
-    const { deps: d3 } = fake({ check_attendance: { status: 'done', summary: 'ok', files: ['Records/Test Checker/Absences.xlsx'] } });
+    const { deps: d3 } = fake({ check_attendance: { status: 'done', summary: 'ok', files: ['Checked Papers/Absences.xlsx'] } });
     const own = await advanceRun(decideRun(await advanceRun(createRun(r), d3), true), d3);
-    expect(own.steps.c4.summary).toBe("1 file(s) stay in the robot's own folder (Records/Test Checker)");
+    expect(own.steps.c4.summary).toBe("1 file(s) stay in the robot's own folder (Checked Papers)");
   });
 
   it('a file a card names that is gone stops the card (never a different file with the same name)', async () => {

@@ -9,6 +9,7 @@
  * All paths passed in are workspace-relative and use forward slashes.
  */
 import { isInRecords, isInLessons } from './desk/records/classRecords.js';
+import { inRobotFolder } from './desk/agents/roster.js';
 import { sha256Hex } from '../utils/bytes.js';
 
 export const isFileSystemAccessSupported = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
@@ -301,7 +302,7 @@ export async function backupFile(dirHandle, relPath, now = new Date()) {
 }
 
 /**
- * Files in Lessons and Records of the KaTuro folder are edited IN PLACE, with a backup in
+ * Files in Lessons, Records and the robots' output folders of the KaTuro folder are edited IN PLACE, with a backup in
  * KaTuro Backups first, every time. Not:
  *   - an .xlsm (its macros would not survive every writer): it gets the working copy;
  *   - a "(KaTuro edit)" clone left by an earlier version: work continues in it as before.
@@ -310,7 +311,7 @@ export async function backupFile(dirHandle, relPath, now = new Date()) {
 export const editsInPlace = (relPath, dirHandle) => {
   const p = cleanRelPath(relPath);
   return Boolean(dirHandle?.katuroHome)
-    && (isInRecords(p) || isInLessons(p))
+    && (isInRecords(p) || isInLessons(p) || inRobotFolder(p))
     && !/\.xlsm$/i.test(p)
     && workingCopyPath(p) !== p;
 };

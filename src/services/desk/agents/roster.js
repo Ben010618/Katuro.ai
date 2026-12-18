@@ -10,7 +10,7 @@ import { safeClassName } from './learnerLog.js';
 export const AGENTS = [
   {
     id: 'doc-processing',
-    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
+    folder: 'Documents', // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
     job: 'Sorts your Inbox, finds the deadlines in memos, and reads, converts, fills and packs your school papers.',
     icon: 'FileStack',
@@ -26,7 +26,7 @@ export const AGENTS = [
   },
   {
     id: 'lesson-plan',
-    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
+    folder: 'Lesson Plans', // its outputs' folder in the KaTuro folder, one folder per class inside
     power: 'standard', // the slides and the test follow its lesson plan: the standard model, not lite
     name: { en: 'Lesson Plan Maker', fil: 'Gumagawa ng Banghay-Aralin' },
     job: 'Writes your DLL and lesson plans, aligned with MATATAG, and hands their objectives to the slides and the test.',
@@ -37,7 +37,7 @@ export const AGENTS = [
   },
   {
     id: 'powerpoint',
-    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
+    folder: 'Slides', // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'PowerPoint Maker', fil: 'Gumagawa ng PowerPoint' },
     job: 'Turns your lessons into PowerPoint slides with teacher notes, animations and handouts.',
     icon: 'Presentation',
@@ -48,7 +48,7 @@ export const AGENTS = [
   },
   {
     id: 'test-maker',
-    home: 'Lessons', // its own folder: Lessons/<its name>/<class>
+    folder: 'Tests', // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Test Maker', fil: 'Gumagawa ng Pagsusulit' },
     job: 'Makes tests, answer keys and bubble sheets, with a skill from your lesson on every item.',
     icon: 'ClipboardList',
@@ -58,7 +58,7 @@ export const AGENTS = [
   },
   {
     id: 'test-checker',
-    home: 'Records', // its own folder: Records/<its name>/<class>
+    folder: 'Checked Papers', // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Test Checker', fil: 'Tagawasto ng Pagsusulit' },
     job: 'Checks answer sheets from photos, suggests essay scores with your rubric, and does the item analysis.',
     icon: 'ScanLine',
@@ -68,7 +68,7 @@ export const AGENTS = [
   },
   {
     id: 'test-encoder',
-    home: 'Records', // its own folder: Records/<its name>/<class>
+    folder: 'Score Sheets', // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Test Encoder', fil: 'Tagatala ng Iskor' },
     job: 'Puts scores into your E-Class Records, only after you say yes, and checks grades.',
     icon: 'PencilLine',
@@ -82,7 +82,7 @@ export const AGENTS = [
   },
   {
     id: 'intervention',
-    home: 'Records', // its own folder: Records/<its name>/<class>
+    folder: 'Intervention Plans', // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Intervention Teacher', fil: 'Guro sa Interbensyon' },
     job: 'Finds learners below 75% on a skill, plans their intervention, and tracks their progress.',
     icon: 'HeartHandshake',
@@ -137,23 +137,22 @@ export function robotLLMOptions(tool, opts = {}) {
 }
 
 /**
- * Each robot's own folder, the container of its work (in the KaTuro folder): the makers under
- * Lessons, the assessment robots under Records (the phone app sees both). Inside: one folder per
- * class ("PowerPoint Maker/Science 7"); work with no class stays in the robot's folder.
+ * Each robot's output folder, named after what is in it (Lesson Plans, Slides, Tests, Checked
+ * Papers, Score Sheets, Intervention Plans, Documents), side by side in the KaTuro folder. Inside:
+ * one folder per class ("Slides/Science 7"); work with no class stays in the folder itself.
  */
-export const robotFolder = (agent) => (agent ? `${agent.home}/${agent.name.en}` : '');
+export const robotFolder = (agent) => (agent ? agent.folder : '');
 export const ROBOT_FOLDERS = AGENTS.map(robotFolder);
-/** The folder a tool's new files go in: "Lessons/PowerPoint Maker/Science 7", or '' for the assistant's own tools. */
+/** The folder a tool's new files go in: "Slides/Science 7", or '' for the assistant's own tools. */
 export function robotFolderOf(tool, className = '') {
   const base = robotFolder(byTool.get(tool));
   const cls = safeClassName(className);
   return base && cls ? `${base}/${cls}` : base;
 }
-/** The class folder a robot's file sits in ("Lessons/Lesson Plan Maker/Science 7/DLL.docx" → "Science 7"), or ''. */
+/** The class folder a robot's file sits in ("Lesson Plans/Science 7/DLL.docx" → "Science 7"), or ''. */
 export function classOfRobotFile(path) {
   const parts = String(path || '').split('/');
-  const base = parts.slice(0, 2).join('/').toLowerCase();
-  return parts.length >= 4 && ROBOT_FOLDERS.some((f) => f.toLowerCase() === base) ? parts[2] : '';
+  return parts.length >= 3 && ROBOT_FOLDERS.some((f) => f.toLowerCase() === parts[0].toLowerCase()) ? parts[1] : '';
 }
 /** True for a path inside a robot's folder (robots' work, not the teacher's own files). */
 export const inRobotFolder = (path) => {

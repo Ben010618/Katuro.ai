@@ -8,7 +8,7 @@
  *   record  { id, path, column, hps, scores, overwrite } → writes one task's scores
  *   quizzes                 → bubble quizzes in the KaTuro folder
  *   quiz    { path }        → one quiz and its answer key (the phone checks the sheets itself)
- *   tests                   → every Test (Lessons/Test Maker/<class>/<title>, the older Lessons/Tests, and old Bubble Quizzes), newest first
+ *   tests                   → every Test (Tests/<class>/<title>, the older Lessons/Tests, and old Bubble Quizzes), newest first
  *   test    { path }        → one Test: { quiz, answerKey, test }
  *   testKey { path, key }   → saves the answer key in the test's KaTuro check.json
  *   testRecorded { path }   → marks the test as recorded (manifest recordedAt)

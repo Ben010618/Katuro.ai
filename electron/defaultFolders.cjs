@@ -2,15 +2,14 @@
  * defaultFolders.cjs — the teacher's KaTuro home folder, made the first time KaTuroDesk runs.
  *
  *   Desktop\Katuro Teaching Assistant\
- *     Records\   Excel class records for every class the teacher handles
- *     Lessons\   PDFs, Word, PowerPoint and other learning materials
+ *     Records\   Excel class records (E-Class Records) for every class the teacher handles
+ *     Lessons\   the teacher's own learning materials (PDFs, Word, PowerPoint…)
  *     Templates\ the teacher's own Word layouts (lesson plan, project proposal…): KaTuroDesk
  *                makes new documents from copies of them, keeping their exact formatting
  *     Inbox\     memos, scans and photos dropped in for the Doc Processing Head to sort
  *     Records\Learner Progress\  each class's learner log (skill mastery)
- *     Lessons\<robot>\ and Records\<robot>\  each robot's own folder, one folder per class inside:
- *                Doc Processing Head, Lesson Plan Maker, PowerPoint Maker and Test Maker in Lessons;
- *                Test Checker, Test Encoder and Intervention Teacher in Records
+ *     Lesson Plans\, Slides\, Tests\, Checked Papers\, Score Sheets\, Intervention Plans\,
+ *     Documents\  the robots' outputs, one folder per class inside
  *
  * Records, Lessons and Templates are the main folders KaTuroDesk and the KaTuro App work on
  * together. Teachers can add more folders, and can move the whole home folder anywhere
@@ -30,16 +29,26 @@ const path = require('path');
 const HOME_NAME = 'Katuro Teaching Assistant';
 const LEGACY_NAME = 'KaTuro';
 // The same lists as src/services/desk/systemFolders.js (a test keeps them equal).
-const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox']);
-const SUB_FOLDERS = Object.freeze([
-  'Records/Learner Progress',
-  // Each robot's own folder, the container of its work (src/services/desk/agents/roster.js ROBOT_FOLDERS).
-  'Lessons/Doc Processing Head', 'Lessons/Lesson Plan Maker', 'Lessons/PowerPoint Maker', 'Lessons/Test Maker',
-  'Records/Test Checker', 'Records/Test Encoder', 'Records/Intervention Teacher',
-]);
+// The robots' output folders (src/services/desk/agents/roster.js ROBOT_FOLDERS), after the teacher's own.
+const OUTPUT_FOLDERS = Object.freeze(['Documents', 'Lesson Plans', 'Slides', 'Tests', 'Checked Papers', 'Score Sheets', 'Intervention Plans']);
+const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', ...OUTPUT_FOLDERS]);
+const SUB_FOLDERS = Object.freeze(['Records/Learner Progress']);
 
+// Where older versions put the robots' work → its output folder now. moveOldOutputs() moves what
+// is in them (once; a file already there is kept, the moved one gets " (2)") and removes them empty.
+const OLD_OUTPUTS = Object.freeze([
+  ['Lessons/Doc Processing Head', 'Documents'],
+  ['Lessons/Lesson Plan Maker', 'Lesson Plans'],
+  ['Lessons/PowerPoint Maker', 'Slides'],
+  ['Lessons/Test Maker', 'Tests'],
+  ['Lessons/Tests', 'Tests'],
+  ['Records/Test Checker', 'Checked Papers'],
+  ['Records/Test Encoder', 'Score Sheets'],
+  ['Records/Intervention Teacher', 'Intervention Plans'],
+  ['Interventions', 'Intervention Plans'],
+]);
 // Folders older versions made (an empty old Documents\KaTuro with them is still "empty").
-const OLD_FOLDERS = Object.freeze(['Interventions', 'Lessons/Tests']);
+const OLD_FOLDERS = Object.freeze(OLD_OUTPUTS.map(([from]) => from));
 
 const samePath = (a, b) => {
   const x = path.resolve(a);
@@ -47,12 +56,52 @@ const samePath = (a, b) => {
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 };
 
-/** Makes the home folder and its main folders if they are missing. → the home folder's path. */
+/** Makes the home folder and its main folders if they are missing; moves older robot work in. → the home folder's path. */
 function ensureHomeFolder(home) {
   for (const name of [...MAIN_FOLDERS, ...SUB_FOLDERS]) {
     fs.mkdirSync(path.join(home, ...name.split('/')), { recursive: true });
   }
+  moveOldOutputs(home);
   return home;
+}
+
+/** "Plan.docx" → "Plan (2).docx", the first name not taken in `dir`. */
+function freeName(dir, name) {
+  const ext = path.extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+  for (let n = 2; n < 1000; n++) {
+    const next = `${stem} (${n})${ext}`;
+    if (!fs.existsSync(path.join(dir, next))) return next;
+  }
+  return `${stem} (${Date.now()})${ext}`;
+}
+
+/** Moves everything in `from` into `to` (folders merged), then removes `from` when it is empty. Never overwrites. */
+function mergeInto(from, to) {
+  let items;
+  try { items = fs.readdirSync(from, { withFileTypes: true }); } catch { return; }
+  fs.mkdirSync(to, { recursive: true });
+  for (const it of items) {
+    const src = path.join(from, it.name);
+    const dest = path.join(to, it.name);
+    try {
+      if (it.isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) mergeInto(src, dest);
+      else fs.renameSync(src, fs.existsSync(dest) ? path.join(to, freeName(to, it.name)) : dest);
+    } catch { /* a file open in another app stays; it is moved on a later start */ }
+  }
+  try { fs.rmdirSync(from); } catch { /* not empty (a file could not move): kept */ }
+}
+
+/**
+ * The robots' work from older versions (Lessons\Lesson Plan Maker, Lessons\Tests, Interventions…)
+ * moves into the output folders, so the teacher finds everything in one place. Nothing is deleted:
+ * files are moved, only empty folders are removed. Safe to run on every start.
+ */
+function moveOldOutputs(home) {
+  for (const [from, to] of OLD_OUTPUTS) {
+    const src = path.join(home, ...from.split('/'));
+    if (fs.existsSync(src)) mergeInto(src, path.join(home, ...to.split('/')));
+  }
 }
 
 /** True when the old Documents\KaTuro holds anything of the teacher's (a file anywhere, or another folder). */
@@ -211,6 +260,7 @@ module.exports = {
   chooseHome,
   saveHome,
   ensureHomeFolder,
+  moveOldOutputs,
   isHomeFolder,
   isInsideFolder,
   isProtectedPath,

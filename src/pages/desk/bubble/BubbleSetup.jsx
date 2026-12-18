@@ -157,7 +157,7 @@ export default function BubbleSetup({ art, save }) {
           </button>
         </div>
         {problems.length > 0 && <p className="text-[11px] text-red-700" role="alert">{problems.join(' ')}</p>}
-        <p className="flex items-center gap-1 text-[10.5px] text-gray-500"><ShieldCheck size={11} /> Saved in a new folder under {testClassRecord(d.listPath, { home: Boolean(workspace?.handle?.katuroHome) }) ? 'Lessons/Test Maker' : 'Bubble Quizzes'}. Your class list is not changed.</p>
+        <p className="flex items-center gap-1 text-[10.5px] text-gray-500"><ShieldCheck size={11} /> Saved in a new folder under {testClassRecord(d.listPath, { home: Boolean(workspace?.handle?.katuroHome) }) ? 'Tests' : 'Bubble Quizzes'}. Your class list is not changed.</p>
       </div>
     </div>
   );

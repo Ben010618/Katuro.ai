@@ -65,7 +65,7 @@ Each rule has a default, so a teacher who just clicks **Save** still gets good w
 | | Minutes per meeting | from My classes (e.g. 50) |
 | | Language | English / Filipino / mixed (by subject) |
 | | Objectives | measurable (Bloom verbs), 3 per lesson |
-| Saves to | Its own folder | `Lessons/Lesson Plan Maker/<class>/` |
+| Saves to | Its own folder | `Lesson Plans/<class>/` |
 | | Files | Word (.docx), PDF optional |
 | Hands off to | PowerPoint Maker and Test Maker | "Make slides / a test from this?" button |
 
@@ -81,7 +81,7 @@ Each rule has a default, so a teacher who just clicks **Save** still gets good w
 | | Teacher notes | on |
 | | Handout | off (on → a printable handout too) |
 | | Look | KaTuro theme / a .pptx design in Templates |
-| Saves to | `Lessons/PowerPoint Maker/<class>/` | `Slides - <topic>.pptx` |
+| Saves to | `Slides/<class>/` | `Slides - <topic>.pptx` |
 
 ### Test Maker
 
@@ -99,7 +99,7 @@ Each rule has a default, so a teacher who just clicks **Save** still gets good w
 | | Difficulty mix | easy 60 / average 30 / hard 10 |
 | | Paper size | A4 |
 | | Score column | asked once per test (e.g. "Written Work 3") |
-| Saves to | `Lessons/Test Maker/<class>/` | `<title>/` with the test (Word), key (Word), bubble sheets (PDF) |
+| Saves to | `Tests/<class>/` | `<title>/` with the test (Word), key (Word), bubble sheets (PDF) |
 
 Bubble sheets cover **multiple choice, true or false and matching** (already supported since 1.28.0). **Identification and essay** answers are written on the test paper. The key lists the accepted answers and the essay rubric, and the Test Checker suggests those scores separately.
 
@@ -131,7 +131,7 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 | Follows | Mastery line | **75%** per skill |
 | | Plan length | 1 week |
 | | Re-test | the same skills, only the learners below the line |
-| Saves to | `Records/Intervention Teacher/<class>/` | — |
+| Saves to | `Intervention Plans/<class>/` | — |
 
 ### Doc Processing Head
 
@@ -148,7 +148,7 @@ Bubble sheets cover **multiple choice, true or false and matching** (already sup
 - The robot cards on **My team** get a small **Rules** button, and the whole card is clickable. A robot that has never been set up shows **Set up** instead of **Ready**.
 - Clicking opens a panel in the KaTuro theme with three sections, **Gets info from**, **Follows these rules** and **Saves to**, each a short list of plain choices (switches, number boxes, folder pickers). No free text is needed.
 - **Save** stores the rules; **Back to defaults** resets one robot.
-- Each robot's folder is shown as a fixed place (e.g. `Lessons › PowerPoint Maker › the class`); the team screen has an **Open its folder** button.
+- Each robot's folder is shown as a fixed place (e.g. `Slides › the class`); the team screen has an **Open its folder** button.
 - The rules must fit a narrow window and work with Ctrl +/−, like the rest of KaTuroDesk.
 
 ## 6. How the robots use the rules (for building)

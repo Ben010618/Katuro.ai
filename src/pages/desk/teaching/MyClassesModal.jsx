@@ -430,7 +430,7 @@ function AssistantTab() {
           )}
         </div>
         <SettingCheck checked={st.worksheet} onChange={(v) => set({ worksheet: v })} title="A worksheet for each lesson" />
-        <p className="text-[11px] text-gray-500">Files are saved in the robots' own folders (Lessons › Lesson Plan Maker and Lessons › PowerPoint Maker, by class). The content is written by AI from the competency and your materials: please review it before class.</p>
+        <p className="text-[11px] text-gray-500">Files are saved in the robots' own folders (Lesson Plans and Slides, by class). The content is written by AI from the competency and your materials: please review it before class.</p>
       </section>
     </div>
   );

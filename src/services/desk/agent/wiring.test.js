@@ -65,8 +65,8 @@ describe('one request, one team', () => {
   });
 
   it('the class of a file in a robot\'s folder', () => {
-    expect(classOfRobotFile('Lessons/Lesson Plan Maker/Science 7/DLL_-_Cells.docx')).toBe('Science 7');
-    expect(classOfRobotFile('Lessons/Lesson Plan Maker/DLL.docx')).toBe('');
+    expect(classOfRobotFile('Lesson Plans/Science 7/DLL_-_Cells.docx')).toBe('Science 7');
+    expect(classOfRobotFile('Lesson Plans/DLL.docx')).toBe('');
     expect(classOfRobotFile('Lessons/Science 7/Materials/Module.pdf')).toBe('');
   });
 });
@@ -91,10 +91,10 @@ describe('lesson plans are named so the next robots find them', () => {
     expect(lessonFileBase('Letter to parents', 'letter')).toBe('Letter_to_parents');
     // Every name the lookup must find later, with or without a prefix.
     for (const title of ['Lesson Plans in Science 7', 'Daily Lesson in Photosynthesis', 'Lessonplan Photosynthesis', 'Photosynthesis']) {
-      const f = `Lessons/Lesson Plan Maker/Science 7/${lessonFileBase(title, 'dlp')}.docx`;
-      expect(latestLessonPath([f], 'Lessons/Lesson Plan Maker/Science 7')).toBe(f);
+      const f = `Lesson Plans/Science 7/${lessonFileBase(title, 'dlp')}.docx`;
+      expect(latestLessonPath([f], 'Lesson Plans/Science 7')).toBe(f);
     }
-    const dir = 'Lessons/Lesson Plan Maker/Science 7';
+    const dir = 'Lesson Plans/Science 7';
     expect(latestLessonPath([`${dir}/${lessonFileBase('Photosynthesis', 'dll')}.docx`], dir)).toBe(`${dir}/DLL_-_Photosynthesis.docx`);
   });
 });

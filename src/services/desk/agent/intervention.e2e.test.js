@@ -66,7 +66,7 @@ beforeEach(() => {
 });
 
 describe('Intervention Teacher: plan_intervention', () => {
-  it('lists the learners below 75% on a skill and writes the plan in Records/Intervention Teacher/<class>; names never go to the AI', async () => {
+  it('lists the learners below 75% on a skill and writes the plan in Intervention Plans/<class>; names never go to the AI', async () => {
     const ws = await home();
     const prompts = [];
     callGeminiProxy.mockImplementation(async (req) => {
@@ -75,7 +75,7 @@ describe('Intervention Teacher: plan_intervention', () => {
     });
     const res = await run(ws, 'plan_intervention', { className: 'grade 7 - rizal - science' });
     expect(res.content, res.content).toMatch(/2 learners in Grade 7 - Rizal - Science need help, below 75% on: Separate mixtures \(2\), Identify mixtures \(1\)/);
-    const path = `Records/Intervention Teacher/${CLASS}/Intervention Plan - ${CLASS}.docx`;
+    const path = `Intervention Plans/${CLASS}/Intervention Plan - ${CLASS}.docx`;
     expect(res.content).toContain(path);
     expect(prompts.join('')).toMatch(/Separate mixtures/);
     expect(prompts.join('')).not.toMatch(/Dela Cruz|Reyes, Ben|Santos/);
@@ -90,7 +90,7 @@ describe('Intervention Teacher: plan_intervention', () => {
     expect(text).not.toMatch(/Santos, Maria L\./); // she mastered every skill
 
     // Beside it: the plan's skills and learners, for a re-test from the plan.
-    const plan = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Records/Intervention Teacher/${CLASS}/${PLAN_FILE}`)));
+    const plan = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Intervention Plans/${CLASS}/${PLAN_FILE}`)));
     expect(plan).toMatchObject({ className: CLASS, threshold: 75, skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] });
   });
 
@@ -135,21 +135,21 @@ describe('Test Maker: a re-test on the weak skill, for the learners in the plan'
     const res = await run(ws, 'make_test', { recordPath: RECORD, items: 3, column: 'WW 2', skills: ['Separate mixtures'], learners: ['Juan Dela Cruz', 'Reyes, Ben T.'] });
     expect(res.content, res.content).toMatch(/Made "Re-test - Separate mixtures" for Grade 7 - Rizal - Science/);
     expect(prompts.join('')).toMatch(/RE-TEST/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Test Maker/${CLASS}/Re-test - Separate mixtures/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Tests/${CLASS}/Re-test - Separate mixtures/${QUIZ_FILE}`)));
     expect(manifest.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Reyes, Ben T.']);
     expect(manifest.skills).toEqual(['Separate mixtures', 'Separate mixtures', 'Separate mixtures']);
   });
 
   it('a re-test from the intervention plan: its skill and just its learners', async () => {
     const ws = await home();
-    ws.handle.saveVirtualFile(`Records/Intervention Teacher/${CLASS}/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-12-02T00:00:00Z', skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] }));
+    ws.handle.saveVirtualFile(`Intervention Plans/${CLASS}/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-12-02T00:00:00Z', skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] }));
     ws.handle.saveVirtualFile(`KaTuro Outputs/old/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-11-01T00:00:00Z', skills: [{ skill: 'Old skill', learners: ['Santos, Maria L.'] }] }));
     ws.files = ws.handle.getFiles();
     const item = (i) => ({ question: `Question ${i}: which method separates sand from water?`, choices: ['Filtering', 'Melting', 'Freezing', 'Burning'], answer: 'A', skill: 'Identify mixtures' });
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'R', items: [item(1), item(2)] }) }));
     const res = await run(ws, 'make_test', { recordPath: RECORD, items: 2, column: 'WW 3', fromPlan: true, skills: ['identify mixtures'] });
     expect(res.content, res.content).toMatch(/Made "Re-test - Identify mixtures"/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Lessons/Test Maker/${CLASS}/Re-test - Identify mixtures/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Tests/${CLASS}/Re-test - Identify mixtures/${QUIZ_FILE}`)));
     expect(manifest.learners.map((l) => l.name)).toEqual(['Reyes, Ben T.']);
 
     // No plan yet, or a skill that is not in it: asked, never guessed.

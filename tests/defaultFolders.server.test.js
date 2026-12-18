@@ -30,10 +30,10 @@ describe('KaTuro home folder', () => {
     const env = fresh();
     const home = folders.ensureHomeFolder(folders.chooseHome(env));
     expect(home).toBe(path.join(env.desktopDir, 'Katuro Teaching Assistant'));
-    expect(fs.readdirSync(home).sort()).toEqual(['Inbox', 'Lessons', 'Records', 'Templates']);
-    // Each robot's own folder: the makers in Lessons, the assessment robots in Records.
-    expect(fs.readdirSync(path.join(home, 'Records')).sort()).toEqual(['Intervention Teacher', 'Learner Progress', 'Test Checker', 'Test Encoder']);
-    expect(fs.readdirSync(path.join(home, 'Lessons')).sort()).toEqual(['Doc Processing Head', 'Lesson Plan Maker', 'PowerPoint Maker', 'Test Maker']);
+    // The teacher's folders and the robots' output folders, side by side.
+    expect(fs.readdirSync(home).sort()).toEqual(['Checked Papers', 'Documents', 'Inbox', 'Intervention Plans', 'Lesson Plans', 'Lessons', 'Records', 'Score Sheets', 'Slides', 'Templates', 'Tests']);
+    expect(fs.readdirSync(path.join(home, 'Records')).sort()).toEqual(['Learner Progress']);
+    expect(fs.readdirSync(path.join(home, 'Lessons'))).toEqual([]);
     // The choice is saved: the next start uses the same place.
     expect(JSON.parse(fs.readFileSync(env.settingsFile, 'utf-8')).path).toBe(home);
     expect(folders.chooseHome({ ...env, desktopDir: path.join(tmp, 'Elsewhere') })).toBe(home);
@@ -66,8 +66,32 @@ describe('KaTuro home folder', () => {
 
     folders.ensureHomeFolder(folders.chooseHome(env));
 
-    expect(fs.readdirSync(home).sort()).toEqual(['Inbox', 'Lessons', 'Records', 'Seminars', 'Templates']);
+    expect(fs.readdirSync(home).sort()).toEqual(['Checked Papers', 'Documents', 'Inbox', 'Intervention Plans', 'Lesson Plans', 'Lessons', 'Records', 'Score Sheets', 'Seminars', 'Slides', 'Templates', 'Tests']);
     expect(fs.readFileSync(path.join(home, 'Records', 'Grade 7 - Rizal.xlsx'), 'utf-8')).toBe('class record');
+  });
+
+  it('moves the robots\' work from older versions into the output folders: nothing deleted, nothing overwritten', () => {
+    const env = fresh();
+    const home = folders.ensureHomeFolder(folders.chooseHome(env));
+    const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true }); fs.writeFileSync(path.join(home, rel), text); };
+    put('Lessons/Lesson Plan Maker/Science 7/DLL_-_Cells.docx', 'dll');
+    put('Lessons/Test Maker/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'quiz');
+    put('Lessons/Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'older quiz');
+    put('Interventions/Grade 7 - Rizal - Science/Plan.docx', 'plan');
+    put('Records/Test Checker/Item analysis.xlsx', 'analysis');
+    put('Lessons/Week 1/My notes.docx', 'mine');
+
+    folders.ensureHomeFolder(home);
+
+    const read = (rel) => fs.readFileSync(path.join(home, rel), 'utf-8');
+    expect(read('Lesson Plans/Science 7/DLL_-_Cells.docx')).toBe('dll');
+    expect(read('Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json')).toBe('quiz');
+    expect(read('Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz (2).json')).toBe('older quiz'); // never over another
+    expect(read('Intervention Plans/Grade 7 - Rizal - Science/Plan.docx')).toBe('plan');
+    expect(read('Checked Papers/Item analysis.xlsx')).toBe('analysis');
+    // The old robot folders are gone once empty; the teacher's own files stay where they are.
+    for (const old of ['Lessons/Lesson Plan Maker', 'Lessons/Test Maker', 'Lessons/Tests', 'Interventions', 'Records/Test Checker']) expect(fs.existsSync(path.join(home, old))).toBe(false);
+    expect(read('Lessons/Week 1/My notes.docx')).toBe('mine');
   });
 
   it('knows the home folder from any other folder', () => {
@@ -112,8 +136,8 @@ describe('Explorer rename and delete guard', () => {
     expect(folders.isProtectedPath(path.join(home, 'Templates'), opts)).toBe(true);
     expect(folders.isProtectedPath(path.join(home, 'Inbox'), opts)).toBe(true);
     expect(folders.isProtectedPath(path.join(home, 'Records', 'Learner Progress'), opts)).toBe(true);
-    expect(folders.isProtectedPath(path.join(home, 'Lessons', 'Test Maker'), opts)).toBe(true); // a robot's own folder
-    expect(folders.isProtectedPath(path.join(home, 'Lessons', 'Test Maker', 'Grade 7'), opts)).toBe(false);
+    expect(folders.isProtectedPath(path.join(home, 'Tests'), opts)).toBe(true); // a robot's output folder
+    expect(folders.isProtectedPath(path.join(home, 'Tests', 'Grade 7'), opts)).toBe(false);
     expect(folders.isProtectedPath(path.join(home, 'lessons'), opts)).toBe(process.platform === 'win32');
     expect(folders.isProtectedPath(path.resolve('/kt/Desktop'), opts)).toBe(true);
     expect(folders.isProtectedPath(path.resolve('/kt/USB'), { home, roots: [path.resolve('/kt/USB')] })).toBe(true);
