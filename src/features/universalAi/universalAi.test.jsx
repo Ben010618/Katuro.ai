@@ -18,6 +18,7 @@ describe('Admin > Universal AI key', () => {
 
   it('recognizes the service from the key and from saved settings', () => {
     expect(detectService('AIzaSyD-abcdefghijklmnopqrstuvwxyz12345')).toBe('gemini');
+    expect(detectService('AQ.Ab1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV_wX-yZ')).toBe('gemini');
     expect(detectService('sk-ant-api03-x')).toBe('claude');
     expect(detectService('sk-or-v1-x')).toBe('openrouter');
     expect(detectService('gsk_x')).toBe('groq');

@@ -136,3 +136,11 @@ describe("the Admin's universal AI key (server)", () => {
     expect(src).toMatch(/isAdmin\) \{\s*throw new HttpsError\('permission-denied', 'Admin access required\.'\);\s*\}\s*const \{ op, provider, baseUrl, apiKey \}/);
   });
 });
+
+describe('Key shapes the server knows', () => {
+  it('knows both Google key shapes as Gemini', () => {
+    const { detectService } = require('../functions/lib/aiFormats.js');
+    expect(detectService('AIzaSyD-abcdefghijklmnopqrstuvwxyz12345')?.provider).toBe('gemini');
+    expect(detectService('AQ.Ab1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV_wX-yZ')?.provider).toBe('gemini');
+  });
+});

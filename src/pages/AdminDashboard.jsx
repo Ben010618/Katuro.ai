@@ -2222,7 +2222,7 @@ function ApiKeySection({ adminUid }) {
                   type={showGeminiKey ? 'text' : 'password'}
                   value={geminiKeyInput}
                   onChange={e => { setGeminiKeyInput(e.target.value); setGeminiErr(''); setGeminiTestResult(null); }}
-                  placeholder="AIzaSy... (Paste Gemini API Key for KaTuro AI Web)"
+                  placeholder="AIzaSy… or AQ.… (Paste Gemini API Key for KaTuro AI Web)"
                   style={{ ...inputStyle, paddingRight: 38, fontFamily: '"DM Mono", monospace', fontSize: 13 }}
                 />
                 <button
@@ -2348,7 +2348,7 @@ function ApiKeySection({ adminUid }) {
                     type={showDeskKey ? 'text' : 'password'}
                     value={deskKeyInput}
                     onChange={e => { setDeskKeyInput(e.target.value); setDeskErr(''); setDeskTestResult(null); }}
-                    placeholder="AIzaSy... (Paste Dedicated Gemini API Key for KaTuroDesk)"
+                    placeholder="AIzaSy… or AQ.… (Paste Dedicated Gemini API Key for KaTuroDesk)"
                     style={{ ...inputStyle, paddingRight: 38, fontFamily: '"DM Mono", monospace', fontSize: 13 }}
                   />
                   <button

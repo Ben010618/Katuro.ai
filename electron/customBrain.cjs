@@ -21,6 +21,7 @@ const TIMEOUT_MS = 300000;
 /** Known key shapes → service (the teacher can still change it). */
 const KEY_SHAPES = [
   { test: /^AIza[\w-]{20,}$/, provider: 'gemini', label: 'Google Gemini' },
+  { test: /^AQ\.[\w.-]{20,}$/, provider: 'gemini', label: 'Google Gemini' }, // Google's newer AI Studio keys
   { test: /^sk-ant-/, provider: 'claude', label: 'Anthropic Claude' },
   { test: /^sk-or-/, provider: 'openai', baseUrl: 'https://openrouter.ai/api/v1', label: 'OpenRouter' },
   { test: /^gsk_/, provider: 'openai', baseUrl: 'https://api.groq.com/openai/v1', label: 'Groq' },

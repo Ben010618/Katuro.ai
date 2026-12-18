@@ -27,6 +27,7 @@ export const SERVICES = [
 /** Known key shapes → the service (the admin can still change it). */
 const KEY_SHAPES = [
   [/^AIza[\w-]{20,}$/, 'gemini'],
+  [/^AQ\.[\w.-]{20,}$/, 'gemini'], // Google's newer AI Studio keys
   [/^sk-ant-/, 'claude'],
   [/^sk-or-/, 'openrouter'],
   [/^gsk_/, 'groq'],
