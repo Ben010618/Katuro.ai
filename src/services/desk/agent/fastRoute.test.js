@@ -7,6 +7,8 @@ const route = (prompt, attachedPaths = [], extra = {}) => fastRoute({ prompt, at
 describe('fastRoute', () => {
   it('answers greetings and thanks locally in each persona', () => {
     expect(route('hello')).toMatchObject({ local: true, tasks: [] });
+    // A slip of the keyboard after a greeting is still a greeting (answered at once, no AI).
+    for (const hi of ['Hello@', 'hi!!', 'kumusta po? 😊', 'Good morning sir :)']) expect(route(hi)).toMatchObject({ local: true });
     expect(route('Good morning po!').reply).toMatch(/^Yow, Sir Ben! /);
     expect(route('Magandang umaga, Luna', [], { persona: 'luna', now: new Date(2026, 9, 3, 8) }).reply).toBe('A pleasant morning, Sir Ben. How may I help you with your classes today?');
     expect(route('salamat!').local).toBe(true);

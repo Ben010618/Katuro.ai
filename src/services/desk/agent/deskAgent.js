@@ -481,7 +481,7 @@ export async function runDeskAgentTurn({
     const cards = ruleCards ?? await loadRuleCards();
     const plan = await callDeskLLM({
       kind: 'plan',
-      system: `${buildPlannerSystem({ persona, teacherName: teacher.salutation, today: today.toDateString() })}${voice ? `\n\n${VOICE_RULE}` : ''}\n\n${teacher.facts}`,
+      system: `${buildPlannerSystem({ persona, teacherName: teacher.salutation, today: today.toDateString(), focus: [prompt, ...history.slice(-2).map((m) => m.content)].join('\n') })}${voice ? `\n\n${VOICE_RULE}` : ''}\n\n${teacher.facts}`,
       history: history.slice(-8).map((m) => ({ role: m.role, content: masker.mask(m.content) })),
       prompt: buildPlannerPrompt({
         prompt: masker.mask(prompt),

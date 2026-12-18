@@ -104,11 +104,36 @@ function toClaude(contents, { model, temperature, maxTokens, responseMimeType })
   return body;
 }
 
-function toGemini(contents, { temperature, maxTokens, responseMimeType }) {
+/**
+ * How long a Gemini model thinks before answering (its default is the slowest, "high"):
+ * thinking 'minimal' | 'low' | 'medium' | 'high' → its thinkingConfig, or null (leave the default).
+ * Gemini 3 and newer take a level (Pro only low or high); Gemini 2.5 takes a token budget
+ * (Flash can skip thinking, Pro needs at least 128).
+ */
+function geminiThinking(model, thinking) {
+  if (!thinking) return null;
+  const m = String(model || '').toLowerCase().match(/gemini-(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  const major = Number(m[1]);
+  const pro = /pro/.test(model);
+  if (major >= 3) {
+    const level = pro ? (thinking === 'minimal' || thinking === 'low' ? 'low' : 'high') : thinking;
+    return { thinkingLevel: level };
+  }
+  if (major === 2 && Number(m[2] || 0) >= 5) {
+    const budget = { minimal: pro ? 128 : 0, low: 512, medium: 4096, high: -1 }[thinking];
+    return budget === undefined ? null : { thinkingBudget: budget };
+  }
+  return null;
+}
+
+function toGemini(contents, { temperature, maxTokens, responseMimeType, model, thinking }) {
   const generationConfig = {};
   if (typeof temperature === 'number') generationConfig.temperature = temperature;
   if (maxTokens) generationConfig.maxOutputTokens = maxTokens;
   if (responseMimeType) generationConfig.responseMimeType = responseMimeType;
+  const thinkingConfig = geminiThinking(model, thinking);
+  if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
   return { contents: mergeTurns(contents), generationConfig };
 }
 
@@ -134,7 +159,8 @@ function buildRequest(cfg, key, req) {
   const model = String(cfg.model || '').trim();
   if (!model) throw new Error('Choose a model for your key first.');
   if (cfg.provider === 'gemini') {
-    return { url: `${GEMINI_URL}/models/${encodeURIComponent(model)}:generateContent`, headers: { 'x-goog-api-key': key }, body: toGemini(req.contents, req) };
+    const method = req.stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
+    return { url: `${GEMINI_URL}/models/${encodeURIComponent(model)}:${method}`, headers: { 'x-goog-api-key': key }, body: toGemini(req.contents, { ...req, model }), stream: Boolean(req.stream) };
   }
   if (cfg.provider === 'claude') {
     return { url: `${CLAUDE_URL}/messages`, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: toClaude(req.contents, { ...req, model }) };
@@ -175,6 +201,39 @@ function suggestModel(provider, models) {
 }
 
 /** Short, teacher-friendly reason from a failed provider reply. */
+/**
+ * Gemini's streamed answer (server-sent events, one JSON per "data:" line) → the same shape as a
+ * whole answer ({ candidates: [{ content: { parts }, finishReason }] }); onText(fullSoFar) per piece.
+ */
+async function readGeminiStream(body, onText) {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  let finishReason = null;
+  const take = (line) => {
+    if (!line.startsWith('data:')) return;
+    let chunk;
+    try { chunk = JSON.parse(line.slice(5).trim()); } catch { return; }
+    const c = chunk?.candidates?.[0];
+    const piece = (c?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+    if (c?.finishReason) finishReason = c.finishReason;
+    if (piece) {
+      text += piece;
+      try { onText(text); } catch { /* the view only */ }
+    }
+  };
+  for await (const part of body) {
+    buffer += decoder.decode(part, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      take(buffer.slice(0, nl).replace(/\r$/, ''));
+      buffer = buffer.slice(nl + 1);
+    }
+  }
+  take(buffer.trim());
+  return { candidates: [{ content: { parts: [{ text }] }, finishReason }] };
+}
+
 function problemText(status, data) {
   const msg = String(data?.error?.message || data?.error || data?.message || '').slice(0, 200);
   if (status === 401 || status === 403) return 'The key was not accepted (check it, or whether it is still active).';
@@ -184,4 +243,4 @@ function problemText(status, data) {
 }
 // ---- END shared AI formats ----
 
-module.exports = { PROVIDERS, OPENAI_URL, GEMINI_URL, CLAUDE_URL, TIMEOUT_MS, detectService, cleanBase, toOpenAI, toClaude, toGemini, readReply, buildRequest, readModels, suggestModel, problemText, mergeTurns };
+module.exports = { PROVIDERS, OPENAI_URL, GEMINI_URL, CLAUDE_URL, TIMEOUT_MS, detectService, cleanBase, toOpenAI, toClaude, toGemini, geminiThinking, readGeminiStream, readReply, buildRequest, readModels, suggestModel, problemText, mergeTurns };

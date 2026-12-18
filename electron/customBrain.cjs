@@ -106,11 +106,36 @@ function toClaude(contents, { model, temperature, maxTokens, responseMimeType })
   return body;
 }
 
-function toGemini(contents, { temperature, maxTokens, responseMimeType }) {
+/**
+ * How long a Gemini model thinks before answering (its default is the slowest, "high"):
+ * thinking 'minimal' | 'low' | 'medium' | 'high' → its thinkingConfig, or null (leave the default).
+ * Gemini 3 and newer take a level (Pro only low or high); Gemini 2.5 takes a token budget
+ * (Flash can skip thinking, Pro needs at least 128).
+ */
+function geminiThinking(model, thinking) {
+  if (!thinking) return null;
+  const m = String(model || '').toLowerCase().match(/gemini-(\d+)(?:\.(\d+))?/);
+  if (!m) return null;
+  const major = Number(m[1]);
+  const pro = /pro/.test(model);
+  if (major >= 3) {
+    const level = pro ? (thinking === 'minimal' || thinking === 'low' ? 'low' : 'high') : thinking;
+    return { thinkingLevel: level };
+  }
+  if (major === 2 && Number(m[2] || 0) >= 5) {
+    const budget = { minimal: pro ? 128 : 0, low: 512, medium: 4096, high: -1 }[thinking];
+    return budget === undefined ? null : { thinkingBudget: budget };
+  }
+  return null;
+}
+
+function toGemini(contents, { temperature, maxTokens, responseMimeType, model, thinking }) {
   const generationConfig = {};
   if (typeof temperature === 'number') generationConfig.temperature = temperature;
   if (maxTokens) generationConfig.maxOutputTokens = maxTokens;
   if (responseMimeType) generationConfig.responseMimeType = responseMimeType;
+  const thinkingConfig = geminiThinking(model, thinking);
+  if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
   return { contents: mergeTurns(contents), generationConfig };
 }
 
@@ -136,7 +161,8 @@ function buildRequest(cfg, key, req) {
   const model = String(cfg.model || '').trim();
   if (!model) throw new Error('Choose a model for your key first.');
   if (cfg.provider === 'gemini') {
-    return { url: `${GEMINI_URL}/models/${encodeURIComponent(model)}:generateContent`, headers: { 'x-goog-api-key': key }, body: toGemini(req.contents, req) };
+    const method = req.stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
+    return { url: `${GEMINI_URL}/models/${encodeURIComponent(model)}:${method}`, headers: { 'x-goog-api-key': key }, body: toGemini(req.contents, { ...req, model }), stream: Boolean(req.stream) };
   }
   if (cfg.provider === 'claude') {
     return { url: `${CLAUDE_URL}/messages`, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: toClaude(req.contents, { ...req, model }) };
@@ -177,6 +203,39 @@ function suggestModel(provider, models) {
 }
 
 /** Short, teacher-friendly reason from a failed provider reply. */
+/**
+ * Gemini's streamed answer (server-sent events, one JSON per "data:" line) → the same shape as a
+ * whole answer ({ candidates: [{ content: { parts }, finishReason }] }); onText(fullSoFar) per piece.
+ */
+async function readGeminiStream(body, onText) {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  let finishReason = null;
+  const take = (line) => {
+    if (!line.startsWith('data:')) return;
+    let chunk;
+    try { chunk = JSON.parse(line.slice(5).trim()); } catch { return; }
+    const c = chunk?.candidates?.[0];
+    const piece = (c?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+    if (c?.finishReason) finishReason = c.finishReason;
+    if (piece) {
+      text += piece;
+      try { onText(text); } catch { /* the view only */ }
+    }
+  };
+  for await (const part of body) {
+    buffer += decoder.decode(part, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      take(buffer.slice(0, nl).replace(/\r$/, ''));
+      buffer = buffer.slice(nl + 1);
+    }
+  }
+  take(buffer.trim());
+  return { candidates: [{ content: { parts: [{ text }] }, finishReason }] };
+}
+
 function problemText(status, data) {
   const msg = String(data?.error?.message || data?.error || data?.message || '').slice(0, 200);
   if (status === 401 || status === 403) return 'The key was not accepted (check it, or whether it is still active).';
@@ -200,16 +259,19 @@ function createBrain(deps) {
     try { return deps.decrypt(c.keyEnc); } catch { return ''; }
   };
 
-  async function send(url, init) {
+  async function send(url, init, onText) {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (onText && res.ok && res.body) return { ok: true, status: res.status, data: await readGeminiStream(res.body, onText) };
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     return { ok: res.ok, status: res.status, data };
   }
 
-  async function post(cfg, key, req) {
-    let r = buildRequest(cfg, key, req);
-    const go = (b) => send(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...r.headers }, body: JSON.stringify(b) });
+  async function post(cfg, key, req, onText) {
+    // Only Gemini streams here; the other services answer whole (shown at once).
+    const streaming = typeof onText === 'function' && cfg.provider === 'gemini';
+    let r = buildRequest(cfg, key, { ...req, stream: streaming });
+    const go = (b) => send(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...r.headers }, body: JSON.stringify(b) }, streaming ? onText : null);
     let res = await go(r.body);
     // Some models refuse a set temperature, JSON mode or the token field: try once without it.
     if (res.status === 400) {
@@ -217,6 +279,11 @@ function createBrain(deps) {
       const body = { ...r.body };
       let changed = false;
       if (msg.includes('temperature') && 'temperature' in body) { delete body.temperature; changed = true; }
+      if (msg.includes('thinking') && body.generationConfig?.thinkingConfig) {
+        body.generationConfig = { ...body.generationConfig };
+        delete body.generationConfig.thinkingConfig;
+        changed = true;
+      }
       if (msg.includes('response_format') && body.response_format) { delete body.response_format; changed = true; }
       if (msg.includes('max_completion_tokens') && body.max_completion_tokens) { body.max_tokens = body.max_completion_tokens; delete body.max_completion_tokens; changed = true; }
       else if (msg.includes('max_tokens') && body.max_tokens && cfg.provider === 'openai') { body.max_completion_tokens = body.max_tokens; delete body.max_tokens; changed = true; }
@@ -288,12 +355,13 @@ function createBrain(deps) {
     },
 
     /** One KaTuroDesk request through the teacher's key → { text, finishReason } */
-    async call(req = {}) {
+    /** onText(fullTextSoFar) when given: the answer as it is written (Gemini). */
+    async call(req = {}, onText) {
       const c = config();
       if (!c.enabled || !c.provider) throw new Error('Your own AI key is off.');
       const key = keyOf(c);
       if (!key && !(c.provider === 'openai' && c.baseUrl && c.baseUrl !== OPENAI_URL)) throw new Error('No key is saved.');
-      return post(c, key, req);
+      return post(c, key, req, onText);
     },
 
     /** A tiny request to prove the key and model work. */
@@ -336,7 +404,17 @@ function registerBrainIpc({ ipcMain, file, isAllowed }) {
   handle('brain:models', (input) => brain.models(input));
   handle('brain:test', () => brain.test());
   handle('brain:call', (req) => brain.call(req));
+  // The same request, its answer sent to the page as it is written ('brain:text' { id, text }).
+  ipcMain.handle('brain:stream', async (e, arg) => {
+    if (!isAllowed(e)) return { error: 'Not allowed.' };
+    const { id, ...req } = arg || {};
+    try {
+      return await brain.call(req, (text) => { if (!e.sender.isDestroyed()) e.sender.send('brain:text', { id, text }); });
+    } catch (err) {
+      return { error: String(err?.message || err), status: err?.status || 0, unsupported: Boolean(err?.unsupported) };
+    }
+  });
   return brain;
 }
 
-module.exports = { registerBrainIpc, createBrain, detectService, toOpenAI, toClaude, toGemini, readReply, readModels, suggestModel, buildRequest, mergeTurns, problemText, PROVIDERS };
+module.exports = { registerBrainIpc, createBrain, detectService, toOpenAI, toClaude, toGemini, geminiThinking, readGeminiStream, readReply, readModels, suggestModel, buildRequest, mergeTurns, problemText, PROVIDERS };

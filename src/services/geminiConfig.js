@@ -269,6 +269,10 @@ function ownKeyError(failed, serverErr) {
   return e;
 }
 
+// How long the teacher's own model thinks, by job: planning and chat answers fast ('fast' tier),
+// documents with care ('standard', and calls with no tier), the PowerPoint Maker's slides the most.
+const THINKING_FOR_TIER = { fast: 'low', standard: 'medium', power: 'high' };
+
 export async function callGeminiProxy(opts) {
   const contents = withAccuracyRules(opts.action, opts.contents);
   // KaTuroDesk with the teacher's own AI key: that key answers first (no daily limit, tried
@@ -276,8 +280,8 @@ export async function callGeminiProxy(opts) {
   let ownFailed = null;
   if (typeof window !== 'undefined' && window.katuroDeskApi?.brain) {
     const { tryOwnBrain } = await import('./desk/brain/ownBrain.js');
-    const { temperature, maxTokens, responseMimeType, stream = false, onChunk } = opts;
-    const own = await tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, onChunk: stream === true ? onChunk : undefined });
+    const { temperature, maxTokens, responseMimeType, stream = false, onChunk, tier } = opts;
+    const own = await tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, thinking: THINKING_FOR_TIER[tier] || 'medium', onChunk: stream === true ? onChunk : undefined });
     if (own && !own.failed) return own;
     ownFailed = own?.failed || null;
   }

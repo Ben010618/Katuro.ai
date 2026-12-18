@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createBrain, detectService, toOpenAI, toClaude, toGemini, readReply, readModels, suggestModel } = require('../electron/customBrain.cjs');
+const { createBrain, detectService, toOpenAI, toClaude, toGemini, readReply, readModels, suggestModel, geminiThinking } = require('../electron/customBrain.cjs');
 
 const img = { inlineData: { mimeType: 'image/jpeg', data: 'AAAA' } };
 const pdf = { inlineData: { mimeType: 'application/pdf', data: 'BBBB' } };
@@ -151,5 +151,47 @@ describe("the teacher's own AI key (main process)", () => {
     const bad = fakeBrain(reply(401, { error: { message: 'invalid x-api-key' } }));
     bad.brain.save({ provider: 'claude', model: 'c', key: 'sk-ant-bad' });
     await expect(bad.brain.call({ contents })).rejects.toThrow(/key was not accepted/);
+  });
+});
+
+describe('a faster answer from the teacher\'s Gemini key', () => {
+  it('sets how long the model thinks: a level for Gemini 3+, a budget for 2.5, nothing for others', () => {
+    expect(geminiThinking('gemini-3.8-flash', 'low')).toEqual({ thinkingLevel: 'low' });
+    expect(geminiThinking('gemini-3-pro', 'minimal')).toEqual({ thinkingLevel: 'low' }); // Pro: low or high only
+    expect(geminiThinking('gemini-3-pro', 'medium')).toEqual({ thinkingLevel: 'high' });
+    expect(geminiThinking('gemini-2.5-flash', 'minimal')).toEqual({ thinkingBudget: 0 });
+    expect(geminiThinking('gemini-2.5-pro', 'minimal')).toEqual({ thinkingBudget: 128 });
+    expect(geminiThinking('gemini-2.0-flash', 'low')).toBeNull();
+    expect(geminiThinking('gemini-3.8-flash', undefined)).toBeNull();
+    expect(toGemini([{ role: 'user', parts: [{ text: 'Hi' }] }], { model: 'gemini-3.8-flash', thinking: 'low' }).generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
+  });
+
+  it('streams the answer piece by piece, and the whole answer comes back as usual', async () => {
+    const sse = [
+      'data: {"candidates":[{"content":{"parts":[{"text":"Hel"}]}}]}\n\n',
+      'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"(thinking)"},{"text":"lo, "}]}}]}\n\ndata: {"candidates":[{"content":{"parts":[{"text":"Sir"}]},"finishReason":"STOP"}]}\n\n',
+    ];
+    const { brain, fetch } = fakeBrain(async () => ({
+      ok: true,
+      status: 200,
+      body: (async function* body() { for (const s of sse) yield new TextEncoder().encode(s); })(),
+    }));
+    brain.save({ provider: 'gemini', model: 'gemini-3.8-flash', key: 'AIzaxxxxxxxxxxxxxxxxxxxxxxxx' });
+    const seen = [];
+    const out = await brain.call({ contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], thinking: 'low' }, (t) => seen.push(t));
+    expect(out).toEqual({ text: 'Hello, Sir', finishReason: 'STOP' });
+    expect(seen).toEqual(['Hel', 'Hello, ', 'Hello, Sir']);
+    expect(String(fetch.mock.calls[0][0])).toMatch(/:streamGenerateContent\?alt=sse$/);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
+  });
+
+  it('a model that refuses the thinking setting is asked again without it', async () => {
+    let n = 0;
+    const { brain, fetch } = fakeBrain(async () => (n++ === 0
+      ? { ok: false, status: 400, json: async () => ({ error: { message: 'thinking_level is not supported for this model' } }) }
+      : { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'OK' }] }, finishReason: 'STOP' }] }) }));
+    brain.save({ provider: 'gemini', model: 'gemini-3.8-flash', key: 'AIzaxxxxxxxxxxxxxxxxxxxxxxxx' });
+    expect((await brain.call({ contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], thinking: 'low' })).text).toBe('OK');
+    expect(JSON.parse(fetch.mock.calls[1][1].body).generationConfig.thinkingConfig).toBeUndefined();
   });
 });

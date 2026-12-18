@@ -49,14 +49,23 @@ const OWN_WAITS_MS = [2000, 6000];
  * → { text, finishReason, engine: 'own' }; { failed: { message, status } } when the key could not
  *   answer (the KaTuro AI may still answer); or null when there is no key to use.
  */
-export async function tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, onChunk, waits = OWN_WAITS_MS }) {
+export async function tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, thinking, onChunk, waits = OWN_WAITS_MS }) {
   const a = api();
   if (!a) return null;
   const s = await ownBrainStatus();
   if (!ready(s)) return null;
   // Voice clips: only Gemini hears audio reliably; other services leave voice to KaTuro's AI.
   if (hasAudio(contents) && s.provider !== 'gemini') return null;
-  const ask = () => a.call({ contents, temperature, maxTokens, responseMimeType }).catch((err) => ({ error: String(err?.message || err), status: 0 }));
+  const req = { contents, temperature, maxTokens, responseMimeType, ...(thinking ? { thinking } : {}) };
+  // A view that shows the answer as it is written gets it piece by piece (Gemini keys).
+  const streams = typeof onChunk === 'function' && typeof a.callStream === 'function';
+  let shown = '';
+  const ask = () => (streams
+    ? a.callStream(req, (full) => {
+      shown = full;
+      try { onChunk(full, full); } catch { /* the chat view only */ }
+    })
+    : a.call(req)).catch((err) => ({ error: String(err?.message || err), status: 0 }));
   let res = await ask();
   for (let i = 0; res?.error && passing(res) && i < waits.length; i++) {
     await sleep(waits[i]);
@@ -68,7 +77,7 @@ export async function tryOwnBrain({ contents, temperature, maxTokens, responseMi
     return { failed };
   }
   last = { at: Date.now(), ok: true, message: '' };
-  if (typeof onChunk === 'function') {
+  if (typeof onChunk === 'function' && shown !== res.text) {
     try { onChunk(res.text, res.text); } catch { /* the chat view only */ }
   }
   return { text: res.text, finishReason: res.finishReason || 'STOP', engine: 'own' };

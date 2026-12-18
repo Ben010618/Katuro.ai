@@ -41,7 +41,7 @@ export function buildFileIndex(files, { attachedPaths = [], activePath, describe
   return { text: lines.join('\n'), count: flat.length };
 }
 
-export function buildPlannerSystem({ persona, teacherName, today }) {
+export function buildPlannerSystem({ persona, teacherName, today, focus }) {
   return `${persona}
 
 You are the planner of KaTuroDesk, a desktop co-teacher that works directly on the teacher's local classroom folder.
@@ -51,7 +51,7 @@ Decide how to handle the teacher's latest message. Return ONLY JSON:
 {"understanding": string, "confidence": "high"|"medium"|"low", "missing": [string], "assumptions": [string], "choices": [string], "reply": string, "tasks": [{"id": "t1", "tool": string, "label": string, "args": object, "dependsOn": [string]}]}
 
 Tools you can use:
-${toolCatalog()}
+${toolCatalog(focus)}
 
 Rules:
 1. Greetings, teaching advice, or general questions that need no files: answer fully in "reply" and return "tasks": [].

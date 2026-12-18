@@ -32,6 +32,16 @@ describe("KaTuroDesk's first brain: the teacher's own key", () => {
     expect(lastOwnBrainResult()).toMatchObject({ ok: false, message: 'The key has no credit left.' });
   });
 
+  it('a view that shows text as it is written gets the key\'s answer piece by piece, with the job\'s thinking level', async () => {
+    const callStream = vi.fn(async (req, onText) => { onText('Hel'); onText('Hello'); return { text: 'Hello', finishReason: 'STOP' }; });
+    desktop({ status: async () => status(), call: vi.fn(), callStream });
+    const { tryOwnBrain } = await import('./ownBrain');
+    const onChunk = vi.fn();
+    expect(await tryOwnBrain({ contents, thinking: 'low', onChunk })).toMatchObject({ text: 'Hello', engine: 'own' });
+    expect(callStream.mock.calls[0][0]).toMatchObject({ thinking: 'low' });
+    expect(onChunk.mock.calls).toEqual([['Hel', 'Hel'], ['Hello', 'Hello']]); // not sent a third time
+  });
+
   it('a busy service, a per-minute limit or a dropped connection: the key is asked again first', async () => {
     const replies = [{ error: 'busy', status: 503 }, { error: 'limit', status: 429 }, { text: 'Third time', finishReason: 'STOP' }];
     const call = vi.fn(async () => replies.shift());

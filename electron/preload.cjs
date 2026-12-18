@@ -131,6 +131,17 @@ contextBridge.exposeInMainWorld('katuroDeskApi', {
     models: (input) => ipcRenderer.invoke('brain:models', input),
     test: () => ipcRenderer.invoke('brain:test'),
     call: (req) => ipcRenderer.invoke('brain:call', req),
+    /** The same as call, with onText(fullTextSoFar) as the answer is written. */
+    callStream: async (req, onText) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const listener = (_, m) => { if (m?.id === id) onText(m.text); };
+      ipcRenderer.on('brain:text', listener);
+      try {
+        return await ipcRenderer.invoke('brain:stream', { ...req, id });
+      } finally {
+        ipcRenderer.removeListener('brain:text', listener);
+      }
+    },
   },
   getUpdateStatus: () => ipcRenderer.invoke('update:getStatus'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
