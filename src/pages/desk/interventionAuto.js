@@ -82,8 +82,12 @@ export function startInterventionAuto({ handle, getAccount = () => ({}), ...opti
     ...options,
   });
   const off = onScoresRecorded((event) => runner.onScoresRecorded(event));
-  // The start-from time is saved now (a recording in the first minute counts for catchUp).
+  // The start-from time is saved now (a recording in the first minute counts for catchUp), and moved to now
+  // when the teacher switches "Runs by itself" back on (the tests recorded while it was off are not sent).
   runner.startFrom().catch(() => {});
+  const offRules = useDeskStore.subscribe((s, prev) => {
+    if (s.agentRules !== prev.agentRules) runner.startFrom().catch(() => {});
+  });
   const retry = () => runner.retryPending().catch(() => {});
   const first = setTimeout(() => runner.catchUp().catch(() => {}).then(retry), FIRST_RETRY_MS);
   const timer = setInterval(retry, RETRY_MS);
@@ -95,6 +99,7 @@ export function startInterventionAuto({ handle, getAccount = () => ({}), ...opti
   // still going posts no note (it would land in the next account's chat); the next start's catchUp does them.
   const stop = () => {
     off();
+    offRules();
     clearTimeout(first);
     clearInterval(timer);
     if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onQuit);

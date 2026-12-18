@@ -393,6 +393,41 @@ describe('a run lost when KaTuroDesk closed or the teacher signed out', () => {
     expect(llm).not.toHaveBeenCalled();
   });
 
+  it('the start-from time is written only while it is on; switched back on, it becomes now', async () => {
+    const { ws, ask, T } = await home();
+    let on = false;
+    let t = Date.now();
+    const { runner, llm } = runnerFor(ws, { enabled: () => on, now: () => t });
+    await runner.startFrom();
+    await runner.catchUp();
+    expect((await flatFiles(ws)).some((f) => f.path === START_FILE)).toBe(false);
+    await ask('testRecorded', { path: T }); // recorded while off
+    t += 60000;
+    on = true;
+    expect(await runner.startFrom()).toBe(t);
+    expect(JSON.parse(await text(ws, START_FILE)).startedAt).toBe(new Date(t).toISOString());
+    expect(await runner.catchUp()).toEqual([]); // the test recorded while off is not sent
+    expect(llm).not.toHaveBeenCalled();
+    // On again from the start of the next session: the time stays.
+    t += 60000;
+    expect(await runnerFor(ws, { now: () => t }).runner.startFrom()).toBe(t - 60000);
+  });
+
+  it('the state file is written before the files: a run that stopped between them leaves no "(2)"', async () => {
+    const { ws, T } = await home();
+    const { runner } = runnerFor(ws);
+    await runner.runTest(T);
+    const state = JSON.parse(await text(ws, `${FOLDER}/${STATE_FILE}`));
+    // As a quit right after the state was written: the new hash saved, the old file still on the disk.
+    const files = Object.fromEntries(Object.entries(state.files).map(([k, f]) => [k, { path: f.path, sha: `new-${k}`, was: f.sha }]));
+    ws.handle.saveVirtualFile(`${FOLDER}/${STATE_FILE}`, JSON.stringify({ ...state, writing: true, files }));
+    const [r] = await runner.retryPending(); // the same results, but its files were never all saved
+    expect(r.files).toEqual([ANALYSIS, PLAN, MATERIALS]);
+    expect(JSON.parse(await text(ws, `${FOLDER}/${STATE_FILE}`)).writing).toBeUndefined();
+    expect((await runner.runTest(T)).status).toBe('unchanged');
+    expect((await flatFiles(ws)).filter((f) => / \(2\)/.test(f.path))).toEqual([]);
+  });
+
   it('a plan whose AI part waits keeps its own time: catchUp does not try it early', async () => {
     const { ws, ask, T } = await home();
     const offline = vi.fn(async () => { throw new Error('offline'); });

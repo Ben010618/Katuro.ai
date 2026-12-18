@@ -95,17 +95,20 @@ export function createInterventionRunner({
   }
 
   /**
-   * A file of the run: where it was saved before, overwritten only when it is still what KaTuroDesk wrote
-   * (its hash); a file the teacher changed, or someone else's of that name, stays, and the new one goes beside it.
+   * Where a file of the run goes (not written yet): where it was saved before, overwritten only when it is still
+   * what KaTuroDesk wrote (its hash, or the one before it: a run that stopped after its state file was written);
+   * a file the teacher changed, or someone else's of that name, stays, and the new one goes beside it.
+   * → { path, sha, was?, bytes, mime }
    */
-  async function saveOwn(path, before, bytes, mime) {
+  async function placeOwn(path, before, bytes, mime) {
     let target = before?.path || path;
+    let was = null;
     if (await fileExists(handle, target)) {
       const onDisk = await sha256Hex(await readFileBytes(handle, target));
-      if (onDisk !== before?.sha) target = await getAvailablePath(handle, path);
+      if (onDisk === before?.sha || (before?.was && onDisk === before.was)) was = onDisk;
+      else target = await getAvailablePath(handle, path);
     }
-    await writeFileToDirectory(handle, target, bytes, mime);
-    return { path: target, sha: await sha256Hex(bytes) };
+    return { path: target, sha: await sha256Hex(bytes), ...(was ? { was } : {}), bytes, mime };
   }
 
   /** The lesson plans of 2. Lesson Plans (not its templates), read. */
@@ -167,7 +170,7 @@ export function createInterventionRunner({
 
     const fingerprint = await sha256Hex(new TextEncoder().encode(resultsFingerprintText(quiz, answerKey, sheets, decisions)));
     const { folder, state } = await folderFor(testPath, quiz, paths);
-    const sameResults = state?.fingerprint === fingerprint;
+    const sameResults = state?.fingerprint === fingerprint && !state.writing;
     if (sameResults && !state.aiPending) return { status: 'unchanged', testPath, testName, folder };
     // Its AI part waits (given up, or not its time yet): only the teacher's Try again, or its time (retryPending).
     if (sameResults && !force && (state.gaveUp || (state.retryAt && Date.parse(state.retryAt) > now()))) return { status: 'waiting', testPath, testName, folder };
@@ -194,8 +197,8 @@ export function createInterventionRunner({
     const d = await doc();
     const meta = { title: `Item Analysis - ${testName}`, testTitle: quiz.title, gradeSection: quiz.className || quiz.section || '', subject: '' };
     const docInfo = { header: d.header, signatures: d.signatures || [], meta: [...(d.meta || []), { label: 'Test', value: testName }] };
-    const files = {};
-    files.analysis = await saveOwn(`${folder}/${testName} - Item Analysis.xlsx`, state?.files?.analysis, await buildItemAnalysisWorkbook(result.analysis, meta), XLSX);
+    const made = {};
+    made.analysis = await placeOwn(`${folder}/${testName} - Item Analysis.xlsx`, state?.files?.analysis, await buildItemAnalysisWorkbook(result.analysis, meta), XLSX);
     let planBytes = await buildDocx(planSpec({ testName, result, lessons, ai, doc: docInfo, threshold }));
     if (d.eSignature && d.fullName) {
       try {
@@ -203,19 +206,26 @@ export function createInterventionRunner({
         planBytes = (await signDocx(planBytes, d.eSignature, { fullName: d.fullName })).bytes;
       } catch { /* the plan without the e-signature */ }
     }
-    files.plan = await saveOwn(`${folder}/${testName} - Intervention Plan.docx`, state?.files?.plan, planBytes, DOCX);
+    made.plan = await placeOwn(`${folder}/${testName} - Intervention Plan.docx`, state?.files?.plan, planBytes, DOCX);
     const mSpec = materialsSpec({ testName, result, ai, doc: docInfo });
-    if (mSpec) files.materials = await saveOwn(`${folder}/${testName} - Learning Materials.docx`, state?.files?.materials, await buildDocx(mSpec), DOCX);
-    else if (state?.files?.materials) files.materials = state.files.materials;
+    if (mSpec) made.materials = await placeOwn(`${folder}/${testName} - Learning Materials.docx`, state?.files?.materials, await buildDocx(mSpec), DOCX);
+    const files = Object.fromEntries(Object.entries(made).map(([k, f]) => [k, { path: f.path, sha: f.sha, ...(f.was ? { was: f.was } : {}) }]));
+    if (!mSpec && state?.files?.materials) files.materials = state.files.materials;
+
+    // The state first, with the hashes the files will have: a quit between the two leaves files the next
+    // run still knows as its own (their old hash is kept as `was`), never a "(2)" beside them. `writing` until
+    // they are all saved: that next run does the test again.
+    const next = { kind: STATE_KIND, version: 1, testPath, fingerprint, aiPending, tries, retryAt, gaveUp, madeAt: new Date(now()).toISOString(), needHelp: result.help.length, reteach: base.reteach, files };
+    const saveState = (st) => writeFileToDirectory(handle, `${folder}/${STATE_FILE}`, JSON.stringify(st, null, 2), 'application/json');
+    await saveState({ ...next, writing: true });
+    for (const f of Object.values(made)) await writeFileToDirectory(handle, f.path, f.bytes, f.mime);
     // The plan's skills and learners, as plan_intervention keeps them: "a re-test from the intervention plan" uses the newest.
     if (quiz.className) {
       const { planFileName } = await import('../agent/interventionTools.js');
       const planData = { className: quiz.className, madeAt: new Date(now()).toISOString(), threshold, testPath, skills: weak.filter((g) => g.learners.length).map((g) => ({ skill: g.skill, learners: g.learners.map((l) => l.name) })) };
       await writeFileToDirectory(handle, `${folder}/${planFileName(quiz.className)}`, JSON.stringify(planData, null, 2), 'application/json');
     }
-
-    const next = { kind: STATE_KIND, version: 1, testPath, fingerprint, aiPending, tries, retryAt, gaveUp, madeAt: new Date(now()).toISOString(), needHelp: result.help.length, reteach: base.reteach, files };
-    await writeFileToDirectory(handle, `${folder}/${STATE_FILE}`, JSON.stringify(next, null, 2), 'application/json');
+    await saveState(next);
     const out = { ...base, status: 'done', files: Object.values(files).map((f) => f.path) };
     tell(gaveUp ? { ...out, status: 'gave_up' } : out);
     return out;
@@ -232,18 +242,32 @@ export function createInterventionRunner({
   }));
 
   let started = null;
+  let wasOn = null; // the switch as last seen (null: not looked at yet)
+  const writeStart = async (at) => {
+    started = at;
+    await writeFileToDirectory(handle, START_FILE, JSON.stringify({ kind: 'katuro-intervention-start', startedAt: new Date(at).toISOString() }, null, 2), 'application/json');
+    return at;
+  };
+  /**
+   * The start-from time, written (once) or moved only while "Runs by itself" is on: switched from off to on, it
+   * becomes now, so the tests recorded while it was off are not sent in a burst.
+   */
   async function startFrom() {
+    const on = Boolean(enabled());
+    const switchedOn = on && wasOn === false;
+    wasOn = on;
+    if (switchedOn) return writeStart(now());
     if (started !== null) return started;
     const text = await readIf(START_FILE);
-    let at = (() => {
+    if (started !== null) return started; // switched on while it was read
+    const at = (() => {
       try { return Date.parse(JSON.parse(text).startedAt); } catch { return NaN; }
     })();
-    if (!Number.isFinite(at)) {
-      at = now();
-      await writeFileToDirectory(handle, START_FILE, JSON.stringify({ kind: 'katuro-intervention-start', startedAt: new Date(at).toISOString() }, null, 2), 'application/json');
+    if (Number.isFinite(at)) {
+      started = at;
+      return at;
     }
-    started = at;
-    return at;
+    return on ? writeStart(now()) : now();
   }
 
   /** Every run that waits, now. */
@@ -257,6 +281,7 @@ export function createInterventionRunner({
   return {
     /** A test's scores were recorded: its run waits a little (more batches may follow), then runs once. */
     onScoresRecorded({ testPath } = {}) {
+      startFrom().catch(() => {}); // the switch as it is now (off → on moves the start-from time)
       if (!testPath || !enabled()) return;
       if (waiting.has(testPath)) timers.clear(waiting.get(testPath));
       waiting.set(testPath, timers.set(() => {
@@ -268,16 +293,20 @@ export function createInterventionRunner({
     runTest: (testPath, opts) => runSafe(testPath, opts),
     /** The plans whose AI part waits and whose time to try again came. */
     retryPending: () => serial(async () => {
+      await startFrom();
       if (!enabled()) return [];
       const out = [];
       for (const p of (await allPaths()).filter((x) => x.startsWith(`${INTERVENTION_DIR}/`) && x.endsWith(`/${STATE_FILE}`))) {
         const state = parseState(await readIf(p));
-        if (!state?.aiPending || state.gaveUp || !state.testPath || (state.retryAt && Date.parse(state.retryAt) > now())) continue;
+        if (!state?.testPath || (!state.writing && (!state.aiPending || state.gaveUp || (state.retryAt && Date.parse(state.retryAt) > now())))) continue;
         out.push(await runTest(state.testPath).catch((err) => ({ status: 'error', testPath: state.testPath, message: err?.message })));
       }
       return out;
     }),
-    /** When it first ran by itself (saved the first time). → Promise of the time (ms) */
+    /**
+     * When it first ran by itself (saved the first time; moved to now when "Runs by itself" is switched from off
+     * to on). Call it when the switch may have changed. → Promise of the time (ms)
+     */
     startFrom,
     /**
      * At start: the runs lost when KaTuroDesk closed or the teacher signed out: every test recorded since the
@@ -285,8 +314,8 @@ export function createInterventionRunner({
      * whose AI part waits keeps its own time).
      */
     catchUp: () => serial(async () => {
-      if (!enabled()) return [];
       const since = await startFrom();
+      if (!enabled()) return [];
       const out = [];
       for (const { test, quiz } of await listTests({ paths: await allPaths(), readText })) {
         if (!quiz.recordedAt || Date.parse(quiz.recordedAt) < since) continue;
