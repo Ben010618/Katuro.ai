@@ -86,6 +86,16 @@ describe('class record file names', () => {
     } finally {
       setFolderMoves(null);
     }
+    // A whole class folder moved from Records/Test Encoder: files put in it later are still checked,
+    // and so is a class record listed there; only files the log names itself are the older outputs.
+    setFolderMoves({ layout: 2, moves: [{ from: 'Records/Test Encoder/Grade 10 - Dao', to: '6. Score Sheets/Grade 10 - Dao' }] });
+    try {
+      expect(mustBeReadyToRecord('6. Score Sheets/Grade 10 - Dao/Grade 10 - Dao Record Sheet.xlsx')).toBe(true);
+      expect(mustBeReadyToRecord('6. Score Sheets/Grade 10 - Dao/Science Q2.xlsx')).toBe(true);
+      await expect(requireReadyClassRecord('6. Score Sheets/Grade 10 - Dao/Grade 10 - Dao Record Sheet.xlsx', {}, blank)).rejects.toMatchObject({ code: 'NEEDS_INFO' });
+    } finally {
+      setFolderMoves(null);
+    }
   });
 
   it('a file moved in from the older Records folder is a class record wherever it is in 6. Score Sheets (the move log); the Test Encoder\'s older outputs are not', () => {

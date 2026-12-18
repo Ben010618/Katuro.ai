@@ -74,6 +74,16 @@ export function oldPathOf(path) {
 export const cameFrom = (path, folder) => under(lower(oldPathOf(path)), lower(folder));
 
 /**
+ * True only for a file the move log names itself as moved in from `folder` — not a file that is now
+ * in a folder that moved (it may have been put there after the move).
+ */
+export function fileCameFrom(path, folder) {
+  const low = lower(path);
+  const f = lower(folder);
+  return byTo.some((m) => m.to.toLowerCase() === low && under(m.from.toLowerCase(), f));
+}
+
+/**
  * Reads the KaTuro folder's move log (readText(path) → its text) and uses it. → the log, or null
  * (none: a folder made by 1.35 or later, or not the KaTuro folder).
  */

@@ -14,7 +14,7 @@
 import { robotFolderOf } from '../agents/roster.js';
 import { normalizeLearnerName } from '../generators/fillTemplates.js';
 import { LEARNING_DIR, SCORES_DIR, RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
-import { cameFrom } from '../folderMoves.js';
+import { cameFrom, fileCameFrom } from '../folderMoves.js';
 
 /** Where the class records are (the ready Class Record Template inside is copied, never recorded into). */
 export const RECORDS_DIR = SCORES_DIR;
@@ -73,7 +73,10 @@ export function mustBeReadyToRecord(path) {
   const p = String(path || '').replace(/\\/g, '/');
   if (!isInRecords(p) || isUnder(p, RECORD_TEMPLATE_DIR) || !/\.(xlsx|xlsm)$/i.test(p)) return false;
   if (p.split('/').pop().startsWith('~$') || /\/KaTuro Outputs\//i.test(p) || /\/Attendance\//i.test(p)) return false;
-  return !cameFrom(p, 'Records/Test Encoder');
+  // A listed class record is always checked. The older-output exception holds only for a file the log
+  // names itself: a file put later into a class folder that moved whole is not one of those outputs.
+  if (isClassRecordPath(p)) return true;
+  return !fileCameFrom(p, 'Records/Test Encoder');
 }
 
 /** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */
