@@ -31,4 +31,15 @@ describe('quietStorage', () => {
     st.setItem('x', { state, version: 0 });
     expect(mem.writes).toBe(2);
   });
+
+  it('tries again after a write that failed (storage full)', () => {
+    const mem = memory();
+    let full = true;
+    const st = quietStorage(() => ({ ...mem, setItem: (k, v) => { if (full) throw new Error('QuotaExceededError'); mem.setItem(k, v); } }));
+    const state = { a: 1 };
+    expect(() => st.setItem('x', { state, version: 0 })).toThrow();
+    full = false;
+    st.setItem('x', { state, version: 0 });
+    expect(mem.writes).toBe(1);
+  });
 });

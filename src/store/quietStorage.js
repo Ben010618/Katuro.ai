@@ -20,8 +20,8 @@ export function quietStorage(storage = () => (typeof localStorage !== 'undefined
     },
     setItem(name, value) {
       if (last.get(name)?.version === value.version && same(last.get(name)?.state, value.state)) return;
+      storage()?.setItem(name, JSON.stringify(value)); // a full storage throws: it is tried again next change
       last.set(name, value);
-      storage()?.setItem(name, JSON.stringify(value));
     },
     removeItem(name) {
       last.delete(name);
