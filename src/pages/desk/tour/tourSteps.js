@@ -24,12 +24,12 @@ export const FIRST_RUN = [
   {
     target: 'folder',
     title: '1 · Your folder',
-    body: 'Your KaTuro folder is on the left: Records for your class records, Lessons for learning materials, Inbox for papers to sort. Right-click any folder or file for more. Everything stays on this computer.',
+    body: 'Your KaTuro folder is on the left: Records for your class records, Lessons for your own materials, Inbox for papers to sort, and one folder for each kind of work your robots make (Lesson Plans, Slides, Tests…). Right-click any folder or file for more. Everything stays on this computer.',
   },
   {
     target: 'team',
     title: '2 · KaturoBot Automation',
-    body: 'Seven robots do your admin work: the Doc Processing Head, Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask your assistant; the right robot does it. Click a robot to set its rules, or open the Wiring Board to wire robots and triggers into routines.',
+    body: 'Seven robots do your admin work: the Doc Processing Head, Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask the Doc Processing Head in the chat (attach your files): the robots the request needs work one after another, and each saves in its own folder. Click a robot to set its rules.',
   },
   {
     target: 'chat',
@@ -65,6 +65,21 @@ export const FIRST_RUN = [
 
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
+  {
+    version: '1.33.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'One straight workflow',
+        body: 'KaturoBot Automation is now simple: ask the Doc Processing Head in the chat and attach your files, the robots the request needs work one after another (you see them light up in the chat), and the work lands in its folder. The Wiring Board and routines are gone; your scheduled tasks stay.',
+      },
+      {
+        target: 'folder',
+        title: 'Folders named after the work',
+        body: 'Your robots\' work is now side by side in your KaTuro folder: Lesson Plans, Slides, Tests, Checked Papers, Score Sheets, Intervention Plans and Documents, one folder per class inside. Everything they made before was moved in; nothing was deleted. Records, Templates and Learner Progress stay where they are.',
+      },
+    ],
+  },
   {
     version: '1.32.0',
     steps: [

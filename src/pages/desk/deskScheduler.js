@@ -20,7 +20,7 @@ export function isSchedulerBusy() {
 }
 
 /**
- * The one background lock shared by scheduled tasks and routines (routines/routineEngine.js):
+ * The one background lock for scheduled tasks:
  * true when the caller may start (and must call endBackgroundWork), false when something runs.
  */
 export function beginBackgroundWork() {

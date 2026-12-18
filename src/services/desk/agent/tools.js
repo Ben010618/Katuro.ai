@@ -45,7 +45,7 @@ function lessonHandoff(spec, files, docType) {
   return { data: { lesson }, next: `Next: the PowerPoint Maker ("Make slides from ${name}") and the Test Maker ("Make a test for <class> from ${name}") follow its ${lesson.competencies.length ? 'competencies' : 'objectives'}.` };
 }
 
-/** Where privacy keys go: KaTuro Outputs is hidden from the phone, the file lists and routines. */
+/** Where privacy keys go: KaTuro Outputs is hidden from the phone and the file lists. */
 const PRIVACY_KEYS_DIR = 'KaTuro Outputs/Privacy keys';
 
 const DOC_SPEC_GUIDE = `Return ONLY a JSON object (a "DocumentSpec"):
@@ -1285,7 +1285,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       return {
         summary: `Checked ${done.length} of ${photos.length} answer sheet(s) against the ${key.length}-item key${keyFromPhoto ? ' (read from the photo of the key; please check it on the Answer key sheet)' : ''}: average ${avg}/${key.length}, highest ${Math.max(...scores)}, lowest ${Math.min(...scores)}.${hard.length ? ` Most missed: ${hard.map((h) => `item ${h.item} (${h.percent}% correct)`).join(', ')}.` : ''} ${flagged ? `${flagged} sheet(s) need a quick look (see "Please check").` : 'No unclear items.'}${failed.length ? ` Could not read: ${failed.join('; ')}.` : ''} The answers were read from photos by AI and scored by code: please spot-check a few sheets before recording. Saved ${file.name}; ask me for an item analysis of it next.`,
         artifacts: [{ type: 'sheet', title: spec.title, subtitle: `${done.length} sheet(s)`, spec, files: [file], editable: true }],
-        // For a routine's wire conditions ("only when every paper was read clearly"): counts, not words.
+        // The counts as data (how many were read clearly), not words.
         data: { checked: done.length, flagged, unread: failed.length },
       };
     },
@@ -2402,7 +2402,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
           sheets: [{ name: 'Key', columns: [{ header: 'Shown as' }, { header: 'Learner' }, { header: 'LRN' }], rows: learners.map((l, i) => [matcher.labels[i], l.name, l.lrn || '']) }],
         });
         const { buildSheetWorkbook } = await import('../generators/xlsxWriters.js');
-        // The key stays out of the robot's folder (the phone and routines see those): KaTuro Outputs is hidden from both.
+        // The key stays out of the robot's folder (the phone sees those): KaTuro Outputs is hidden from it.
         files.push(await ctx.saveOutput(`${base} privacy key (keep private).xlsx`, await buildSheetWorkbook(spec), 'xlsx', PRIVACY_KEYS_DIR));
       }
       const shownAs = !hideNames ? '' : mode === 'blank' ? 'names removed' : mode === 'initials' ? 'names shown as initials' : `names shown as Learner 1 to Learner ${learners.length}`;

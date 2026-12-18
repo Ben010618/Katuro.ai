@@ -18,7 +18,7 @@ export default function DeskWordPageSetup({ path }) {
   const [font, setFont] = useState('');
   const [size, setSize] = useState('');
   const [busy, setBusy] = useState(false);
-  // Not while KaTuroDesk is busy (a chat request or a routine card): one thing at a time.
+  // Not while KaTuroDesk is busy (a chat request or a scheduled task): one thing at a time.
   const isGenerating = useDeskStore((s) => s.isGenerating);
   const [error, setError] = useState('');
 

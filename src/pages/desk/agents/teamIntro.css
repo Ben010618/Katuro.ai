@@ -79,6 +79,11 @@
 .kt-bot-name {
   margin-top: 9px; font-size: 12px; font-weight: 700; line-height: 1.2; text-align: center; color: var(--neu-text);
 }
+/* The folder its work lands in, under its name. */
+.kt-bot-out {
+  margin-top: 2px; display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10px; font-weight: 600; line-height: 1.2; color: var(--neu-muted);
+}
 
 /* What it does, unfolding under the bubble: fades and slides in on hover or keyboard focus.
    The top padding is a bridge, so the pointer can move into it without it closing. */

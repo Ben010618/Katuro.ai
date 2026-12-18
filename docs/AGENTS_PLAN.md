@@ -35,7 +35,7 @@ Each agent is named after what it does (decided 2026-12-11), with a Filipino nam
 | 4 | **Test Checker** | Checks answer sheets, feedback, gaps | check_answer_sheets, analyze_scores, reading_check | Gaps by skill; feedback slip per learner; essay rubric checking |
 | 5 | **Test Encoder** | Scores into class records, reports | setup/check/make_class_record, encode_scores, record_quiz_scores, voice_encode_scores, check_grade_sheets, add_formula_columns, consolidate_files, fill_table_from_files, build_report_cards | Write each recorded test into the learner log |
 | 7 | **Intervention Teacher** | Who needs help, remedial plan, progress | make_remedial_package, check_attendance | Needs-help list (below 75% on a skill), intervention plan, re-test on the same skill, progress tracking |
-| D | **Dashboard** | Progress, analytics, what each agent did | Calendar, Routines history | New screen per class: mastery by skill, needs-help learners, agent activity, waiting approvals |
+| D | **Dashboard** | Progress, analytics, what each agent did | Calendar, chat history | New screen per class: mastery by skill, needs-help learners, agent activity, waiting approvals |
 
 The assistant itself keeps the everyday tools: search_files, read_files, answer_from_files,
 my_schedule, add_calendar_event, change_calendar_event.
@@ -63,7 +63,7 @@ my_schedule, add_calendar_event, change_calendar_event.
 
 - An agent runs only its own tools, through the same code as a chat request: path checks,
   backups, privacy masking, records rules.
-- Hand-offs use the Routines engine: one job at a time, Ask me first before a record changes
+- Hand-offs happen inside one chat request (one straight workflow: Doc Processing Head → the robots it needs → their folders); one job at a time, and the teacher says Proceed before a record changes
   or anything goes to the phone. Templates are cloned, never edited.
 - No guessing a learner: a name that does not match stops the job and asks.
 - No internet service gets learner data. The learner log stays in the teacher's folder.
@@ -116,8 +116,7 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
    attendance: the Intervention Teacher; a lesson plan: the PowerPoint Maker). Nothing moves.
 2. **Move** (`move_inbox_files`): always asked first (like signing). Only the files the sort placed;
    a taken name becomes "name (2).ext", never overwritten; a file open in Word stays and is reported.
-   Files KaTuro cannot tell stay in the Inbox. The Routines card **File my Inbox** (`do.fileInbox`)
-   does the same and, as it changes Records, needs an "Ask me first" card before it.
+   Files KaTuro cannot tell stay in the Inbox.
 3. **Memo dates** (`read_memo`): a memo (Word, PDF, photo or scan, read on this computer) → the AI
    lists its dates on the masked text; code keeps only real coming days that the memo's own text has.
    Nothing is added until the teacher says yes; then `add_memo_dates` adds the list the teacher saw
@@ -129,13 +128,13 @@ The **Dashboard** button in the top bar opens one screen, worked out by code on 
 (nothing is sent anywhere):
 
 - **What needs you**: files in the Inbox (click: the Doc Processing Head sorts them), approvals
-  waiting (Routines waiting for "Ask me first", a chat plan waiting for "Proceed"), learners below
+  waiting (a chat plan waiting for "Proceed"), learners below
   75% on a skill in all classes, and the teacher's calendar entries of the next 7 days.
 - **Classes**: each class with a learner log: its mastery by skill (weakest first, a 75% mark on
   each bar), the learners who need help and on which skills, and "Make the intervention plan".
 - **Your team this week**: each agent's jobs in the last 7 days (and how many did not finish) and
   its last job. Kept in `agentActivity` (deskStore, saved on this computer): `{ at, tool, ok }`
-  per finished agent step of a chat turn or a routine card, the newest 300; no file or learner names.
+  per finished agent step of a chat turn or a scheduled task, the newest 300; no file or learner names.
 
 Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/DeskDashboard.jsx`.
 
@@ -170,3 +169,13 @@ Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/Des
 | 6 | Click a robot, set its rules (info sources, rules, save folder); class/week folders; Test Maker parts. See docs/AGENT_RULES_PLAN.md | **Built** |
 
 Every phase ends with the review gate (reviewer agent loop until clean).
+
+## Straight workflow (since 1.33.0)
+
+The Wiring Board and routines were removed (the code is parked on the `park/wiring-board` branch).
+KaturoBot Automation is one straight workflow: the teacher asks the Doc Processing Head in the chat
+(with files) → the robots the request needs work one after another, drawn live in the chat →
+each robot saves in its own folder in the KaTuro folder, named after its work: Documents,
+Lesson Plans, Slides, Tests, Checked Papers, Score Sheets, Intervention Plans (one folder per class
+inside). Work from older versions (Lessons/<robot>, Records/<robot>, Lessons/Tests, Interventions)
+is moved in on start, never overwritten. Scheduled tasks stay.

@@ -16,7 +16,7 @@ const emptyCheck = () => ({ answerKey: null, keyText: '', sheets: {}, decisions:
 
 /** Step 3: read the photos (no AI, no internet), settle what is unclear, save and record. */
 export default function BubbleCheck({ quiz, folder }) {
-  const { workspace, refreshFiles, isGenerating } = useDeskStore(); // isGenerating: a chat request or a routine card runs
+  const { workspace, refreshFiles, isGenerating } = useDeskStore(); // isGenerating: a chat request or a scheduled task runs
   const { user, profile } = useAuth();
   const [check, setCheck] = useState(null);
   const [keyDraft, setKeyDraft] = useState('');

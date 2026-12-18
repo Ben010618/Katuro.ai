@@ -37,7 +37,7 @@ function Tile({ icon: Icon, value, label, hint, tone, onClick, action, note }) {
 }
 
 /** The Teacher Dashboard: what needs the teacher, each class's skills and learners, and what the team did this week. */
-export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar, onOpenCanvas, routinesWaiting = 0 }) {
+export default function DeskDashboard({ onClose, onOpenCalendar, onOpenCanvas }) {
   const { workspace, isGenerating, refreshFiles, agentActivity, calendarEvents, messages } = useDeskStore();
   const { user, profile } = useAuth();
   const [logs, setLogs] = useState(null);
@@ -83,7 +83,7 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
   const helpCount = classes.reduce((n, c) => n + c.help.length, 0);
   const week = useMemo(() => agentWeek(agentActivity || [], now), [agentActivity, now]);
   const deadlines = useMemo(() => comingDeadlines(calendarEvents, now), [calendarEvents, now]);
-  const waiting = routinesWaiting + (planWaiting(messages) ? 1 : 0);
+  const waiting = planWaiting(messages) ? 1 : 0;
   const today = isoDay(now);
 
   const ask = (tool, args, label) => {
@@ -116,7 +116,7 @@ export default function DeskDashboard({ onClose, onOpenRoutines, onOpenCalendar,
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Tile icon={Inbox} tone="blue" value={inbox} label="In your Inbox" hint="Nothing new" action="Click to sort them" note="After the job that is running" onClick={isGenerating ? null : () => ask('sort_inbox', {}, 'Sort my Inbox')} />
-            <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" action="Click: open the Wiring Board" note="In the chat: Proceed" onClick={routinesWaiting ? () => { onClose(); onOpenRoutines?.(); } : null} />
+            <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" note="In the chat: Proceed" />
             <Tile icon={LifeBuoy} tone="red" value={helpCount} label={`Below ${MASTERY_THRESHOLD}% on a skill`} hint="No learner needs help" note={`In ${plural(classes.filter((c) => c.help.length).length, 'class', 'classes')}`} />
             <Tile icon={CalendarDays} tone="emerald" value={deadlines.length} label="Coming up this week" hint="Nothing in your calendar" action="Click: open the calendar" onClick={() => { onClose(); onOpenCalendar?.(); }} />
           </div>

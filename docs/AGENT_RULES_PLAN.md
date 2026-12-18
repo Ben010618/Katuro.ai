@@ -45,7 +45,7 @@ Documents/KaTuro/
 
 - `<class>` is the class record's name ("Grade 7 - Rizal - Science") when the job names one, else the subject and grade from My classes ("Science 7"); work with no class stays in the robot's folder.
 - Files in robot folders are robots' work, never class records: the phone's class list and "record scores" skip them.
-- Privacy keys (who is who in a privacy copy) go to `KaTuro Outputs/Privacy keys`, which the phone and routines do not see.
+- Privacy keys (who is who in a privacy copy) go to `KaTuro Outputs/Privacy keys`, which the phone does not see.
 - Outside the KaTuro folder, work goes to `KaTuro Outputs/<date>` as before.
 - Older places are still read: tests in `Lessons/Tests/…`, plans in `Interventions/…`. Dated, week and `Lesson Prep` folders are no longer made.
 

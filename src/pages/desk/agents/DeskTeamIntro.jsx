@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Workflow, Hand, Zap, Feather, FolderOpen } from 'lucide-react';
+import { Sparkles, ShieldCheck, HardDrive, TrendingUp, ArrowRight, DoorOpen, BookOpen, ClipboardCheck, SlidersHorizontal, CheckCircle2, Zap, Feather, FolderOpen, MessageSquarePlus, Bot } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { rulesReady } from '../../../services/desk/agents/agentRules';
 import AgentRulesPanel from './AgentRulesPanel';
@@ -39,6 +39,7 @@ function RobotBubble({ agent, order, ready, onOpen, onOpenFolder }) {
         <span className={`kt-bot-dot ${ready ? 'is-ready' : 'is-new'}`} aria-hidden="true" />
       </button>
       <span className="kt-bot-name">{agent.name.en}</span>
+      <span className="kt-bot-out"><FolderOpen size={10} aria-hidden="true" /> {robotFolder(agent)}</span>
       <div className="kt-bot-tip">
         <span className="kt-bot-tip-card">
           <span className="kt-bot-fil">{agent.name.fil}</span>
@@ -79,12 +80,19 @@ function Lane({ lane, start, stored, onOpen, onOpenFolder }) {
   );
 }
 
+// The one straight workflow: the teacher asks, the robots work one after another, the work lands in its folder.
+const FLOW = [
+  [MessageSquarePlus, 'You ask', 'Tell the Doc Processing Head in the chat what you need, and attach your files.'],
+  [Bot, 'The robots work', 'Each robot the request needs does its part, one after another (left to right below).'],
+  [FolderOpen, 'The work is saved', 'Each robot saves in its own folder (Lesson Plans, Slides, Tests…), one folder per class.'],
+];
+
 /**
- * KaturoBot Automation, first screen: the seven robots and how they work together (click one for
- * its rules), and the button to the Wiring Board where robots and triggers are wired into routines.
+ * KaturoBot Automation, first screen: the straight workflow (ask → robots → folders) and the seven
+ * robots in their order (click one for its rules, point at it for its folder).
  * Opens first when KaTuroDesk starts (unless turned off), and from the "KaturoBot Automation" button.
  */
-export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, waiting = 0 }) {
+export default function DeskTeamIntro({ user, profile, onClose }) {
   const [closing, setClosing] = useState(false);
   const [atStart, setAtStart] = useState(() => teamIntroOn());
   const startRef = useRef(null);
@@ -148,18 +156,20 @@ export default function DeskTeamIntro({ user, profile, onClose, onOpenBoard, wai
               {greeting()}{name ? `, ${name}` : ''}! Point at a robot to see what it does.
             </p>
 
-            {onOpenBoard ? (
-              <div className="kt-team-in mt-4 flex flex-wrap items-center justify-center gap-2" style={{ animationDelay: '0.2s' }}>
-                <button type="button" onClick={() => { if (!closing) onOpenBoard('mine'); }} className="kt-team-go group inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold">
-                  <Workflow size={16} /> Open Wiring Board
-                </button>
-                {waiting > 0 ? (
-                  <button type="button" onClick={() => { if (!closing) onOpenBoard('inbox'); }} className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold bg-amber-400 text-amber-950 hover:bg-amber-300">
-                    <Hand size={15} /> {waiting} waiting for your OK
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+            <ol className="kt-team-in mt-5 flex flex-col sm:flex-row items-stretch justify-center gap-2 text-left" style={{ animationDelay: '0.2s' }} aria-label="How your robots work">
+              {FLOW.map(([Icon, title, text], i) => (
+                <li key={title} className="flex items-center gap-2 sm:max-w-[250px]">
+                  {i > 0 && <ArrowRight size={14} className="kt-team-accent flex-shrink-0 hidden sm:block" aria-hidden="true" />}
+                  <span className="kt-team-tile rounded-xl px-3 py-2 flex gap-2 flex-1">
+                    <Icon size={16} className="kt-team-accent flex-shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      <span className="block text-[12px] font-bold kt-team-strong">{i + 1}. {title}</span>
+                      <span className="block text-[11px] leading-snug kt-team-muted">{text}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           </header>
 
           <div className="kt-lanes mt-8">

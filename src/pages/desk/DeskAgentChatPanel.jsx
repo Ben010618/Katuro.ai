@@ -33,7 +33,7 @@ import { VoiceButton, VoiceStatus } from './VoiceControls';
 import { TalkButton, TalkStatus } from './TalkButton';
 import AnswerFeedback from './AnswerFeedback';
 import AgentAvatar from './agents/AgentAvatar';
-import ChainBoard from './agents/ChainBoard';
+import RobotWorkflow from './agents/RobotWorkflow';
 import { agentOfTool, agentName } from '../../services/desk/agents/roster';
 
 function StepIcon({ status }) {
@@ -85,7 +85,6 @@ export default function DeskAgentChatPanel({
   photoURL,
   onOpenCanvas,
   onSchedule,
-  onSaveChain,
   onToggleLeftPanel,
   showLeftPanel,
 }) {
@@ -277,7 +276,7 @@ export default function DeskAgentChatPanel({
                       <CalendarClock size={10} /> Scheduled task · {msg.scheduled.name}
                     </div>
                   )}
-                  {isAssistant && <ChainBoard steps={msg.steps} chain={msg.chain} onSave={onSaveChain} />}
+                  {isAssistant && <RobotWorkflow steps={msg.steps} />}
                   {isAssistant && <StepList steps={msg.steps} />}
 
                   {showThinking ? (

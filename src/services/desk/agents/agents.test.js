@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { AGENTS, ASSISTANT_TOOLS, agentOfTool, agentOfCard, agentById, agentName } from './roster.js';
+import { AGENTS, ASSISTANT_TOOLS, agentOfTool, agentById, agentName } from './roster.js';
 import { TOOL_NAMES } from '../agent/registry.js';
-import { CARDS } from '../routines/catalog.js';
 import {
   logPathFor, learnerKey, emptyLog, parseLog, withTestResult, skillMastery, needsHelp, classMastery, MASTERY_THRESHOLD,
   safeClassName, skillTally, withoutColumn,
@@ -21,20 +20,12 @@ describe('roster', () => {
     expect([...owned].sort()).toEqual([...TOOL_NAMES].sort());
   });
 
-  it('gives every "do" Routines card to an agent', () => {
-    const doCards = CARDS.filter((c) => c.kind === 'do').map((c) => c.type);
-    for (const type of doCards) expect(agentOfCard(type), type).not.toBeNull();
-    const named = AGENTS.flatMap((a) => a.cards);
-    expect(named.every((t) => doCards.includes(t))).toBe(true);
-  });
-
-  it('finds an agent by tool, card and id', () => {
+  it('finds an agent by tool and id', () => {
     expect(agentName(agentOfTool('make_test'))).toBe('Test Maker');
     expect(agentName(agentOfTool('record_quiz_scores'))).toBe('Test Encoder');
     expect(agentName(agentOfTool('plan_intervention'))).toBe('Intervention Teacher');
     expect(agentOfTool('read_files')).toBeNull();
     expect(agentOfTool('__proto__')).toBeNull();
-    expect(agentName(agentOfCard('do.attendance'))).toBe('Intervention Teacher');
     expect(agentName(agentById('test-checker'))).toBe('Test Checker');
     expect(agentName(agentById('test-checker'), 'fil')).toBe('Tagawasto ng Pagsusulit');
     expect(agentName(null)).toBe('');

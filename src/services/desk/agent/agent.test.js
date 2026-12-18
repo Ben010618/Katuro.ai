@@ -165,7 +165,7 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
     });
 
     expect(res.content).toContain('MPS');
-    // How many learners are below 75%, as a number (a routine's "someone below 75%" condition).
+    // How many learners are below 75%, as a number (not words).
     expect(res.facts[0]).toMatchObject({ kind: expect.any(String), below75: expect.any(Number) });
     expect(res.createdFiles.map((f) => f.format).sort()).toEqual(['docx', 'xlsx']);
     expect(res.createdFiles.every((f) => f.path.startsWith('KaTuro Outputs/'))).toBe(true);

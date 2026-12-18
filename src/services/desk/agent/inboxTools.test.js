@@ -8,8 +8,7 @@ import { INBOX_TOOLS, routeFor, inboxFiles, sortPlan, cleanMemoEvents, dateInTex
 import { classify } from './organizeFolder';
 import { TOOLS } from './registry';
 import { decideAction } from './deskAgent';
-import { agentOfTool, agentOfCard } from '../agents/roster';
-import { cardDef } from '../routines/catalog';
+import { agentOfTool } from '../agents/roster';
 
 const NOW = new Date(2026, 11, 11, 9, 0).getTime(); // Friday, December 11, 2026
 
@@ -80,14 +79,11 @@ describe('the Doc Processing Head sorts the Inbox', () => {
     await expect(INBOX_TOOLS.sort_inbox.run({}, fakeCtx(['Records/a.xlsx']), () => {})).rejects.toMatchObject({ code: 'NEEDS_INFO' });
   });
 
-  it('the tools and the routine card belong to the Doc Processing Head; the card needs "Ask me first"', () => {
+  it('the tools belong to the Doc Processing Head', () => {
     for (const t of ['sort_inbox', 'move_inbox_files', 'read_memo', 'add_memo_dates']) {
       expect(TOOLS[t]).toBeTruthy();
       expect(agentOfTool(t)?.id).toBe('doc-processing');
     }
-    expect(agentOfCard('do.fileInbox')?.id).toBe('doc-processing');
-    expect(cardDef('do.fileInbox')).toMatchObject({ changesRecords: true });
-    expect(cardDef('do.fileInbox').toTasks({}, {})).toEqual([{ tool: 'move_inbox_files', args: {} }]);
   });
 });
 

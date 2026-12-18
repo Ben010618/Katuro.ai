@@ -25,7 +25,7 @@ import DeskAgentChatPanel from './DeskAgentChatPanel';
 import DeskCanvasPanel from './DeskCanvasPanel';
 import { BOTH_SIDE_PANELS_MIN_WIDTH, CANVAS_DEFAULT_WIDTH, CHAT_MIN_WIDTH, clampCanvasWidth, loadCanvasWidth, saveCanvasWidth } from './canvasResize';
 import { useBarFit, useDeskZoom, useMinWidth, useWindowControlsInset } from './useDeskWindow';
-import { useDeskStore, workspaceIdOf } from '../../store/deskStore';
+import { useDeskStore } from '../../store/deskStore';
 import DeskSettingsModal from './DeskSettingsModal';
 import { KaTuroAIAvatar } from './DeskAvatar';
 import { getPersona } from '../../services/desk/personas';
@@ -43,10 +43,6 @@ import CalendarAlarms from './calendar/CalendarAlarms';
 import TeachingAssistant from './teaching/TeachingAssistant';
 import MyClassesModal from './teaching/MyClassesModal';
 import TestsModal from './bubble/TestsModal';
-import { useRoutineScheduler } from './routines/routineEngine';
-import { useRoutineStore, routinesFor } from '../../store/routineStore';
-// KaturoBot Automation's Wiring Board (routines and their Builder) loads only when the teacher opens it.
-const RoutinesModal = lazy(() => import('./routines/RoutinesModal'));
 // The Dashboard (learner logs, the team's week) loads only when the teacher opens it.
 const DeskDashboard = lazy(() => import('./agents/DeskDashboard'));
 import { setTalkContext } from './talkController';
@@ -110,13 +106,9 @@ export default function KaTuroDeskPage() {
   const [showCalendar, setShowCalendar] = useState(false);
   const [showClasses, setShowClasses] = useState(false);
   const [showTests, setShowTests] = useState(false);
-  // KaturoBot Automation's Wiring Board: null = closed, else the list tab it opens on.
-  const [board, setBoard] = useState(null);
-  // A chat chain to save as a routine: the Wiring Board opens with it drawn in the Builder.
-  const [boardDraft, setBoardDraft] = useState(null);
   const [showDashboard, setShowDashboard] = useState(false);
-  // KaturoBot Automation: the robot team screen comes first (also as KaTuroDesk starts, unless
-  // turned off; the tour waits for it), and its button opens the Wiring Board.
+  // KaturoBot Automation: the robot team and its straight workflow come first (also as KaTuroDesk
+  // starts, unless turned off; the tour waits for it).
   const [showTeam, setShowTeam] = useState(startIntroDue);
   const [teamSeen, setTeamSeen] = useState(() => !startIntroDue());
   const closeTeam = () => {
@@ -124,11 +116,6 @@ export default function KaTuroDeskPage() {
     setShowTeam(false);
     setTeamSeen(true);
   };
-  // The first-run tour waits until the Wiring Board opened from the team screen closes too.
-  const openBoard = (tab = 'mine') => { startIntroDone(); setShowTeam(false); setBoardDraft(null); setBoard(tab); };
-  const openChain = (routine) => { startIntroDone(); setShowTeam(false); setBoardDraft(routine); setBoard(`chain-${routine.id}`); };
-  const closeBoard = () => { setBoard(null); setBoardDraft(null); setTeamSeen(true); };
-  const backToTeam = () => { setBoard(null); setBoardDraft(null); setShowTeam(true); };
   const schoolPos = calendarPosition(manilaDate());
   const calendarLabel = schoolPos
     ? (schoolPos.term ? `Term ${schoolPos.term} · ${{ opening: 'Opening Block', instructional: 'Instructional', endOfTerm: 'End-of-Term' }[schoolPos.block]}` : { betweenTerms: 'Between terms', eosyBreak: 'EOSY break' }[schoolPos.block])
@@ -233,8 +220,6 @@ export default function KaTuroDeskPage() {
   };
 
   useDeskScheduler({ user, profile, onOpenCanvas: openCanvas });
-  // Routines (Routine Builder): start when their When card fires, while KaTuroDesk is open.
-  useRoutineScheduler({ user, profile });
   // Talking with the persona (chat, bubble, Ctrl+Space) answers as the signed-in teacher.
   useEffect(() => { setTalkContext({ user, profile, onOpenCanvas: openCanvas }); }, [user, profile, openCanvas]);
   // "Hello Matt": listens for the wake phrase when the teacher turned it on (desktop app only).
@@ -289,12 +274,6 @@ export default function KaTuroDeskPage() {
     window.katuroDeskApi?.setUnreadBadge?.(badgeCount, badgeDataUrl(badgeCount))?.catch?.(() => {});
   }, [badgeCount]);
   const activeTasks = scheduledTasks.filter((t) => t.enabled).length;
-  // Only the count is read, so a routine's progress does not re-draw the whole Desk.
-  const wsKey = workspaceIdOf(workspace);
-  const routinesWaiting = useRoutineStore((s) => {
-    const ids = new Set(routinesFor(s.routines, wsKey).map((r) => r.id));
-    return s.runs.filter((r) => r.status === 'waiting' && ids.has(r.routineId)).length;
-  });
 
   // The desktop window's own title-bar buttons match the theme.
   useEffect(() => {
@@ -327,7 +306,7 @@ export default function KaTuroDeskPage() {
       )}
       {showCalendar && <DeskCalendarPanel onClose={() => setShowCalendar(false)} />}
       <CalendarAlarms />
-      {showTeam && <DeskTeamIntro user={user} profile={profile} onClose={closeTeam} onOpenBoard={openBoard} waiting={routinesWaiting} />}
+      {showTeam && <DeskTeamIntro user={user} profile={profile} onClose={closeTeam} />}
       {teamSeen && <DeskTourHost />}
       <TeachingAssistant user={user} profile={profile} onOpenClasses={() => setShowClasses(true)} />
       <MyClassesModal open={showClasses} onClose={() => setShowClasses(false)} />
@@ -336,16 +315,9 @@ export default function KaTuroDeskPage() {
         <Suspense fallback={null}>
           <DeskDashboard
             onClose={() => setShowDashboard(false)}
-            onOpenRoutines={() => openBoard('inbox')}
             onOpenCalendar={() => setShowCalendar(true)}
             onOpenCanvas={openCanvas}
-            routinesWaiting={routinesWaiting}
           />
-        </Suspense>
-      )}
-      {board && (
-        <Suspense fallback={null}>
-          <RoutinesModal key={board} open initialTab={boardDraft ? 'mine' : board} initialDraft={boardDraft} onClose={closeBoard} onBack={backToTeam} user={user} profile={profile} />
         </Suspense>
       )}
       {schedule && (
@@ -433,12 +405,11 @@ export default function KaTuroDeskPage() {
           <button
             data-tour="team"
             onClick={() => setShowTeam(true)}
-            title="KaturoBot Automation: your seven robots and their rules, and the Wiring Board where you wire robots and triggers into routines (asking you first before a record changes)"
+            title="KaturoBot Automation: your seven robots, how they work one after another, their rules and the folders where their work lands"
             className="flex items-center gap-1.5 px-2 py-0.5 rounded-md hover:bg-[#25352a] text-[#a4baa9] hover:text-white border border-transparent hover:border-[#2d3e33] transition"
           >
             <Bot size={14} />
             <span className={navLabel}>KaturoBot Automation</span>
-            {routinesWaiting > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center" title="Waiting for your OK">{routinesWaiting}</span>}
           </button>
 
           <button
@@ -572,7 +543,6 @@ export default function KaTuroDeskPage() {
             plan={plan}
             onOpenCanvas={openCanvas}
             onSchedule={(draft) => setSchedule(draft)}
-            onSaveChain={openChain}
             onToggleLeftPanel={() => setShowLeftPanel(!showLeftPanel)}
             showLeftPanel={showLeftPanel}
           />
@@ -651,8 +621,7 @@ export default function KaTuroDeskPage() {
                 plan={plan}
                 onOpenCanvas={openCanvas}
                 onSchedule={(draft) => setSchedule(draft)}
-                onSaveChain={openChain}
-              />
+                  />
             </div>
           )}
           {activeMobileTab === 'canvas' && (

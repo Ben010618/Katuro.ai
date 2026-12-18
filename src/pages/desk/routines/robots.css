@@ -1,6 +1,0 @@
-/* The robots on the Wiring Board look alive: a slow bob, a little out of step with each other. */
-.kt-bot-live { display: inline-flex; animation: ktBotBob 3.2s ease-in-out infinite; }
-.react-flow__node:nth-child(2n) .kt-bot-live { animation-delay: -1.1s; }
-.react-flow__node:nth-child(3n) .kt-bot-live { animation-delay: -2.2s; }
-@keyframes ktBotBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .kt-bot-live { animation: none; } }

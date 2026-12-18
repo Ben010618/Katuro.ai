@@ -37,7 +37,7 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
   }
 
   store.addMessage({ role: 'user', content: text, attachments, ...(scheduled ? { scheduled } : {}) });
-  // This turn updates its own reply by id: a routine's or a scheduled task's message that lands
+  // This turn updates its own reply by id: a scheduled task's message that lands
   // after it in the chat is never overwritten.
   const replyId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const updateReply = (patch) => useDeskStore.getState().updateMessage(replyId, patch);
@@ -72,7 +72,6 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
     updateReply({
       content: result.content, steps: result.steps, isThinking: false, artifacts: result.artifacts,
       ...(result.tools?.length ? { toolNames: result.tools } : {}),
-      ...(result.chain ? { chain: result.chain } : {}), // robots that worked together (KaturoBot Automation)
       // One-tap answers to a question, and a plan waiting for "Proceed".
       ...(result.choices?.length ? { choices: result.choices } : {}),
       ...(result.pendingPlan ? { pendingPlan: result.pendingPlan, pendingAttachments: attachments } : {}),

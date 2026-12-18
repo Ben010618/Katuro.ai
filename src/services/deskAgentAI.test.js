@@ -103,14 +103,14 @@ describe('KaTuroDesk Zustand Store', () => {
     const { addMessage, updateMessage } = useDeskStore.getState();
     addMessage({ role: 'user', content: 'Teacher prompt for test' });
     addMessage({ id: 'reply-1', role: 'assistant', content: '', isThinking: true });
-    addMessage({ role: 'assistant', content: '**Routine** finished.' });
+    addMessage({ role: 'assistant', content: '**Scheduled task** finished.' });
     updateMessage('reply-1', { content: 'Assistant finished!', steps: [{ id: 's', label: 'Step 1', status: 'done' }], isThinking: false });
     const msgs = useDeskStore.getState().messages;
     const reply = msgs.find((m) => m.id === 'reply-1');
     expect(reply.content).toBe('Assistant finished!');
     expect(reply.steps[0].status).toBe('done');
     expect(reply.isThinking).toBe(false);
-    expect(msgs.at(-1).content).toBe('**Routine** finished.');
+    expect(msgs.at(-1).content).toBe('**Scheduled task** finished.');
   });
 
   it('toggles attachments and tracks session artifacts', () => {

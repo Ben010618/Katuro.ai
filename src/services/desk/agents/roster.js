@@ -1,6 +1,6 @@
 /**
  * roster.js — the teacher's admin team: seven agents named after what they do (Test Checker,
- * Test Encoder…), each owning a few KaTuroDesk tools and Routines cards. The teacher talks to their assistant (Matt, Luna, Grey or Lola Carmen);
+ * Test Encoder…), each owning a few KaTuroDesk tools. The teacher talks to their assistant (Matt, Luna, Grey or Lola Carmen);
  * the agents are the assistant's team, shown on each step of a job. See docs/AGENTS_PLAN.md.
  * Pure data.
  */
@@ -22,7 +22,6 @@ export const AGENTS = [
       'pdf_page_tools', 'hide_learner_details', 'compress_pdf', 'merge_pdfs', 'split_pdf',
       'organize_folder', 'make_spreadsheet', 'create_folder', 'sort_inbox', 'move_inbox_files', 'read_memo', 'add_memo_dates',
     ],
-    cards: ['do.toPdf', 'do.submissionPack', 'do.fileInbox'],
   },
   {
     id: 'lesson-plan',
@@ -33,7 +32,6 @@ export const AGENTS = [
     icon: 'NotebookPen',
     color: '#2563eb',
     tools: ['write_document', 'revise_document', 'use_template'],
-    cards: ['do.dll'],
   },
   {
     id: 'powerpoint',
@@ -43,7 +41,6 @@ export const AGENTS = [
     icon: 'Presentation',
     color: '#16a34a',
     tools: ['make_slides', 'edit_slides', 'slides_handout'],
-    cards: ['do.slides'],
     power: 'power', // the robot given the most AI power: the newest pro model (see aiTierOf)
   },
   {
@@ -54,7 +51,6 @@ export const AGENTS = [
     icon: 'ClipboardList',
     color: '#c026d3',
     tools: ['make_test', 'bubble_quiz'],
-    cards: ['do.test'],
   },
   {
     id: 'test-checker',
@@ -64,7 +60,6 @@ export const AGENTS = [
     icon: 'ScanLine',
     color: '#ea580c',
     tools: ['check_answer_sheets', 'analyze_scores', 'reading_check', 'check_essays'],
-    cards: ['do.itemAnalysis', 'do.reading', 'do.checkPapers'],
   },
   {
     id: 'test-encoder',
@@ -78,7 +73,6 @@ export const AGENTS = [
       'voice_encode_scores', 'check_grade_sheets', 'add_formula_columns', 'consolidate_files',
       'fill_table_from_files', 'build_report_cards',
     ],
-    cards: ['do.classGrades', 'do.reportCards', 'do.typeScores', 'do.consolidate', 'do.checkGrades'],
   },
   {
     id: 'intervention',
@@ -88,7 +82,6 @@ export const AGENTS = [
     icon: 'HeartHandshake',
     color: '#e11d48',
     tools: ['plan_intervention', 'make_remedial_package', 'check_attendance'],
-    cards: ['do.intervention', 'do.attendance'],
   },
 ];
 
@@ -96,7 +89,6 @@ export const AGENTS = [
 export const ASSISTANT_TOOLS = ['search_files', 'read_files', 'answer_from_files', 'my_schedule', 'add_calendar_event', 'change_calendar_event'];
 
 const byTool = new Map(AGENTS.flatMap((a) => a.tools.map((t) => [t, a])));
-const byCard = new Map(AGENTS.flatMap((a) => a.cards.map((c) => [c, a])));
 const byId = new Map(AGENTS.map((a) => [a.id, a]));
 
 /** How the team works together (the team screen draws these lanes). */
@@ -108,8 +100,6 @@ export const LANES = [
 
 /** The agent that owns a tool, or null (the assistant's own tools, unknown names). */
 export const agentOfTool = (tool) => byTool.get(tool) || null;
-/** The agent that owns a Routines card type ("do.itemAnalysis"), or null. */
-export const agentOfCard = (type) => byCard.get(type) || null;
 export const agentById = (id) => byId.get(id) || null;
 
 /**

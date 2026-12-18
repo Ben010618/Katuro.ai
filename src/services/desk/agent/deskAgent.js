@@ -46,7 +46,7 @@ import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
 import { applyAgentRules, classFolderOf, isLessonTemplate, latestLessonPath, rulesBrief } from '../agents/agentRules.js';
-import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
+import { robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
@@ -589,7 +589,7 @@ export async function runDeskAgentTurn({
   const artifacts = [];
   const lines = [];
   const extraReplies = [];
-  const facts = []; // what each finished tool reported as data (a routine's wire conditions read it)
+  const facts = []; // what each finished tool reported as data (the result's data, e.g. for tests and checks)
 
   if (tasks.length) {
     const results = await runTaskGraph(
@@ -661,10 +661,7 @@ export async function runDeskAgentTurn({
     answerMemory.set(memoKey, { content, at: Date.now() });
   }
 
-  // Two or more robots worked together: their chain, to save as a routine (routines/chain.js).
-  const robotTasks = tasks.filter((t) => agentOfTool(t.tool));
-  const chain = robotTasks.length > 1 ? tasks.map(({ id, tool, label, args, dependsOn }) => ({ id, tool, label, args, dependsOn })) : null;
-  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, ...(chain ? { chain } : {}), tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
+  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
 }
 
 /** True when the assistant's last message asked the teacher something. */

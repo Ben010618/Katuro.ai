@@ -92,7 +92,7 @@ describe('hide learner details in a copy', () => {
     // The original file is exactly as it was.
     expect(Buffer.from(await readFileBytes(ws.handle, 'Grade 5 Rizal.xlsx')).equals(Buffer.from(original))).toBe(true);
     const key = res.createdFiles.find((f) => /privacy key/.test(f.name));
-    expect(key.path).toMatch(/^KaTuro Outputs\/Privacy keys\//); // hidden from the phone and routines
+    expect(key.path).toMatch(/^KaTuro Outputs\/Privacy keys\//); // hidden from the phone
     const kb = XLSX.read(await readFileBytes(ws.handle, key.path));
     expect(XLSX.utils.sheet_to_json(kb.Sheets[kb.SheetNames[0]], { header: 1 }).flat()).toEqual(expect.arrayContaining(['Learner 1', 'Dela Cruz, Juan P.']));
   });
