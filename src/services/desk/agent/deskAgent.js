@@ -590,7 +590,7 @@ export async function runDeskAgentTurn({
   const lines = [];
   const extraReplies = [];
   const facts = []; // what each finished tool reported as data (the result's data, e.g. for tests and checks)
-  const savedIn = new Map(); // task id → the folder its work was saved in (the chat shows it)
+  const savedIn = new Map(); // task id → the first folder its work was saved in (the chat shows it)
 
   if (tasks.length) {
     const results = await runTaskGraph(
@@ -612,7 +612,7 @@ export async function runDeskAgentTurn({
         const taskCtx = { ...ctx, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
         if (folder) {
           Object.assign(taskCtx, {
-            saveOutput: (n, b, f, own) => { savedIn.set(task.id, own || folder); return ctx.saveOutput(n, b, f, own || folder); },
+            saveOutput: (n, b, f, own) => { if (!savedIn.has(task.id)) savedIn.set(task.id, own || folder); return ctx.saveOutput(n, b, f, own || folder); },
             getOutputFolder: () => folder,
           });
         }
