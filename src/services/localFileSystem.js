@@ -8,7 +8,7 @@
  *
  * All paths passed in are workspace-relative and use forward slashes.
  */
-import { NUMBERED_FOLDERS, TEMPLATES_DIR, isUnder } from './desk/katuroFolders.js';
+import { NUMBERED_FOLDERS, TEMPLATE_FOLDERS, isUnder } from './desk/katuroFolders.js';
 import { sha256Hex } from '../utils/bytes.js';
 
 export const isFileSystemAccessSupported = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
@@ -303,7 +303,8 @@ export async function backupFile(dirHandle, relPath, now = new Date()) {
 /**
  * Files in the numbered folders of the KaTuro folder (1. Learning Materials to 7. Intervention Plans) are edited
  * IN PLACE, with a backup in KaTuro Backups first, every time. Not:
- *   - the teacher's lesson plan templates (2. Lesson Plans › Lessonplan templates): copied, never edited;
+ *   - the templates (2. Lesson Plans › Lessonplan templates, 6. Score Sheets › Class Record Template):
+ *     copied, never edited;
  *   - an .xlsm (its macros would not survive every writer): it gets the working copy;
  *   - a "(KaTuro edit)" clone left by an earlier version: work continues in it as before.
  * Files in the teacher's other folders get the "(KaTuro edit)" working copy.
@@ -312,7 +313,7 @@ export const editsInPlace = (relPath, dirHandle) => {
   const p = cleanRelPath(relPath);
   return Boolean(dirHandle?.katuroHome)
     && NUMBERED_FOLDERS.some((f) => isUnder(p, f))
-    && !isUnder(p, TEMPLATES_DIR)
+    && !TEMPLATE_FOLDERS.some((f) => isUnder(p, f))
     && !/\.xlsm$/i.test(p)
     && workingCopyPath(p) !== p;
 };

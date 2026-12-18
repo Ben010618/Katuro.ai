@@ -143,10 +143,10 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
   const keyOf = (device) => {
     try { return protect.decrypt(device.key); } catch { return null; }
   };
-  // The folders a teacher can set levels for: the KaTuro folder's top folders, then the outside
-  // folders added for phones.
+  // The folders a teacher can set levels for: the KaTuro folder's top folders (and 1. Learning
+  // Materials › School Papers), then the outside folders added for phones.
   const folders = () => [
-    ...access.homeFolders(home()).map((name) => ({ key: access.homeKey(name), name, kind: 'home', max: access.maxLevel(access.homeKey(name)) })),
+    ...access.homeFolders(home()).map((name) => ({ key: access.homeKey(name), name: name.split('/').join(' › '), kind: 'home', max: access.maxLevel(access.homeKey(name)) })),
     ...store.shared.map((s) => ({ key: access.outKey(s.id), id: s.id, name: s.name, kind: 'outside', path: s.path, max: 'full' })),
   ];
   const publicDevice = (d, list) => ({

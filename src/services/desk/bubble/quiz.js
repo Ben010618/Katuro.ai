@@ -12,7 +12,8 @@
  */
 
 import { safeClassName } from '../agents/learnerLog.js';
-import { TESTS_DIR, newPathOf } from '../katuroFolders.js';
+import { TESTS_DIR } from '../katuroFolders.js';
+import { movedPathOf } from '../folderMoves.js';
 import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
 import { parseAnswerKey, scoreSheet, hardestItems } from '../generators/answerSheets.js';
 
@@ -191,8 +192,8 @@ export function parseQuiz(text) {
   // A Test made before 1.35 names its class record in the older Records folder: where it is now
   // (6. Score Sheets). Only a Test of the KaTuro folder has a recordPath.
   if (typeof q.recordPath === 'string' && q.recordPath) {
-    q.recordPath = newPathOf(q.recordPath);
-    if (typeof q.listPath === 'string') q.listPath = newPathOf(q.listPath);
+    q.recordPath = movedPathOf(q.recordPath);
+    if (typeof q.listPath === 'string') q.listPath = movedPathOf(q.listPath);
   }
   return q;
 }

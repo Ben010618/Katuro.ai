@@ -14,7 +14,7 @@ import { readDocument, SUPPORTED_EXTENSIONS } from '../readers/index.js';
 import { detectInSheets } from '../readers/scoreSheet.js';
 import { flattenFileTree, readFileBytes, readerNameFor, BACKUPS_ROOT } from '../../localFileSystem.js';
 import { createIdbStorage } from './storage.js';
-import { newPathOf } from '../katuroFolders.js';
+import { movedPathOf } from '../folderMoves.js';
 
 export { createMemoryStorage, createIdbStorage } from './storage.js';
 
@@ -474,10 +474,10 @@ export function createFileIndex({ storage, read = readDocument, readBytes = read
         }
       }
 
-      // A file KaTuroDesk moved into the numbered folders (1.35, katuroFolders.newPathOf), unchanged
+      // A file KaTuroDesk moved into the numbered folders (1.35, folderMoves.movedPathOf), unchanged
       // (same size and time): what was read from it moves with it, so it is not read again.
       for (const m of moved) {
-        const to = newPathOf(m.path);
+        const to = movedPathOf(m.path);
         const entry = to !== m.path ? entries.get(to) : null;
         if (!entry || valid.has(to) || fingerprintOf(entry) !== m.fingerprint) continue;
         const body = m.hasDoc ? await safe(() => store.get(docKey(workspaceId, m.path)), null) : null;

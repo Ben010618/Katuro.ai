@@ -31,6 +31,8 @@ export const SCORES_DIR = '6. Score Sheets';
 export const RECORD_TEMPLATE_DIR = `${SCORES_DIR}/Class Record Template`;
 export const INTERVENTION_DIR = '7. Intervention Plans';
 export const PROGRESS_DIR = `${INTERVENTION_DIR}/Learner Progress`;
+/** The teacher's templates (a lesson plan template, the Score Sheet Template): copied, never edited. */
+export const TEMPLATE_FOLDERS = Object.freeze([TEMPLATES_DIR, RECORD_TEMPLATE_DIR]);
 /** Memos, letters and certificates the Doc Processing Head files from the inbox. */
 export const PAPERS_DIR = `${LEARNING_DIR}/School Papers`;
 

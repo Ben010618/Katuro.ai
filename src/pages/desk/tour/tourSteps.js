@@ -101,7 +101,7 @@ export const WHATS_NEW = [
       {
         target: 'team',
         title: 'Score sheets and scanned papers',
-        body: 'The Test Encoder has a ready Score Sheet Template in Score Sheets: "Make one" copies it for each class (e.g. Grade 10 - Dao Record Sheet) and scores go there after you say yes. Scanned a stack on the copier? Save the PDF in Checked Papers › Scans and ask "Sort my scanned papers".',
+        body: 'The Test Encoder has a ready Score Sheet Template in 6. Score Sheets › Class Record Template: "Make one" copies it for each class (e.g. Grade 10 - Dao Record Sheet) and scores go there after you say yes. Scanned a stack on the copier? Save the PDF in 5. Checked Papers › Scans and ask "Sort my scanned papers".',
       },
       {
         target: 'folder',
@@ -146,7 +146,7 @@ export const WHATS_NEW = [
       {
         target: 'team',
         title: 'Click a teammate to set its rules',
-        body: 'Open KaturoBot Automation and click a robot: where it gets its information, the rules it follows (DLL or DLP, slides, test parts: multiple choice A to D or A to E, true or false, matching, identification, essay, and the TOS) and where it saves. Set them once; your lesson plan, slides and test of a week go together in Lessons › your class › Term 2 Week 3.',
+        body: 'Open KaturoBot Automation and click a robot: where it gets its information, the rules it follows (DLL or DLP, slides, test parts: multiple choice A to D or A to E, true or false, matching, identification, essay, and the TOS) and where it saves. Set them once; each robot saves in its own numbered folder (2. Lesson Plans, 3. Slides, 4. Tests…), one folder per class.',
       },
     ],
   },
@@ -161,7 +161,7 @@ export const WHATS_NEW = [
       {
         target: 'dashboard',
         title: 'New: your Dashboard',
-        body: 'One look at your week: Inbox files, what waits for your OK, each class\'s mastery by skill with the learners below 75%, your coming deadlines, and what each of your seven agents did.',
+        body: 'One look at your week: new files in 1. Learning Materials, what waits for your OK, each class\'s mastery by skill with the learners below 75%, your coming deadlines, and what each of your seven agents did.',
       },
       {
         target: 'team',
@@ -171,7 +171,7 @@ export const WHATS_NEW = [
       {
         target: 'folder',
         title: 'New folders for your team',
-        body: 'Your KaTuro folder now has Inbox (papers for the Doc Processing Head to sort), Interventions (the Intervention Teacher\'s plans), Records › Learner Progress and Lessons › Tests.',
+        body: 'Your KaTuro folder has a place for each step: papers you drop loose in 1. Learning Materials for the Doc Processing Head to sort, 4. Tests, 7. Intervention Plans (the Intervention Teacher\'s plans) and 7. Intervention Plans › Learner Progress.',
       },
       {
         target: 'tests',
@@ -185,8 +185,8 @@ export const WHATS_NEW = [
       },
       {
         target: 'chat',
-        title: 'The Doc Processing Head sorts your Inbox',
-        body: 'Say "Sort my Inbox": it tells what each new file is, where it goes and who takes it next, then moves them only when you say so. Ask "What are the deadlines in this memo?": it lists the dates, and adds them to your calendar when you say yes.',
+        title: 'The Doc Processing Head sorts your new files',
+        body: 'Drop files loose in 1. Learning Materials and say "Sort my inbox": it tells what each new file is, where it goes and who takes it next, then moves them only when you say so. Ask "What are the deadlines in this memo?": it lists the dates, and adds them to your calendar when you say yes.',
       },
     ],
   },
@@ -221,7 +221,7 @@ export const WHATS_NEW = [
       {
         target: 'folder',
         title: 'New: Tests, all in one place',
-        body: 'Click Tests (top bar) → New test: choose the class, the topic, the number of items and the record column. KaTuro makes the test paper, the answer key and the bubble sheets in Lessons › Tests. Print, then check the papers with the KaTuro App camera: the scores go to your class record after your review.',
+        body: 'Click Tests (top bar) → New test: choose the class, the topic, the number of items and the record column. KaTuro makes the test paper, the answer key and the bubble sheets in 4. Tests. Print, then check the papers with the KaTuro App camera: the scores go to your class record after your review.',
       },
     ],
   },
@@ -231,7 +231,7 @@ export const WHATS_NEW = [
       {
         target: 'folder',
         title: 'Your files, always backed up',
-        body: 'Before KaTuro changes a file in Lessons or Records, it saves a backup copy in KaTuro Backups, then updates your file itself: no extra "(KaTuro edit)" copies to keep track of.',
+        body: 'Before KaTuro changes a file in your numbered folders (1. Learning Materials to 7. Intervention Plans), it saves a backup copy in KaTuro Backups, then updates your file itself: no extra "(KaTuro edit)" copies to keep track of.',
       },
     ],
   },
@@ -240,8 +240,8 @@ export const WHATS_NEW = [
     steps: [
       {
         target: 'folder',
-        title: 'New: your Templates folder',
-        body: 'Put your own Word templates here (lesson plan, project proposal…), or right-click a Word file → Save as template. Then ask: "Make a lesson plan on photosynthesis using my template." The new file keeps the template\'s margins, fonts and layout.',
+        title: 'New: your templates folder',
+        body: 'Put your own Word templates in 2. Lesson Plans › Lessonplan templates (lesson plan, project proposal…), or right-click a Word file → Save as template. Then ask: "Make a lesson plan on photosynthesis using my template." The new file keeps the template\'s margins, fonts and layout.',
       },
     ],
   },

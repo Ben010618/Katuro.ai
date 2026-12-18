@@ -443,6 +443,30 @@ describe('the numbered folders (1.35) on the phone', () => {
     // Still view only: the older name gets the new folder's level.
     await expect(client.upload('Records', 'x.jpg', photo)).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
   });
+  it('1. Learning Materials › School Papers (Records\' papers before 1.35) has its own level: Records\', never above folder 1\'s', async () => {
+    const home = await setupNumbered();
+    fs.mkdirSync(path.join(home, '1. Learning Materials', 'School Papers'));
+    fs.writeFileSync(path.join(home, '1. Learning Materials', 'School Papers', 'IPCRF.docx'), 'ipcrf');
+    const { link } = await pairPhone();
+    const client = createLinkClient(link);
+    const deviceId = service.status().devices[0].id;
+    const key = 'home:1. learning materials/school papers';
+    expect(service.status().folders.map((f) => f.name)).toContain('1. Learning Materials › School Papers');
+    expect(service.status().devices[0].levels[key]).toBe('view');
+    // Folder 1 may be added to; its School Papers only viewed, like Records.
+    expect(levelsOf((await client.list('1. Learning Materials')).items)['School Papers']).toBe('view');
+    await expect(client.upload('1. Learning Materials/School Papers', 'x.jpg', photo)).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+    expect(await client.upload('1. Learning Materials', 'x.jpg', photo)).toMatchObject({ path: '1. Learning Materials/x.jpg' });
+    // Hidden: not listed, not readable, also by another spelling.
+    service.setAccess(deviceId, key, 'hidden');
+    expect(levelsOf((await client.list('1. Learning Materials')).items)['School Papers']).toBeUndefined();
+    await expect(client.read('1. Learning Materials/School Papers/IPCRF.docx')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(client.read('1. learning materials/SCHOOL PAPERS/IPCRF.docx')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    // Its own level never shows more than folder 1's.
+    service.setAccess(deviceId, key, 'full');
+    service.setAccess(deviceId, 'home:1. learning materials', 'view');
+    await expect(client.upload('1. Learning Materials/School Papers', 'x.jpg', photo)).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  });
 });
 
 describe('a phone holding a valid key cannot get around the levels', () => {

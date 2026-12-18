@@ -57,7 +57,7 @@ export default function BubbleCheck({ quiz, folder }) {
   const checkStamp = files.find((f) => f.path === checkPath)?.lastModified || 0;
   const readSaved = async () => {
     try {
-      if (await fileExists(workspace?.handle, checkPath)) return parseCheck(new TextDecoder().decode(await readFileBytes(workspace.handle, checkPath)));
+      if (await fileExists(workspace?.handle, checkPath)) return parseCheck(new TextDecoder().decode(await readFileBytes(workspace.handle, checkPath)), checkPath);
     } catch { /* unreadable: start over */ }
     return null;
   };

@@ -31,7 +31,7 @@ import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, w
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
-import { newPathOf } from '../desk/katuroFolders.js';
+import { movedPathOf } from '../desk/folderMoves.js';
 import { attendancePathFor, isAttendanceFile, newAttendanceWorkbook, readAttendance, writeAttendance, MARKS } from '../desk/records/attendance.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -74,7 +74,7 @@ function memoryHistoryStore() {
 }
 export function localHistoryStore(key = 'katuro-phone-history-v1') {
   // A recording made before 1.35 names its class record in the older Records folder: where it is now.
-  const moved = (e) => (e && typeof e.path === 'string' ? { ...e, path: newPathOf(e.path) } : e);
+  const moved = (e) => (e && typeof e.path === 'string' ? { ...e, path: movedPathOf(e.path) } : e);
   const load = () => { try { return JSON.parse(localStorage.getItem(key) || '[]').map(moved); } catch { return []; } };
   const save = (l) => { try { localStorage.setItem(key, JSON.stringify(l.slice(-KEEP_HISTORY))); } catch { /* full */ } };
   return { all: load, add: (e) => save([...load(), e]), update: (id, patch) => save(load().map((e) => (e.id === id ? { ...e, ...patch } : e))) };

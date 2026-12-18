@@ -14,6 +14,7 @@
 import { robotFolderOf } from '../agents/roster.js';
 import { normalizeLearnerName } from '../generators/fillTemplates.js';
 import { LEARNING_DIR, SCORES_DIR, RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
+import { cameFrom } from '../folderMoves.js';
 
 /** Where the class records are (the ready Class Record Template inside is copied, never recorded into). */
 export const RECORDS_DIR = SCORES_DIR;
@@ -39,12 +40,22 @@ export function classRecordFileName({ gradeLevel, section, subject } = {}) {
 export const classNameOfRecord = (pathOrName) => String(pathOrName || '').split('/').pop().replace(/\.(xlsx|xlsm)$/i, '');
 
 /**
- * A class record the teacher records into: an Excel file in 6. Score Sheets, not in its Class Record
- * Template folder, not an Excel lock file, not KaTuro's own outputs, not an attendance file.
+ * A class record the teacher records into, in 6. Score Sheets: an Excel file right in it (where class
+ * records are made), one named as a class record anywhere in it ("SY 2025-2026/Grade 7 - Rizal -
+ * Science.xlsx"), the Test Encoder's score sheet of a class ("… Record Sheet.xlsx"), or a file that
+ * came from the older Records folder (by the move log; not the Test Encoder's older outputs). Not the
+ * robots' other work in a class's folder (a consolidation, an item analysis). Never
+ * the Class Record Template, an Excel lock file, KaTuro's own outputs or an attendance file.
+ * TODO (phase 3): tell a class record by its Grade & Section / Learning Area cells instead.
  */
 export function isClassRecordPath(path) {
   const p = String(path || '').replace(/\\/g, '/');
-  return isInRecords(p) && !isUnder(p, RECORD_TEMPLATE_DIR) && /\.(xlsx|xlsm)$/i.test(p) && !p.split('/').pop().startsWith('~$') && !/\/KaTuro Outputs\//i.test(p) && !/\/Attendance\//i.test(p);
+  if (!isInRecords(p) || isUnder(p, RECORD_TEMPLATE_DIR) || !/\.(xlsx|xlsm)$/i.test(p)) return false;
+  const name = p.split('/').pop();
+  if (name.startsWith('~$') || /\/KaTuro Outputs\//i.test(p) || /\/Attendance\//i.test(p)) return false;
+  const inside = p.replace(/^\/+/, '').slice(RECORDS_DIR.length + 1);
+  if (!inside.includes('/') || / Record Sheet\.(xlsx|xlsm)$/i.test(name) || parseClassRecordFileName(name)) return true;
+  return cameFrom(p, 'Records') && !cameFrom(p, 'Records/Test Encoder');
 }
 
 /** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */

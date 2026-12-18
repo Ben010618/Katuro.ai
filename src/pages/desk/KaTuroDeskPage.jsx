@@ -52,6 +52,7 @@ import { calendarPosition, manilaDate } from '../../services/desk/knowledge/scho
 import { playMessageTone } from './messageTone';
 import { useChats, useChatNotifications } from '../../features/messages/chatStore';
 import { flattenFileTree, findEntryByPath, readFileBytes, writeFileToDirectory, openInDefaultApp } from '../../services/localFileSystem';
+import { loadFolderMoves } from '../../services/desk/folderMoves';
 import ConnectPhoneButton from './ConnectPhoneButton';
 import DeskTourHost from './tour/DeskTour';
 import DeskTeamIntro from './agents/DeskTeamIntro';
@@ -223,12 +224,15 @@ export default function KaTuroDeskPage() {
   // Talking with the persona (chat, bubble, Ctrl+Space) answers as the signed-in teacher.
   useEffect(() => { setTalkContext({ user, profile, onOpenCanvas: openCanvas }); }, [user, profile, openCanvas]);
   // The Test Encoder's ready Score Sheet Template (6. Score Sheets › Class Record Template), made once if it is missing.
-  // And once (1.35): the saved settings' paths follow the files into the numbered folders.
+  // And once (1.35): the saved settings' paths follow the files into the numbered folders, by the
+  // KaTuro folder's move log (read first).
   useEffect(() => {
     const handle = workspace?.handle;
     const rootPath = workspace?.rootPath;
     if (!handle?.katuroHome) return;
-    useDeskStore.getState().moveSavedPaths(workspaceIdOf(useDeskStore.getState().workspace));
+    loadFolderMoves(async (p) => new TextDecoder().decode(await readFileBytes(handle, p)))
+      .catch(() => null)
+      .then(() => useDeskStore.getState().moveSavedPaths(workspaceIdOf(useDeskStore.getState().workspace)));
     import('../../services/desk/records/scoreSheets')
       .then(({ ensureScoreSheetTemplate }) => ensureScoreSheetTemplate(handle, { rootPath }))
       .then((made) => { if (made) useDeskStore.getState().refreshFiles(); })

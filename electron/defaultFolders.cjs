@@ -12,7 +12,9 @@
  *   Each robot saves in its folder, one folder per class inside (src/services/desk/katuroFolders.js).
  *
  * The older folders (Records, Lessons, Templates, Inbox, Documents and the unnumbered output
- * folders) are moved in on start: files are moved, never deleted (moveOldFolders).
+ * folders) are moved in once (moveOldFolders): files are moved, never deleted. What moved where is
+ * written in the home's .katuro-moves.json (the move log; saved settings follow it), which also
+ * marks the home as done: a folder named Lessons or Tests made later is the teacher's own and stays.
  * Teachers can add more folders, and can move the whole home folder anywhere
  * (Settings → Documents → KaTuro folder location). The chosen place is saved in a small
  * settings file in the app's data folder.
@@ -22,8 +24,8 @@
  *
  * Made on first launch instead of by the installer: Desktop and Documents are per user and
  * are often moved into OneDrive, and only the running app knows the real place.
- * Safe to call any number of times: it only creates what is missing and moves the older folders'
- * files in; it never deletes or overwrites a file.
+ * Safe to call any number of times: it only creates what is missing (and moves a file left behind
+ * by an earlier move); it never deletes or overwrites a file.
  */
 const fs = require('fs');
 const path = require('path');
@@ -43,9 +45,8 @@ const MAIN_FOLDERS = Object.freeze([LEARNING, LESSON_PLANS, SLIDES, TESTS, CHECK
 const SUB_FOLDERS = Object.freeze([`${LEARNING}/Competency library`, MATERIALS, `${LESSON_PLANS}/Lessonplan templates`, `${CHECKED}/Scans`, `${SCORES}/Class Record Template`, `${INTERVENTION}/Learner Progress`]);
 
 // Where older versions kept things → where they are now (the more exact places first: they move
-// before their whole folder does). moveOldFolders() moves what is in them whenever the KaTuro folder
-// is made sure of (on start and for phone requests; a file or work folder already there is kept, the
-// moved one gets " (2)") and removes them once empty.
+// before their whole folder does). moveOldFolders() moves what is in them once per KaTuro folder (a
+// file or work folder already there is kept, the moved one gets " (2)") and removes them once empty.
 const MOVES = Object.freeze([
   ['Lessons/Doc Processing Head', MATERIALS],
   ['Lessons/Lesson Plan Maker', LESSON_PLANS],
@@ -74,6 +75,12 @@ const MOVES = Object.freeze([
 // Folders older versions made (an empty old Documents\KaTuro with them is still "empty").
 const OLD_FOLDERS = Object.freeze(MOVES.map(([from]) => from).filter((from) => !path.extname(from)));
 const BY_LENGTH = [...MOVES].sort((a, b) => b[0].length - a[0].length);
+// The move log in the KaTuro folder (hidden from the Explorer and the phone): { layout, moves: [{ from,
+// to }], left: [{ from, to }] }. moves: every file or folder moved, with the name it got; left: what
+// could not move yet (open in another program), tried again on later starts.
+const MOVES_FILE = '.katuro-moves.json';
+const LAYOUT = 2;
+const MAX_LOGGED = 20000;
 
 /** An older path in the KaTuro folder ("Lessons/Week 1.pptx") → where it is now; any other path as it was. */
 function newPathOf(rel) {
@@ -113,13 +120,34 @@ function freeName(dir, name) {
   return `${stem} (${Date.now()})${ext}`;
 }
 
+/** The KaTuro folder's move log, or null (none yet, or unreadable). */
+function readMoveLog(home) {
+  try {
+    const log = JSON.parse(fs.readFileSync(path.join(home, MOVES_FILE), 'utf-8'));
+    if (!log || typeof log !== 'object' || !Number.isInteger(log.layout)) return null;
+    const pairs = (list) => (Array.isArray(list) ? list.filter((m) => typeof m?.from === 'string' && typeof m?.to === 'string') : []);
+    return { layout: log.layout, moves: pairs(log.moves), left: pairs(log.left) };
+  } catch {
+    return null;
+  }
+}
+
+/** One file or folder into `dest`, or under a free name beside it when that name is taken. Throws when it cannot move. */
+function moveOne(src, dest, run) {
+  const dir = path.dirname(dest);
+  fs.mkdirSync(dir, { recursive: true });
+  const to = fs.existsSync(dest) ? path.join(dir, freeName(dir, path.basename(dest))) : dest;
+  fs.renameSync(src, to);
+  run.done.push({ from: run.rel(src), to: run.rel(to) });
+}
+
 /**
  * Moves everything in `from` into `to`, then removes `from` when it is empty. Never overwrites.
  * Folders are merged only `levels` deep (the class folders); below that, a work folder (a test with
  * its key, check file and photos) moves whole, under a free name when the name is taken, so two
- * tests' files are never mixed.
+ * tests' files are never mixed. Each move is written in run.done; what could not move in run.left.
  */
-function mergeInto(from, to, levels = 1) {
+function mergeInto(from, to, run, levels = 1) {
   let items;
   try { items = fs.readdirSync(from, { withFileTypes: true }); } catch { return; }
   fs.mkdirSync(to, { recursive: true });
@@ -127,32 +155,70 @@ function mergeInto(from, to, levels = 1) {
     const src = path.join(from, it.name);
     const dest = path.join(to, it.name);
     try {
-      if (levels > 0 && it.isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) mergeInto(src, dest, levels - 1);
-      else fs.renameSync(src, fs.existsSync(dest) ? path.join(to, freeName(to, it.name)) : dest);
-    } catch { /* a file open in another app stays; it is moved on a later start */ }
+      if (levels > 0 && it.isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) mergeInto(src, dest, run, levels - 1);
+      else moveOne(src, dest, run);
+    } catch {
+      // A file open in another app stays; it is moved on a later start.
+      run.left.push({ from: run.rel(src), to: run.rel(dest) });
+    }
   }
   try { fs.rmdirSync(from); } catch { /* not empty (a file could not move): kept */ }
+}
+
+/** Removes the emptied folders from `dir` up to (not) the home folder. Only rmdirSync: a file is never deleted. */
+function removeEmptyUp(dir, home) {
+  let d = dir;
+  while (isInsideFolder(d, home) && !samePath(d, home)) {
+    try { fs.rmdirSync(d); } catch { return; }
+    d = path.dirname(d);
+  }
 }
 
 /**
  * Everything in the older folders (Records, Lessons, Templates, Inbox, Documents, the unnumbered
  * output folders, and the robots' folders inside Lessons and Records) moves into the numbered
  * folders, so the teacher finds everything in its step. Nothing is deleted: files are moved, only
- * empty folders are removed. Safe to run again (it finds nothing to move).
+ * empty folders are removed. Once per KaTuro folder (the move log marks it); later, only what an
+ * open file kept back is moved, never a folder the teacher made since. → the move log (null: nothing left).
  */
+// KaTuro folders with nothing left to move (this run of KaTuroDesk): the log is not read again for
+// every phone request.
+const settled = new Set();
+
 function moveOldFolders(home) {
-  for (const [from, to] of MOVES) {
-    const src = path.join(home, ...from.split('/'));
-    const dest = path.join(home, ...to.split('/'));
-    let st;
-    try { st = fs.statSync(src); } catch { continue; }
-    if (st.isDirectory()) { mergeInto(src, dest); continue; }
-    // One file (the Score Sheet Template): a file already there is kept, the moved one gets " (2)".
-    try {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.renameSync(src, fs.existsSync(dest) ? path.join(path.dirname(dest), freeName(path.dirname(dest), path.basename(dest))) : dest);
-    } catch { /* open in another app: moved on a later start */ }
+  const id = path.resolve(home).toLowerCase();
+  if (settled.has(id) && fs.existsSync(path.join(home, MOVES_FILE))) return null;
+  const log = readMoveLog(home);
+  const run = { done: [], left: [], rel: (abs) => path.relative(home, abs).split(path.sep).join('/') };
+  const abs = (rel) => path.join(home, ...rel.split('/'));
+  if (log && log.layout >= LAYOUT) {
+    if (!log.left.length) { settled.add(id); return log; }
+    for (const { from, to } of log.left) {
+      const src = abs(from);
+      if (!isInsideFolder(src, home) || !isInsideFolder(abs(to), home) || !fs.existsSync(src)) continue; // gone: the teacher moved it
+      try {
+        moveOne(src, abs(to), run);
+        removeEmptyUp(path.dirname(src), home);
+      } catch {
+        run.left.push({ from, to });
+      }
+    }
+  } else {
+    for (const [from, to] of MOVES) {
+      const src = abs(from);
+      let st;
+      try { st = fs.statSync(src); } catch { continue; }
+      if (st.isDirectory()) { mergeInto(src, abs(to), run); continue; }
+      // One file (the Score Sheet Template): a file already there is kept, the moved one gets " (2)".
+      try { moveOne(src, abs(to), run); } catch { run.left.push({ from, to }); }
+    }
   }
+  const next = { layout: LAYOUT, moves: [...(log?.moves || []), ...run.done].slice(-MAX_LOGGED), left: run.left };
+  try {
+    fs.writeFileSync(path.join(home, MOVES_FILE), JSON.stringify(next));
+    if (!next.left.length) settled.add(id);
+  } catch { /* read-only: tried again next start */ }
+  return next;
 }
 
 /** True when the old Documents\KaTuro holds anything of the teacher's (a file anywhere, or another folder). */
@@ -315,7 +381,9 @@ module.exports = {
   MAIN_FOLDERS,
   SUB_FOLDERS,
   MOVES,
+  MOVES_FILE,
   newPathOf,
+  readMoveLog,
   chooseHome,
   saveHome,
   ensureHomeFolder,

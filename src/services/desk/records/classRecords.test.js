@@ -9,6 +9,7 @@ import { callGeminiProxy } from '../../geminiConfig';
 import { runDeskAgentTurn, clearAnswerMemory } from '../agent/deskAgent';
 import { resetTaskActionSupport } from '../agent/llm';
 import { createVirtualWorkspace, readFileBytes, editsInPlace } from '../../localFileSystem';
+import { setFolderMoves } from '../folderMoves';
 import { buildClassRecordWorkbook } from '../generators/xlsxWriters.js';
 import {
   classRecordFileName, parseClassRecordFileName, gradeLabel, isInRecords, isKaturoHome,
@@ -49,7 +50,28 @@ describe('class record file names', () => {
       'Records/Grade 7 - Rizal - Science.xlsx', // the older folder: moved into 6. Score Sheets on start
       '6. Score Sheets/KaTuro Outputs/2026-01-05/Grade_Check.xlsx',
       '6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx',
+      // The Test Encoder's other work in a class's folder is not a class record.
+      '6. Score Sheets/Grade 7 - Rizal - Science/Consolidated Grades Q1.xlsx',
+      '6. Score Sheets/Science 7/Item_Analysis_Quiz_1.xlsx',
     ]) expect(isClassRecordPath(p)).toBe(false);
+    // Its score sheet of a class is.
+    expect(isClassRecordPath('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx')).toBe(true);
+  });
+
+  it('a file moved in from the older Records folder is a class record wherever it is in 6. Score Sheets (the move log); the Test Encoder\'s older outputs are not', () => {
+    const p = '6. Score Sheets/My class files/Rizal scores.xlsx';
+    const out = '6. Score Sheets/Grade 7 - Rizal - Science/Consolidated.xlsx';
+    expect(isClassRecordPath(p)).toBe(false);
+    setFolderMoves({ layout: 2, moves: [
+      { from: 'Records/My class files', to: '6. Score Sheets/My class files' },
+      { from: 'Records/Test Encoder/Grade 7 - Rizal - Science/Consolidated.xlsx', to: out },
+    ] });
+    try {
+      expect(isClassRecordPath(p)).toBe(true);
+      expect(isClassRecordPath(out)).toBe(false);
+    } finally {
+      setFolderMoves(null);
+    }
   });
 
   it('files in the numbered folders of the KaTuro folder are edited in place (after a backup); everything else gets a copy', () => {
@@ -69,10 +91,12 @@ describe('class record file names', () => {
     // Another folder the teacher opened (e.g. D:\School\Records\…): never in place.
     expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', { katuroHome: false })).toBe(false);
     expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', undefined)).toBe(false);
-    // Macros, an earlier working copy, the Lessonplan templates (copied, never edited) and the teacher's other folders.
+    // Macros, an earlier working copy, the templates (copied, never edited) and the teacher's other folders.
     expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science.xlsm', home)).toBe(false);
     expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science (KaTuro edit).xlsx', home)).toBe(false);
     expect(editsInPlace('2. Lesson Plans/Lessonplan templates/Lesson Plan.docx', home)).toBe(false);
+    expect(editsInPlace('6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', home)).toBe(false);
+    expect(editsInPlace('6. score sheets/class record template/My Template.xlsx', home)).toBe(false);
     expect(editsInPlace('Seminars/Report.docx', home)).toBe(false);
   });
 

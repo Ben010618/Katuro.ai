@@ -26,13 +26,17 @@ describe('KaTuro home folder', () => {
     fs.mkdirSync(documentsDir);
     return { desktopDir, documentsDir, settingsFile: path.join(tmp, 'userData', 'katuro-home.json') };
   };
+  // The home folder's folders and files, without its move log.
+  const topOf = (home) => fs.readdirSync(home).filter((n) => n !== folders.MOVES_FILE).sort();
 
   it('a new install puts the main folders on the Desktop, in Katuro Teaching Assistant', () => {
     const env = fresh();
     const home = folders.ensureHomeFolder(folders.chooseHome(env));
     expect(home).toBe(path.join(env.desktopDir, 'Katuro Teaching Assistant'));
     // The teaching workflow, 1 to 7, and KaTuro's folders inside.
-    expect(fs.readdirSync(home).sort()).toEqual(['1. Learning Materials', '2. Lesson Plans', '3. Slides', '4. Tests', '5. Checked Papers', '6. Score Sheets', '7. Intervention Plans']);
+    expect(topOf(home)).toEqual(['1. Learning Materials', '2. Lesson Plans', '3. Slides', '4. Tests', '5. Checked Papers', '6. Score Sheets', '7. Intervention Plans']);
+    // Its move log marks it as done (nothing to move in a new folder).
+    expect(folders.readMoveLog(home)).toEqual({ layout: 2, moves: [], left: [] });
     expect(fs.readdirSync(path.join(home, '1. Learning Materials')).sort()).toEqual(['Competency library', 'Learning Materials']);
     expect(fs.readdirSync(path.join(home, '2. Lesson Plans'))).toEqual(['Lessonplan templates']);
     expect(fs.readdirSync(path.join(home, '5. Checked Papers'))).toEqual(['Scans']);
@@ -71,7 +75,7 @@ describe('KaTuro home folder', () => {
 
     folders.ensureHomeFolder(folders.chooseHome(env));
 
-    expect(fs.readdirSync(home).sort()).toEqual([...['1. Learning Materials', '2. Lesson Plans', '3. Slides', '4. Tests', '5. Checked Papers', '6. Score Sheets', '7. Intervention Plans'], 'Seminars']);
+    expect(topOf(home)).toEqual([...['1. Learning Materials', '2. Lesson Plans', '3. Slides', '4. Tests', '5. Checked Papers', '6. Score Sheets', '7. Intervention Plans'], 'Seminars']);
     expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Grade 7 - Rizal - Science.xlsx'), 'utf-8')).toBe('class record');
   });
 
@@ -82,7 +86,7 @@ describe('KaTuro home folder', () => {
       for (const it of fs.readdirSync(d, { withFileTypes: true })) {
         const r = rel ? `${rel}/${it.name}` : it.name;
         if (it.isDirectory()) walk(path.join(d, it.name), r);
-        else out[r] = fs.readFileSync(path.join(d, it.name), 'utf-8');
+        else if (r !== folders.MOVES_FILE) out[r] = fs.readFileSync(path.join(d, it.name), 'utf-8');
       }
     };
     walk(dir, '');
@@ -91,10 +95,11 @@ describe('KaTuro home folder', () => {
 
   it('moves the robots\' work from older versions into the numbered folders: nothing deleted, nothing overwritten', () => {
     const env = fresh();
-    const home = folders.ensureHomeFolder(folders.chooseHome(env));
+    const home = folders.chooseHome(env);
+    fs.mkdirSync(path.join(home, '4. Tests', 'Grade 7 - Rizal - Science', 'Quiz 1'), { recursive: true });
     const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(home, rel)), { recursive: true }); fs.writeFileSync(path.join(home, rel), text); };
     put('Lessons/Lesson Plan Maker/Science 7/DLL_-_Cells.docx', 'dll');
-    put('Lessons/Test Maker/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'quiz');
+    put('4. Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'quiz');
     put('Lessons/Tests/Grade 7 - Rizal - Science/Quiz 1/KaTuro bubble quiz.json', 'older quiz');
     put('Lessons/Tests/Grade 7 - Rizal - Science/Quiz 1/Photos/Paper 1.jpg', 'older photo');
     put('Lessons/PowerPoint Maker/Science 7/Cells.pptx', 'deck');
@@ -181,10 +186,37 @@ describe('KaTuro home folder', () => {
     expect(read('Seminars/Day 1.docx')).toBe('mine');
     // Nothing deleted: every file is still there; only the emptied older folders are gone.
     expect(Object.values(allFiles(home)).sort()).toEqual(before);
-    expect(fs.readdirSync(home).sort()).toEqual(['1. Learning Materials', '2. Lesson Plans', '3. Slides', '4. Tests', '5. Checked Papers', '6. Score Sheets', '7. Intervention Plans', 'Seminars']);
+    expect(topOf(home)).toEqual(['1. Learning Materials', '2. Lesson Plans', '3. Slides', '4. Tests', '5. Checked Papers', '6. Score Sheets', '7. Intervention Plans', 'Seminars']);
+    // The move log has every move with the name it got, " (2)" included.
+    const log = folders.readMoveLog(home);
+    expect(log.layout).toBe(2);
+    expect(log.left).toEqual([]);
+    expect(log.moves).toEqual(expect.arrayContaining([
+      { from: 'Records/Grade 7 - Rizal - Science.xlsx', to: '6. Score Sheets/Grade 7 - Rizal - Science (2).xlsx' },
+      { from: 'Score Sheets/Score Sheet Template.xlsx', to: '6. Score Sheets/Class Record Template/Score Sheet Template (2).xlsx' },
+      { from: 'Templates/School DLP.docx', to: '2. Lesson Plans/Lessonplan templates/School DLP.docx' },
+      { from: 'Inbox/Division Memo 12.pdf', to: '1. Learning Materials/Division Memo 12.pdf' },
+    ]));
     // Safe to run again: nothing changes.
     folders.ensureHomeFolder(home);
     expect(Object.values(allFiles(home)).sort()).toEqual(before);
+  });
+
+  it('moves once per KaTuro folder: a Lessons, Tests or Templates folder the teacher makes later is their own and stays', () => {
+    const env = fresh();
+    const home = path.join(env.desktopDir, 'Katuro Teaching Assistant');
+    fs.mkdirSync(path.join(home, 'Lessons'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'Lessons', 'Old.docx'), 'old');
+    folders.ensureHomeFolder(home);
+    expect(fs.readFileSync(path.join(home, '1. Learning Materials', 'Learning Materials', 'Old.docx'), 'utf-8')).toBe('old');
+    for (const name of ['Lessons', 'Tests', 'Templates', 'Documents', 'Inbox', 'Slides']) {
+      fs.mkdirSync(path.join(home, name), { recursive: true });
+      fs.writeFileSync(path.join(home, name, 'Mine.docx'), name);
+    }
+    folders.ensureHomeFolder(home);
+    folders.ensureHomeFolder(home);
+    for (const name of ['Lessons', 'Tests', 'Templates', 'Documents', 'Inbox', 'Slides']) expect(fs.readFileSync(path.join(home, name, 'Mine.docx'), 'utf-8')).toBe(name);
+    expect(folders.readMoveLog(home).moves).toEqual([{ from: 'Lessons/Old.docx', to: '1. Learning Materials/Learning Materials/Old.docx' }]);
   });
 
   it('a file open in another program stays in its older folder (moved on a later start)', () => {
@@ -202,9 +234,23 @@ describe('KaTuro home folder', () => {
     }
     expect(fs.readFileSync(path.join(home, 'Records', 'Open.xlsx'), 'utf-8')).toBe('open');
     expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Closed.xlsx'), 'utf-8')).toBe('closed');
+    // The log keeps what was left; only that is tried again (a folder the teacher made since is not).
+    expect(folders.readMoveLog(home).left).toEqual([{ from: 'Records/Open.xlsx', to: '6. Score Sheets/Open.xlsx' }]);
+    fs.mkdirSync(path.join(home, 'Tests'));
+    fs.writeFileSync(path.join(home, 'Tests', 'Mine.docx'), 'mine');
+    // Meanwhile a file of that name was made: the moved one gets " (2)".
+    fs.writeFileSync(path.join(home, '6. Score Sheets', 'Open.xlsx'), 'new');
     folders.ensureHomeFolder(home);
-    expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Open.xlsx'), 'utf-8')).toBe('open');
+    expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Open (2).xlsx'), 'utf-8')).toBe('open');
+    expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Open.xlsx'), 'utf-8')).toBe('new');
     expect(fs.existsSync(path.join(home, 'Records'))).toBe(false);
+    expect(fs.readFileSync(path.join(home, 'Tests', 'Mine.docx'), 'utf-8')).toBe('mine');
+    const log = folders.readMoveLog(home);
+    expect(log.left).toEqual([]);
+    expect(log.moves).toEqual([
+      { from: 'Records/Closed.xlsx', to: '6. Score Sheets/Closed.xlsx' },
+      { from: 'Records/Open.xlsx', to: '6. Score Sheets/Open (2).xlsx' },
+    ]);
   });
 
   it('knows where an older path is now', () => {
@@ -331,6 +377,11 @@ describe('Phone levels of the robots\' output folders', () => {
     const key = (n) => access.homeKey(n);
     // Nothing set: materials, plans, slides and tests may be added to; learners' records are view only.
     expect(access.levelFor({}, key('1. Learning Materials'))).toBe('add');
+    // School Papers (Records' memos and letters before 1.35) follows Records: a teacher who hid Records keeps them hidden.
+    const papers = key('1. Learning Materials/School Papers');
+    expect(access.levelFor({}, papers)).toBe('view');
+    expect(access.levelFor({ access: { 'home:records': 'hidden' } }, papers)).toBe('hidden');
+    expect(access.levelFor({ access: { 'home:records': 'hidden', [papers]: 'add' } }, papers)).toBe('add');
     expect(access.levelFor({}, key('2. Lesson Plans'))).toBe('add');
     expect(access.levelFor({}, key('3. Slides'))).toBe('add');
     expect(access.levelFor({}, key('4. Tests'))).toBe('add');

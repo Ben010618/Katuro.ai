@@ -38,8 +38,17 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    old folders; robots' folders; PowerPoint Maker → Presentation Maker. *Built:* `src/services/desk/katuroFolders.js`
    (names, MOVES, newPathOf) mirrored in `electron/defaultFolders.cjs` (moveOldFolders); the inbox = files
    loose in 1. Learning Materials; memos and letters go to 1. Learning Materials\School Papers; phone levels of
-   a numbered folder follow its older folders (the lowest), Records' for 6 and 7; settings, pins, the file
-   index, tests' record paths and older phones' paths follow the move.
+   a numbered folder follow its older folders (the lowest), Records' for 6 and 7, and 1. Learning
+   Materials\School Papers has its own level (Records', never above folder 1's). The move runs once per
+   KaTuro folder: `.katuro-moves.json` in it logs every move (with the " (2)" name a clash gave) and what an
+   open file kept back (retried on later starts; a folder named Lessons or Tests made later is the
+   teacher's own and stays). Settings (only their path values, never a prompt or name), pins, the file
+   index, tests' record paths and check files (rebased onto the test's own folder) and older phones'
+   paths follow that log (`src/services/desk/folderMoves.js`), then the general moves. Files in the
+   numbered folders, the inbox included, are edited in place with a backup in KaTuro Backups first; the
+   templates (Lessonplan templates, Class Record Template) are copied, never edited. Class records in
+   6. Score Sheets: files right in it, "… Record Sheet.xlsx" and files moved in from Records (phase 3
+   replaces this with the Grade & Section / Learning Area cells).
 3. **DepEd class record.** The Class Record Template follows the DepEd class record layout (written
    work, performance tasks, quarterly assessment, weights by learning area, transmuted grade — the
    current grading order is checked first). A class's record is found by its Grade & Section and
@@ -51,6 +60,10 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    the classroom with no Wi-Fi; the sheet's code tells the test. The review shows unread sheets,
    a learner scanned twice, absentees and a learner not in the record. Results go to
    5. Checked Papers when the phone is back on the same Wi-Fi. New phone build (USB).
+   TODO: the new phone build sends numbered paths; when the linked KaTuroDesk is older than 1.35 it
+   shows "Please update KaTuroDesk on your computer" for those actions (the desk's hello should then
+   carry its app version; today it carries only the link protocol's). An older phone with 1.35 is
+   already handled (linkService maps its older paths).
 6. **Scores recorded by themselves.** The Test Encoder records checked results into the class record
    right away (default), at the teacher's set time, or after the teacher's yes — the teacher's choice
    in the robot's panel. The file is backed up first.

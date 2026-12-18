@@ -15,6 +15,8 @@
  *   5. Checked Papers, 6. Score Sheets, 7. Intervention Plans view (learners' records: scores go
  *   in through the checked Scores flow only) · other folders view · an outside folder view once the teacher adds it.
  * KaTuro Backups never goes above view. Files lying loose in the KaTuro folder are view.
+ * 1. Learning Materials › School Papers (memos, letters, IPCRF: Records' before 1.35) has a level of
+ * its own, Records' until the teacher sets it, and never above 1. Learning Materials' level.
  *
  * Phone paths: "1. Learning Materials/Week 1/Cells.pdf" inside the KaTuro folder; ":Science Dept/Quiz.docx"
  * inside the outside folder labelled "Science Dept" (":" cannot be in a Windows folder name,
@@ -70,7 +72,14 @@ const FROM_OLD = Object.freeze({
   'home:5. checked papers': ['home:checked papers'],
   'home:6. score sheets': ['home:records', 'home:score sheets'],
   'home:7. intervention plans': ['home:records', 'home:intervention plans'],
+  'home:1. learning materials/school papers': ['home:records'],
 });
+// Folders inside a top folder with a level of their own ("top/sub", lower case).
+const SUB_FOLDERS = Object.freeze(['1. learning materials/school papers']);
+const subKeyOf = (top, sub) => {
+  const name = `${top}/${String(sub || '').toLowerCase()}`;
+  return SUB_FOLDERS.includes(name) ? homeKey(name) : null;
+};
 
 /** The level of `key` for a phone (its own setting, the older folders it follows, or the default), never above the folder's max. */
 function levelFor(device, key) {
@@ -138,7 +147,7 @@ function resolvePhonePath(phonePath, { home, shared = [] }) {
   const top = (realTop || inner[0] || '').toLowerCase();
   let key;
   if (outside) key = top === BACKUPS ? `${outKey(outside.id)}|backups` : outKey(outside.id);
-  else key = inner.length ? homeKey(top) : null;
+  else key = inner.length ? (subKeyOf(top, realParts[1] || inner[1]) || homeKey(top)) : null;
   const rel = inner.join('/');
   return { root, rel, abs, key, label, phonePath: label ? [`${OUTSIDE}${label}`, ...inner].join('/') : rel };
 }
@@ -150,7 +159,10 @@ function levelAt(device, place) {
     const outer = levelFor(device, place.key.slice(0, -'|backups'.length));
     return atLeast(outer, 'view') ? 'view' : 'hidden';
   }
-  return levelFor(device, place.key);
+  const level = levelFor(device, place.key);
+  // A folder with its own level never shows more than the folder it is in.
+  const parent = place.key.includes('/') ? levelFor(device, place.key.slice(0, place.key.lastIndexOf('/'))) : level;
+  return rank(parent) < rank(level) ? parent : level;
 }
 
 /** An absolute path inside a place's root → its phone path. */
@@ -165,6 +177,14 @@ function homeFolders(home) {
   try {
     names = fs.readdirSync(home, { withFileTypes: true }).filter((e) => e.isDirectory() && !HIDDEN.test(e.name)).map((e) => e.name);
   } catch { /* the KaTuro folder is made on start; empty until then */ }
+  // The folders with a level of their own, under their real names, when they are there.
+  for (const sub of SUB_FOLDERS) {
+    const [top, inner] = sub.split('/');
+    const topName = names.find((n) => n.toLowerCase() === top);
+    let real = null;
+    try { real = topName && fs.readdirSync(path.join(home, topName), { withFileTypes: true }).find((e) => e.isDirectory() && e.name.toLowerCase() === inner); } catch { /* not there */ }
+    if (real) names.push(`${topName}/${real.name}`);
+  }
   // The numbered folders sort 1 to 7 by their names; KaTuro Backups last.
   const order = (n) => (n.toLowerCase() === BACKUPS ? 1 : 0);
   return names.sort((a, b) => order(a) - order(b) || a.localeCompare(b));

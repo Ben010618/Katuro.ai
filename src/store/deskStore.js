@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { remapPaths, isUnderPath, movedPaths } from '../services/desk/remapPaths';
-import { newPathOf } from '../services/desk/katuroFolders';
+import { movedPathOf } from '../services/desk/folderMoves';
 import { persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { quietStorage } from './quietStorage';
@@ -271,7 +271,8 @@ export const useDeskStore = create(
        * Once, after KaTuroDesk moved the older folders into the numbered ones (1.35): the paths
        * saved in the robots' rules (the lesson plan template, each class's score sheet), the lesson
        * sequences, My classes, and the KaTuro folder's scheduled tasks and prepared lessons follow
-       * the files (katuroFolders.newPathOf). homeId: the KaTuro folder's workspace id (tasks of other
+       * the files (folderMoves.movedPathOf: the KaTuro folder's move log, read first, then the folders'
+       * general moves). Only the settings that hold paths change, never a prompt or a name. homeId: the KaTuro folder's workspace id (tasks of other
        * folders are left alone). → true when it ran; later calls change nothing.
        */
       moveSavedPaths: (homeId) => {
@@ -280,11 +281,11 @@ export const useDeskStore = create(
         const ofHome = (x) => Boolean(homeId) && x?.workspaceId === homeId;
         const prepared = s.preparedLessons && typeof s.preparedLessons === 'object' ? s.preparedLessons : {};
         set({
-          agentRules: movedPaths(s.agentRules, newPathOf),
-          lessonSequences: movedPaths(s.lessonSequences, newPathOf),
-          myClasses: movedPaths(s.myClasses, newPathOf),
-          scheduledTasks: s.scheduledTasks.map((t) => (ofHome(t) ? movedPaths(t, newPathOf) : t)),
-          preparedLessons: Object.fromEntries(Object.entries(prepared).map(([k, v]) => [k, ofHome(v) ? movedPaths(v, newPathOf) : v])),
+          agentRules: movedPaths(s.agentRules, movedPathOf),
+          lessonSequences: movedPaths(s.lessonSequences, movedPathOf),
+          myClasses: movedPaths(s.myClasses, movedPathOf),
+          scheduledTasks: s.scheduledTasks.map((t) => (ofHome(t) ? movedPaths(t, movedPathOf) : t)),
+          preparedLessons: Object.fromEntries(Object.entries(prepared).map(([k, v]) => [k, ofHome(v) ? movedPaths(v, movedPathOf) : v])),
           foldersLayout: FOLDERS_LAYOUT,
         });
         return true;

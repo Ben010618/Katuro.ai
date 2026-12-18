@@ -296,7 +296,9 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
   const rootPath = workspace?.rootPath;
   const [pinsVersion, setPinsVersion] = useState(0);
   const homeFolder = Boolean(workspace?.handle?.katuroHome);
-  const pins = useMemo(() => (pinsVersion >= 0 ? (homeFolder ? loadHomePins : loadPins)(rootPath) : []), [rootPath, pinsVersion, homeFolder]);
+  // In the KaTuro folder the pins follow the move log once it is read (foldersLayout changes then).
+  const foldersLayout = useDeskStore((s) => s.foldersLayout);
+  const pins = useMemo(() => (pinsVersion >= 0 && foldersLayout >= 0 ? (homeFolder ? loadHomePins : loadPins)(rootPath) : []), [rootPath, pinsVersion, homeFolder, foldersLayout]);
   const updatePins = (next) => { savePins(rootPath, next); setPinsVersion((n) => n + 1); };
   const treeFiles = workspace?.files;
   const byPath = useMemo(() => indexTree(treeFiles || []), [treeFiles]);

@@ -3,7 +3,7 @@
  * (localStorage; a convenience, nothing breaks without it). Paths are workspace-relative.
  */
 import { remapPaths, movedPaths } from '../../services/desk/remapPaths';
-import { newPathOf } from '../../services/desk/katuroFolders';
+import { movedPathOf, movesLoaded } from '../../services/desk/folderMoves';
 
 const MAX_PINS = 30;
 const keyFor = (rootPath) => `katuro-desk-pins:${String(rootPath || '').toLowerCase()}`;
@@ -31,13 +31,21 @@ export const togglePin = (pins, path) => (pins.includes(path) ? pins.filter((p) 
 export const movePins = (pins, oldPath, newPath) => remapPaths(pins, oldPath, newPath);
 
 /**
- * The KaTuro folder's pins, following its files into the numbered folders (1.35): a pin on
- * "Lessons/Week 1.pptx" is now on "1. Learning Materials/Learning Materials/Week 1.pptx". Saved
- * when anything moved; the same pins otherwise.
+ * The KaTuro folder's pins, following its files into the numbered folders (1.35, by the move log): a
+ * pin on "Lessons/Week 1.pptx" is now on "1. Learning Materials/Learning Materials/Week 1.pptx". Once,
+ * after the move log is read (a folder named Lessons made later is the teacher's own); the same pins
+ * otherwise.
  */
 export function loadHomePins(rootPath) {
   const pins = loadPins(rootPath);
-  const moved = [...new Set(movedPaths(pins, newPathOf, 'pins'))];
+  const doneKey = `katuro-desk-pins-moved:${String(rootPath || '').toLowerCase()}`;
+  try {
+    if (!rootPath || !movesLoaded() || localStorage.getItem(doneKey)) return pins;
+    localStorage.setItem(doneKey, '1');
+  } catch {
+    return pins;
+  }
+  const moved = [...new Set(movedPaths(pins, movedPathOf, 'pins'))];
   if (moved.length !== pins.length || moved.some((p, i) => p !== pins[i])) savePins(rootPath, moved);
   return moved;
 }

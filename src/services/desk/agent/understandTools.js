@@ -21,20 +21,19 @@ import { sharedTemplateMemory } from '../understand/templateMemory.js';
 import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
-import { RECORDS_DIR, checkClassList, classRecordFileName, isInRecords, readinessText } from '../records/classRecords.js';
-import { RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
+import { RECORDS_DIR, checkClassList, classRecordFileName, isClassRecordPath, readinessText } from '../records/classRecords.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
 import { lessonFromParsed } from '../agents/lessonHandoff.js';
 
 /**
- * The records rule: nothing is recorded into a class record in 6. Score Sheets/ unless every learner
- * has a clear full name and a 12-digit LRN (see records/classRecords.js). Files outside it (and its
- * Class Record Template, which is copied, never recorded into) are not checked here.
+ * The records rule: nothing is recorded into a class record in 6. Score Sheets/ (classRecords.isClassRecordPath)
+ * unless every learner has a clear full name and a 12-digit LRN (see records/classRecords.js). Other
+ * files (the Class Record Template, which is copied, never recorded into, and the robots' outputs) are not checked here.
  * Throws a NEEDS_INFO error listing what to fix; returns the check when the record is ready.
  */
 export async function requireReadyClassRecord(path, ctx, table) {
-  if (!isInRecords(path) || isUnder(path, RECORD_TEMPLATE_DIR)) return null;
+  if (!isClassRecordPath(path)) return null;
   const t = table || pickTable((await understandFile(path, ctx)).data, 'class_record');
   const check = checkClassList(t?.learners || []);
   if (!check.ready) throw needsInfo(readinessText(path.split('/').pop(), check));

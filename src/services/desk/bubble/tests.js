@@ -10,23 +10,51 @@ import { itemLetters } from './layout.js';
 import { hardestItems } from '../generators/answerSheets.js';
 import { classNameOfRecord, isClassRecordPath } from '../records/classRecords.js';
 import { logPathFor, parseLog, withTestResult, skillTally } from '../agents/learnerLog.js';
-import { newPathOf } from '../katuroFolders.js';
+import { isUnder } from '../katuroFolders.js';
+import { movedPathOf, oldPathOf } from '../folderMoves.js';
 
 export const folderOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
 export const isTestFile = (path) => String(path || '').split('/').pop() === QUIZ_FILE;
 export const checkPathOf = (path) => `${folderOf(path)}/${CHECK_FILE}`;
 
-// A check file saved before 1.35 names its photos in the older folders ("Tests/…/Photos/1.jpg"):
-// the same photos are now in the numbered folders ("4. Tests/…").
-const movedKeys = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [newPathOf(k), v])) : o);
+/**
+ * A photo named in a check file saved before 1.35 ("Tests/G7/Quiz 1/Photos/1.jpg") → the same photo
+ * in the test's folder now: the check file's own folder ("4. Tests/G7/Quiz 1 (2)") + the photo's
+ * place inside the test. So a test moved under a free name never points at the other test's photos.
+ * Keys without a folder (a phone's scans) and keys already in the folder stay as they are.
+ */
+export function rebasedKey(key, testFolder) {
+  const k = String(key);
+  if (!k.includes('/')) return k;
+  if (!testFolder) return movedPathOf(k);
+  if (isUnder(k, testFolder)) return k;
+  const moved = movedPathOf(k);
+  if (isUnder(moved, testFolder)) return moved;
+  // The test folder's older place, by the move log.
+  const old = oldPathOf(testFolder);
+  if (old && isUnder(k, old)) return testFolder + k.slice(old.length);
+  // No log: the test folder by its name (the " (2)" a move added left out).
+  const name = testFolder.split('/').pop();
+  const plain = name.replace(/ \(\d+\)$/, '');
+  const parts = k.split('/');
+  for (let i = parts.length - 2; i >= 0; i -= 1) {
+    if (parts[i] === name || parts[i] === plain) return [testFolder, ...parts.slice(i + 1)].join('/');
+  }
+  return moved;
+}
 
-/** The saved check file (reads, decisions, answer key), or null. */
-export function parseCheck(text) {
+const rebased = (o, testFolder) => (o && typeof o === 'object' && !Array.isArray(o)
+  ? Object.fromEntries(Object.entries(o).map(([k, v]) => [rebasedKey(k, testFolder), v]))
+  : o);
+
+/** The saved check file (reads, decisions, answer key), or null. checkPath: where the check file is (its photos are beside it). */
+export function parseCheck(text, checkPath = '') {
   if (typeof text !== 'string') return null;
   try {
     const c = JSON.parse(text);
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
-    return { ...c, ...(c.sheets ? { sheets: movedKeys(c.sheets) } : {}), ...(c.decisions ? { decisions: movedKeys(c.decisions) } : {}) };
+    const folder = folderOf(checkPath);
+    return { ...c, ...(c.sheets ? { sheets: rebased(c.sheets, folder) } : {}), ...(c.decisions ? { decisions: rebased(c.decisions, folder) } : {}) };
   } catch {
     return null;
   }
@@ -101,7 +129,7 @@ export async function listTests({ paths = [], readText }) {
     const quiz = parseQuiz(await readText(path).catch(() => null));
     if (!quiz) continue;
     const checkPath = checkPathOf(path);
-    const check = all.has(checkPath) ? parseCheck(await readText(checkPath).catch(() => null)) : null;
+    const check = all.has(checkPath) ? parseCheck(await readText(checkPath).catch(() => null), checkPath) : null;
     out.push({ test: testSummary({ path, quiz, check, photos: photosOf(folderOf(path), paths).length }), quiz, check });
   }
   return out.sort((a, b) => String(b.test.createdAt || '').localeCompare(String(a.test.createdAt || '')));
@@ -133,7 +161,7 @@ export async function loadTest({ path, readText }) {
   }
   const quiz = parseQuiz(JSON.stringify(raw));
   if (!quiz) throw fail('That test could not be read by this version of KaTuroDesk.', 'NOT_FOUND');
-  const check = parseCheck(await readText(checkPathOf(p)).catch(() => null));
+  const check = parseCheck(await readText(checkPathOf(p)).catch(() => null), checkPathOf(p));
   return { quiz, raw, check, answerKey: keyOf(quiz, check) };
 }
 
