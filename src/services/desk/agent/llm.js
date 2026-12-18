@@ -267,8 +267,12 @@ export async function callDeskLLM({
       if (!transient) break;
     }
   }
-  if (lastErr && !lastErr.ownKey && !(lastErr instanceof AIUnavailableError) && (TRANSIENT_RE.test(`${lastErr.code} ${lastErr.message}`) || lastErr.status === 408)) {
-    throw new AIUnavailableError('The KaTuro AI service could not be reached. Check your internet connection.', lastErr);
+  if (lastErr && !(lastErr instanceof AIUnavailableError) && (TRANSIENT_RE.test(`${lastErr.code} ${lastErr.message}`) || lastErr.status === 408)) {
+    // The teacher's key and KaTuro's AI could not be reached (no internet, or the key's service
+    // timed out): offline, so the code-only work still runs. A key that answered with a problem
+    // (wrong key, no credit, a limit: it has a status) is told as it is below.
+    if (!lastErr.ownKey) throw new AIUnavailableError('The KaTuro AI service could not be reached. Check your internet connection.', lastErr);
+    if (!lastErr.status) throw new AIUnavailableError(lastErr.message, lastErr);
   }
   throw lastErr || new Error('AI call failed.');
 }

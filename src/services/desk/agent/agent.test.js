@@ -205,6 +205,26 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
     expect(res.content).toMatch(/offline/i);
   });
 
+  it('with the teacher\'s own key and no internet, the offline planner still runs (the key\'s message kept)', async () => {
+    const workspace = workspaceWithScores();
+    const err = Object.assign(new Error('Your AI key could not answer: fetch failed.'), { ownKey: true });
+    callGeminiProxy.mockRejectedValue(err);
+    const res = await runDeskAgentTurn({
+      prompt: 'Do the item analysis and then suggest next steps for my class',
+      workspace,
+      attachedPaths: ['Scores/Quiz1_Rizal.xlsx'],
+      user: { uid: 'u1' },
+    });
+    expect(res.aiOffline).toBeTruthy();
+    expect(res.createdFiles.length).toBeGreaterThan(0);
+  });
+
+  it('a key that answered with a problem (no credit) is told as it is, not as offline', async () => {
+    const err = Object.assign(new Error('Your AI key could not answer: The key has no credit left.'), { ownKey: true, status: 402 });
+    callGeminiProxy.mockRejectedValue(err);
+    await expect(callDeskLLM({ kind: 'plan', system: 's', prompt: 'p' })).rejects.toMatchObject({ ownKey: true, status: 402 });
+  });
+
   it('reports a bad file path instead of inventing one', async () => {
     callGeminiProxy.mockResolvedValueOnce({
       text: JSON.stringify({ reply: 'On it.', tasks: [{ id: 't1', tool: 'analyze_scores', args: { path: 'Nope/missing.xlsx' } }] }),
