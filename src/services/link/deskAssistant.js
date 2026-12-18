@@ -98,6 +98,8 @@ export function createAssistantHandler({ getState, calendar, getWorkspace, getHa
       .slice(-MAX_HISTORY)
       .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_PROMPT) }));
     const run = (options) => runTurn(options).catch((err) => {
+      // The teacher's own AI key could not answer: the phone says why, as it is.
+      if (err?.ownKey) throw new RequestError(err.message, 'AI_KEY');
       // Today's AI limit: the phone answers with the persona's own "limit reached" line.
       if (err?.dailyLimit || err?.status === 429) throw new RequestError(err.message || "Today's AI limit is reached.", 'DAILY_LIMIT');
       throw err;
@@ -151,6 +153,7 @@ export function createAssistantHandler({ getState, calendar, getWorkspace, getHa
     try {
       read = await readAnswerPhotos({ photos: list, key, roster, ctx, timeLimitMs: Math.max(1, checkPhotosMs - (now() - started)) });
     } catch (err) {
+      if (err?.ownKey) throw new RequestError(err.message, 'AI_KEY');
       if (err?.dailyLimit || err?.status === 429) throw new RequestError(err.message || "Today's AI limit is reached.", 'DAILY_LIMIT');
       if (err?.code === 'AI_UNAVAILABLE') throw new RequestError(err.message || 'The AI cannot be reached from KaTuroDesk right now. Check the internet on the computer.', 'AI_UNAVAILABLE');
       throw err;

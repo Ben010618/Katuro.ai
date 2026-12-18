@@ -71,6 +71,16 @@ describe('the phone asks KaTuroDesk: the assistant', () => {
     expect(calls[0].history).toEqual([{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'Yow!' }]);
   });
 
+  it('the teacher\'s own AI key failing is told as it is on the phone, not as KaTuro\'s daily limit', async () => {
+    const own = Object.assign(new Error('Your AI key could not answer: The key has no credit left or hit its limit.'), { ownKey: true, status: 429 });
+    const { ask } = setup({ turn: () => { throw own; } });
+    const err = await ask('ask', { prompt: 'Make a quiz' }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'AI_KEY', message: own.message });
+    const limit = Object.assign(new Error('limit'), { dailyLimit: true });
+    const { ask: ask2 } = setup({ turn: () => { throw limit; } });
+    expect(await ask2('ask', { prompt: 'Make a quiz' }).catch((e) => e.code)).toBe('DAILY_LIMIT');
+  });
+
   it('a plan waiting for "Proceed" comes back, and the approved plan runs with no new question', async () => {
     const plan = { reply: 'I will make 3 files.', tasks: [{ id: 't1', tool: 'write_document', args: {} }] };
     const { ask, calls } = setup({ turn: (o) => (o.confirmedPlan ? { content: 'Done.', createdFiles: [] } : { content: 'Proceed?', createdFiles: [], pendingPlan: plan }) });

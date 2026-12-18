@@ -261,6 +261,8 @@ export async function callDeskLLM({
         effectiveTier = 'standard';
         continue;
       }
+      // The teacher's key already waited its full time: asking it again would wait as long again.
+      if (err?.ownKey && /timeout|timed out|aborted/i.test(err.message || '')) break;
       const transient = TRANSIENT_RE.test(`${err?.code} ${err?.message}`) || err?.status === 408;
       if (!transient) break;
     }
