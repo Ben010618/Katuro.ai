@@ -21,7 +21,7 @@ import {
   Undo2,
   Redo2,
 } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskPick } from '../../store/deskStore';
 import {
   openInDefaultApp,
   revealInFolder,
@@ -101,7 +101,7 @@ function SlidesView({ spec }) {
 }
 
 export default function DeskCanvasPanel({ onCollapse, width }) {
-  const { activeArtifact, setActiveArtifact, artifacts, saveArtifactEdits, workspace, toggleAttachment, attachedPaths } = useDeskStore();
+  const { activeArtifact, setActiveArtifact, artifacts, saveArtifactEdits, workspace, toggleAttachment, attachedPaths } = useDeskPick('activeArtifact', 'setActiveArtifact', 'artifacts', 'saveArtifactEdits', 'workspace', 'toggleAttachment', 'attachedPaths');
   const [isEditing, setIsEditing] = useState(false);
   const [draftSpec, setDraftSpec] = useState(null);
   const [isSaving, setIsSaving] = useState(false);

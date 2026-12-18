@@ -20,20 +20,6 @@ export function isSchedulerBusy() {
   return running;
 }
 
-/**
- * The one background lock for scheduled tasks:
- * true when the caller may start (and must call endBackgroundWork), false when something runs.
- */
-export function beginBackgroundWork() {
-  if (running || useDeskStore.getState().isGenerating) return false;
-  running = true;
-  return true;
-}
-
-export function endBackgroundWork() {
-  running = false;
-}
-
 /** Plain-text one-liner of an agent reply for the task history and the notification. */
 export function summarize(content) {
   return String(content || '')

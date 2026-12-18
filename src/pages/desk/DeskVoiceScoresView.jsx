@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, ShieldCheck } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../store/deskStore';
 import { transcribeAudio } from '../../services/desk/voice/voiceInput';
 import {
   NAMED_SCORES_PROMPT, LIST_SCORES_PROMPT, checkVoiceReply, parseNamedScores, parseListScores,
@@ -66,7 +66,7 @@ function IssueRow({ issue, learners, onResolve }) {
 
 /** Canvas panel for a "voice_scores" artifact: speak scores, check them, then review the cell changes. */
 export default function DeskVoiceScoresView({ art }) {
-  const { updateArtifact, addArtifacts, setActiveArtifact } = useDeskStore();
+  const { updateArtifact, addArtifacts, setActiveArtifact } = useDeskPick('updateArtifact', 'addArtifacts', 'setActiveArtifact');
   const d = art.data || {};
   const learners = useMemo(() => d.learners || [], [d.learners]);
   const session = d.session || emptySession();

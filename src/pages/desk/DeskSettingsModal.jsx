@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Check, ShieldCheck, Settings } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskPick } from '../../store/deskStore';
 import { PERSONAS } from '../../services/desk/personas';
 import { KaTuroAIAvatar } from './DeskAvatar';
 import TeacherProfileForm from '../../components/TeacherProfileForm';
@@ -22,7 +22,7 @@ const canBackUp = typeof window !== 'undefined' && Boolean(window.katuroDeskApi?
 
 /** KaTuroDesk Settings: assistant persona (Matt / Luna / Grey / Lola Carmen) and privacy. */
 export default function DeskSettingsModal({ open, onClose, user, profile, initialTab = 'assistant' }) {
-  const { persona, setPersona, privacyMode, setPrivacyMode, deskTheme, setDeskTheme, defaultPaper, setDefaultPaper } = useDeskStore();
+  const { persona, setPersona, privacyMode, setPrivacyMode, deskTheme, setDeskTheme, defaultPaper, setDefaultPaper } = useDeskPick('persona', 'setPersona', 'privacyMode', 'setPrivacyMode', 'deskTheme', 'setDeskTheme', 'defaultPaper', 'setDefaultPaper');
   const [tab, setTab] = useState(initialTab);
   const { status: update, appVersion, check, install } = useDeskUpdate();
   const busy = update.state === 'checking' || update.state === 'downloading';

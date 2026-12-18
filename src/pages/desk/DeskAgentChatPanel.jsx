@@ -21,7 +21,7 @@ import {
   CalendarClock,
   Mic,
 } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../store/deskStore';
 import { runChatTurn } from './runChatTurn';
 import DeskFormattedText from './DeskFormattedText';
 import DeskAvatar, { KaTuroAIAvatar } from './DeskAvatar';
@@ -101,7 +101,7 @@ export default function DeskAgentChatPanel({
     privacyMode,
     setPrivacyMode,
     persona,
-  } = useDeskStore();
+  } = useDeskPick('messages', 'isGenerating', 'workspace', 'setActiveArtifact', 'clearConversation', 'attachedPaths', 'toggleAttachment', 'clearAttachments', 'importFiles', 'privacyMode', 'setPrivacyMode', 'persona');
   const personaInfo = getPersona(persona);
 
   const [inputPrompt, setInputPrompt] = useState('');

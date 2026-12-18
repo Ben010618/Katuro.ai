@@ -99,10 +99,3 @@ export async function piperSpeak(text, persona) {
   const blob = await s.predict(String(text));
   return new Uint8Array(await blob.arrayBuffer());
 }
-
-/** A voice says a sample, waiting for its first download (QA and tests). → WAV bytes */
-export async function previewVoice(voiceId, text) {
-  const s = await session(voiceId);
-  const blob = await s.predict(String(text));
-  return new Uint8Array(await blob.arrayBuffer());
-}

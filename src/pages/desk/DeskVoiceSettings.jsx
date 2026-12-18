@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskPick } from '../../store/deskStore';
 import { getPersona } from '../../services/desk/personas';
 import { deskSpeaker } from '../../services/desk/voice/speech';
 import { wakePhrases, normalizePhrase } from '../../services/desk/voice/wakeWord';
@@ -9,7 +9,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart
 
 /** Settings > Assistant: how the persona speaks. */
 export default function DeskVoiceSettings() {
-  const { persona, speechSettings, setSpeechSettings } = useDeskStore();
+  const { persona, speechSettings, setSpeechSettings } = useDeskPick('persona', 'speechSettings', 'setSpeechSettings');
   const v = speechSettings || { natural: true, replies: false, volume: 0.9 };
   const p = getPersona(persona);
   const [speaking, setSpeaking] = useState(false);
@@ -57,7 +57,7 @@ export default function DeskVoiceSettings() {
 
 /** "Hello Matt": the wake phrase (desktop app). */
 function WakeSettings() {
-  const { persona, speechSettings, setSpeechSettings } = useDeskStore();
+  const { persona, speechSettings, setSpeechSettings } = useDeskPick('persona', 'speechSettings', 'setSpeechSettings');
   const v = speechSettings || {};
   const p = getPersona(persona);
   const custom = v.wakeCustom || [];

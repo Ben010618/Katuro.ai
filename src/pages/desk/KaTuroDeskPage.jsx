@@ -25,7 +25,7 @@ import DeskAgentChatPanel from './DeskAgentChatPanel';
 import DeskCanvasPanel from './DeskCanvasPanel';
 import { BOTH_SIDE_PANELS_MIN_WIDTH, CANVAS_DEFAULT_WIDTH, CHAT_MIN_WIDTH, clampCanvasWidth, loadCanvasWidth, saveCanvasWidth } from './canvasResize';
 import { useBarFit, useDeskZoom, useMinWidth, useWindowControlsInset } from './useDeskWindow';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../store/deskStore';
 import DeskSettingsModal from './DeskSettingsModal';
 import { KaTuroAIAvatar } from './DeskAvatar';
 import { getPersona } from '../../services/desk/personas';
@@ -77,7 +77,7 @@ function deskNotify(title, body, target) {
 
 export default function KaTuroDeskPage() {
   const { user, profile, photoURL, plan } = useAuth();
-  const { workspace, activeArtifact, persona, startFolderIndex, restoreLastWorkspace, scheduledTasks, isGenerating, deskTheme, notifyMessages, taskbarBadge } = useDeskStore();
+  const { workspace, activeArtifact, persona, startFolderIndex, restoreLastWorkspace, scheduledTasks, isGenerating, deskTheme, notifyMessages, taskbarBadge } = useDeskPick('workspace', 'activeArtifact', 'persona', 'startFolderIndex', 'restoreLastWorkspace', 'scheduledTasks', 'isGenerating', 'deskTheme', 'notifyMessages', 'taskbarBadge');
   const { status: update, install: installUpdate } = useDeskUpdate();
   usePhoneRequests({ user, profile });
 

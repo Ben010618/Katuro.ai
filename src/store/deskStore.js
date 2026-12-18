@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { remapPaths, isUnderPath } from '../services/desk/remapPaths';
 import { persist } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
+import { quietStorage } from './quietStorage';
 import {
   createVirtualWorkspace,
   readDirectoryRecursively,
@@ -128,11 +130,18 @@ export const useDeskStore = create(
         const { workspace } = get();
         if (!workspace?.handle) return Promise.resolve();
         set({ indexStatus: { running: true, done: 0, total: 0, failed: 0 } });
+        // The count moves at most 4 times a second (not once per file), and at the last file.
+        let shownAt = 0;
         const run = folderIndex.start({
           workspaceId: workspaceIdOf(workspace),
           files: workspace.files || [],
           handle: workspace.handle,
-          onProgress: ({ done, total }) => set({ indexStatus: { ...folderIndex.status(), done, total, running: true } }),
+          onProgress: ({ done, total }) => {
+            const now = Date.now();
+            if (done < total && now - shownAt < 250) return;
+            shownAt = now;
+            set({ indexStatus: { ...folderIndex.status(), done, total, running: true } });
+          },
         });
         return run.then(() => set({ indexStatus: { ...folderIndex.status(), running: false } }));
       },
@@ -475,6 +484,7 @@ export const useDeskStore = create(
     }),
     {
       name: 'katuro-desk-store-v1',
+      storage: quietStorage(),
       // A task that was running when the app closed is shown as interrupted, never stuck "running".
       merge: (persisted, current) => ({
         ...current,
@@ -513,3 +523,12 @@ export const useDeskStore = create(
     }
   )
 );
+
+/**
+ * Only the parts of the desk store a screen uses: it is drawn again when one of them changes,
+ * not on every change (a file indexed, a chat line, a timer).
+ *   const { workspace, refreshFiles } = useDeskPick('workspace', 'refreshFiles');
+ */
+export function useDeskPick(...keys) {
+  return useDeskStore(useShallow((s) => Object.fromEntries(keys.map((k) => [k, s[k]]))));
+}

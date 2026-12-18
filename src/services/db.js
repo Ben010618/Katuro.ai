@@ -33,9 +33,6 @@ import { db } from "../firebase";
 
 export const teacherRef = (uid) => doc(db, "teachers", uid);
 
-export const scansRef = (uid) => collection(db, "teachers", uid, "scans");
-export const scanRef = (uid, scid) => doc(db, "teachers", uid, "scans", scid);
-
 // ─── Teacher profile ──────────────────────────────────────────────────────────
 
 export async function ensureTeacherProfile(uid, email) {
@@ -55,20 +52,6 @@ export async function ensureTeacherProfile(uid, email) {
 export async function getTeacherProfile(uid) {
   const snap = await getDoc(teacherRef(uid));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
-}
-
-// ─── Scans ────────────────────────────────────────────────────────────────────
-
-export async function createScan(uid, data) {
-  return addDoc(scansRef(uid), { ...data, createdAt: serverTimestamp() });
-}
-
-export async function updateScan(uid, scid, data) {
-  return updateDoc(scanRef(uid, scid), data);
-}
-
-export async function deleteScan(uid, scid) {
-  return deleteDoc(scanRef(uid, scid));
 }
 
 // ─── Quizzes ──────────────────────────────────────────────────────────────────

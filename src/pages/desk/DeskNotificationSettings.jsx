@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskPick } from '../../store/deskStore';
 import { playMessageTone } from './messageTone';
 
 const isElectron = typeof window !== 'undefined' && Boolean(window.katuroDeskApi?.setBackground);
@@ -22,7 +22,7 @@ function Toggle({ checked, disabled, onChange, title, detail }) {
  * whether KaTuroDesk keeps running (in the tray) after the window is closed.
  */
 export default function DeskNotificationSettings() {
-  const { notifyMessages, setNotifyMessages, taskbarBadge, setTaskbarBadge, messageSound, setMessageSound } = useDeskStore();
+  const { notifyMessages, setNotifyMessages, taskbarBadge, setTaskbarBadge, messageSound, setMessageSound } = useDeskPick('notifyMessages', 'setNotifyMessages', 'taskbarBadge', 'setTaskbarBadge', 'messageSound', 'setMessageSound');
   const [bg, setBg] = useState(null);
   const [error, setError] = useState('');
 

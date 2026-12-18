@@ -47,6 +47,3 @@ export function stopAlarmSound() {
   try { alarmAudio?.pause(); } catch { /* nothing playing */ }
 }
 
-export function isAlarmSounding() {
-  return Boolean(alarmTimer);
-}

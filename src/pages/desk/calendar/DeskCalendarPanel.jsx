@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { shiftMonth as moveMonth } from '../../../utils/dates';
 import { X, ChevronLeft, ChevronRight, Plus, Bell, BellOff, Trash2, Pencil, CalendarDays } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskPick } from '../../../store/deskStore';
 import { CALENDARS, calendarPosition, manilaDate } from '../../../services/desk/knowledge/schoolCalendar';
 import { activitiesOn, monthObservances, holidayOn, upcomingActivities, isoOf, DO9_SOURCE } from '../../../services/desk/knowledge/depedActivities';
 import { REMIND_OPTIONS, remindLabel, eventProblem, eventsOn, formatTime, alarmAtMs } from './reminders';
@@ -80,7 +80,7 @@ function EventForm({ initial, onSave, onCancel }) {
  * notes and alarms.
  */
 export default function DeskCalendarPanel({ onClose }) {
-  const { calendarEvents, addCalendarEvent, updateCalendarEvent, removeCalendarEvent } = useDeskStore();
+  const { calendarEvents, addCalendarEvent, updateCalendarEvent, removeCalendarEvent } = useDeskPick('calendarEvents', 'addCalendarEvent', 'updateCalendarEvent', 'removeCalendarEvent');
   const today = manilaDate();
   const [view, setView] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }));
   const [selected, setSelected] = useState(today);

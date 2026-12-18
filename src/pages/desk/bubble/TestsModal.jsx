@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, FolderOpen, Printer, ScanLine, Plus, RefreshCw, FileText, KeyRound } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes, openInDefaultApp, revealInFolder } from '../../../services/localFileSystem';
 import { listTests, keyOf, STATUS_LABEL } from '../../../services/desk/bubble/tests';
@@ -69,7 +69,7 @@ function checkArtifact({ test, quiz, check }) {
 
 /** Tests: every test (Tests, and the older Lessons/Tests and Bubble Quizzes) with what is done so far. */
 export default function TestsModal({ open, onClose, onOpenCanvas }) {
-  const { workspace, isGenerating, refreshFiles } = useDeskStore();
+  const { workspace, isGenerating, refreshFiles } = useDeskPick('workspace', 'isGenerating', 'refreshFiles');
   const { user, profile } = useAuth();
   const [list, setList] = useState(null);
   const [adding, setAdding] = useState(false);

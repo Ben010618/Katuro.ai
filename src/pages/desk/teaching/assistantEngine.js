@@ -37,7 +37,6 @@ export function requestPrepare(jobs) {
   for (const j of jobs) if (!manualJobs.some((m) => m.key === j.key)) manualJobs.push(j);
   poke();
 }
-export const isPreparing = () => prepRunning;
 
 async function readParsed(path) {
   const ws = useDeskStore.getState().workspace;

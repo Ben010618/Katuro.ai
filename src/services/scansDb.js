@@ -41,10 +41,6 @@ export async function getScansForQuiz(uid, qid) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-export async function updateScan(uid, qid, scanId, data) {
-  return updateDoc(scanRef(uid, qid, scanId), { ...data, updatedAt: serverTimestamp() });
-}
-
 /** Locks in the teacher-reviewed answers/score and marks the scan confirmed. */
 export async function confirmScan(uid, qid, scanId, { reviewedAnswers, score, total, studentName }) {
   return updateDoc(scanRef(uid, qid, scanId), {

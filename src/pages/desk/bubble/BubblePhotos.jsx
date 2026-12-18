@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { ShieldCheck } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskPick } from '../../../store/deskStore';
 import { absolutePath, flattenFileTree, revealInFolder } from '../../../services/localFileSystem';
 import { PHOTOS_DIR, PHOTO_FILE } from '../../../services/desk/bubble/quiz';
 
@@ -24,7 +24,7 @@ function QrImage({ text }) {
 
 /** Step 2: the phone sends photos of the answered sheets into the quiz's Photos folder. */
 export default function BubblePhotos({ quiz, folder, onNext }) {
-  const { workspace, refreshFiles } = useDeskStore();
+  const { workspace, refreshFiles } = useDeskPick('workspace', 'refreshFiles');
   const photosDir = `${folder}/${PHOTOS_DIR}`;
   const [session, setSession] = useState(() => (live?.folder === folder ? live : null));
   const [otherOpen, setOtherOpen] = useState(false);

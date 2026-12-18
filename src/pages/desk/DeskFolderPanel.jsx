@@ -27,7 +27,7 @@ import {
   Eye,
   LayoutTemplate,
 } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../store/deskStore';
 import {
   pickLocalDirectory,
   openHomeDirectory,
@@ -180,7 +180,7 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
     toggleAttachment,
     importFiles,
     indexStatus,
-  } = useDeskStore();
+  } = useDeskPick('workspace', 'setWorkspace', 'refreshFiles', 'activeFile', 'openPreview', 'attachedPaths', 'toggleAttachment', 'importFiles', 'indexStatus');
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpeningFolder, setIsOpeningFolder] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);

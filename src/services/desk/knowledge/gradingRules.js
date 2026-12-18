@@ -21,13 +21,6 @@ export const DESCRIPTORS = [
   { min: 0, max: 64, letter: 'E', descriptor: 'Emerging', filipino: 'Nagsisimula', remarks: 'Failed' },
 ];
 
-/** Kindergarten descriptive grading (DO 15 Table 7). */
-export const KINDER_DESCRIPTORS = [
-  { letter: 'CO', descriptor: 'Consistent', filipino: 'Palagiang Naipapakita' },
-  { letter: 'DV', descriptor: 'Developing', filipino: 'Umuusbong' },
-  { letter: 'BG', descriptor: 'Beginning', filipino: 'Nagsisimula' },
-];
-
 /**
  * Learning areas in the order of the Learner's Performance Report (DO 15 Annex G,
  * Grades 4–12; also used for Grades 2–3 while they are numerical). MAPEH is shown

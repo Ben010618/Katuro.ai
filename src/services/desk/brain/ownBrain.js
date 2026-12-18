@@ -11,14 +11,7 @@ const api = () => (typeof window !== 'undefined' ? window.katuroDeskApi?.brain :
 let cached = null; // last status from the app
 let cachedAt = 0;
 const STATUS_TTL_MS = 30000;
-const listeners = new Set();
 let last = { at: 0, ok: null, message: '' }; // the last request through the teacher's key
-
-export function onOwnBrainChange(fn) {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-const notify = () => listeners.forEach((fn) => fn({ status: cached, last }));
 
 export function lastOwnBrainResult() {
   return last;
@@ -32,7 +25,6 @@ export async function ownBrainStatus(force = false) {
   const s = await a.status().catch(() => null);
   cached = s && !s.error ? s : null;
   cachedAt = Date.now();
-  notify();
   return cached;
 }
 
@@ -40,7 +32,6 @@ export async function ownBrainStatus(force = false) {
 export function setOwnBrainStatus(s) {
   cached = s && !s.error ? s : null;
   cachedAt = Date.now();
-  notify();
 }
 
 const ready = (s) => Boolean(s?.enabled && s.provider && s.model && (s.hasKey || (s.provider === 'openai' && s.baseUrl)));
@@ -60,11 +51,9 @@ export async function tryOwnBrain({ contents, temperature, maxTokens, responseMi
   const res = await a.call({ contents, temperature, maxTokens, responseMimeType }).catch((err) => ({ error: String(err?.message || err) }));
   if (!res || res.error || typeof res.text !== 'string' || (!res.text.trim() && res.finishReason !== 'MAX_TOKENS')) {
     last = { at: Date.now(), ok: false, message: res?.error || 'Your key gave an empty answer.' };
-    notify();
     return null;
   }
   last = { at: Date.now(), ok: true, message: '' };
-  notify();
   if (typeof onChunk === 'function') {
     try { onChunk(res.text, res.text); } catch { /* the chat view only */ }
   }

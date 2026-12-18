@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, CalendarClock, Plus, Play, Pause, Pencil, Trash2, Paperclip, ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
-import { useDeskStore, workspaceIdOf } from '../../store/deskStore';
+import { workspaceIdOf, useDeskPick } from '../../store/deskStore';
 import {
   computeNextRun,
   describeSchedule,
@@ -61,7 +61,7 @@ function BackgroundNote() {
  * (it runs as a request to it), with its own label and example.
  */
 export function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow, agentId = '', promptLabel = draft.agentId && agentById(draft.agentId) ? `What should the ${agentById(draft.agentId).name.en} do?` : 'What should KaTuro do?', placeholder = 'e.g. Check the attached SF2 for learners with 3 or more consecutive absences and prepare home visitation notices.' }) {
-  const { addScheduledTask, updateScheduledTask, workspace } = useDeskStore();
+  const { addScheduledTask, updateScheduledTask, workspace } = useDeskPick('addScheduledTask', 'updateScheduledTask', 'workspace');
   const [error, setError] = useState('');
   const schedule = scheduleOf(draft);
   const problems = validateSchedule(schedule, { isNew: !draft.id });
@@ -199,7 +199,7 @@ export function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow, ag
 }
 
 export function TaskRow({ task, folderOpen, onEdit, user, profile, onOpenCanvas, now }) {
-  const { updateScheduledTask, deleteScheduledTask, isGenerating } = useDeskStore();
+  const { updateScheduledTask, deleteScheduledTask, isGenerating } = useDeskPick('updateScheduledTask', 'deleteScheduledTask', 'isGenerating');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState('');
@@ -300,7 +300,7 @@ export function TaskRow({ task, folderOpen, onEdit, user, profile, onOpenCanvas,
 /** Scheduled tasks: list, create/edit, run now, pause, delete, background mode. */
 // Rendered only while open, so every opening starts fresh.
 export default function DeskScheduleModal({ onClose, prefill = null, user, profile, onOpenCanvas }) {
-  const { scheduledTasks, workspace, attachedPaths } = useDeskStore();
+  const { scheduledTasks, workspace, attachedPaths } = useDeskPick('scheduledTasks', 'workspace', 'attachedPaths');
   // Opening from the chat's "Schedule" button starts a new task with that request and files.
   const [draft, setDraft] = useState(() => (prefill ? emptyDraft(prefill) : null));
   const currentId = workspaceIdOf(workspace);

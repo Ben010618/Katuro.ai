@@ -35,10 +35,23 @@ const DESK_OCR_FILES = {
   'lang/eng.traineddata.gz': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
   'lang/tgl.traineddata.gz': 'node_modules/@tesseract.js-data/tgl/4.0.0/tgl.traineddata.gz',
 }
+// KaTuroDesk opens from the computer: the Google Fonts sheet must not hold the first screen
+// while a slow school connection fetches it (or until it fails offline). It loads alongside;
+// the text shows at once in the fallback font.
+export function deskFontsLater(html) {
+  return html.replace(
+    /<link href="(https:\/\/fonts\.googleapis\.com\/[^"]+)" rel="stylesheet" \/>/,
+    '<link href="$1" rel="stylesheet" media="print" onload="this.media=\'all\'" />',
+  )
+}
+
 export function deskVoiceAssets(mode) {
   return {
     name: 'desk-voice-assets',
     apply: 'build',
+    transformIndexHtml(html) {
+      return mode === 'desk' ? deskFontsLater(html) : html
+    },
     generateBundle() {
       if (mode !== 'desk') return
       for (const [name, from] of Object.entries(DESK_VOICE_FILES)) {

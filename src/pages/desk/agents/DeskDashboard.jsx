@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, RefreshCw, Inbox, Hourglass, LifeBuoy, CalendarDays, ClipboardList } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskPick } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes } from '../../../services/localFileSystem';
 import { parseLog, MASTERY_THRESHOLD } from '../../../services/desk/agents/learnerLog';
@@ -38,7 +38,7 @@ function Tile({ icon: Icon, value, label, hint, tone, onClick, action, note }) {
 
 /** The Teacher Dashboard: what needs the teacher, each class's skills and learners, and what the team did this week. */
 export default function DeskDashboard({ onClose, onOpenCalendar, onOpenCanvas }) {
-  const { workspace, isGenerating, refreshFiles, agentActivity, calendarEvents, messages } = useDeskStore();
+  const { workspace, isGenerating, refreshFiles, agentActivity, calendarEvents, messages } = useDeskPick('workspace', 'isGenerating', 'refreshFiles', 'agentActivity', 'calendarEvents', 'messages');
   const { user, profile } = useAuth();
   const [logs, setLogs] = useState(null);
   const [picked, setPicked] = useState('');

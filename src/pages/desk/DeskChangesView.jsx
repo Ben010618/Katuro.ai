@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, X, Loader2, AlertTriangle, ShieldCheck, ArrowRight, ChevronDown, ChevronRight } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskPick } from '../../store/deskStore';
 import { editsInPlace } from '../../services/localFileSystem';
 
 const MAX_ROWS = 600;
@@ -21,7 +21,7 @@ function Section({ title, count, tone = 'gray', children, defaultOpen = false })
 
 /** Review screen for a pending "changes" artifact: tick what to apply, then save a working copy. */
 export default function DeskChangesView({ art }) {
-  const { applyPendingChanges, discardPendingChanges, workspace } = useDeskStore();
+  const { applyPendingChanges, discardPendingChanges, workspace } = useDeskPick('applyPendingChanges', 'discardPendingChanges', 'workspace');
   const d = art.data || {};
   const [selected, setSelected] = useState(() => new Set((d.changes || []).map((_, i) => i)));
   const [busy, setBusy] = useState(false);

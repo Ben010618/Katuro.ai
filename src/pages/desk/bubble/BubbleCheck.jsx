@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes, writeFileToDirectory, openInDefaultApp, fileExists, BACKUPS_ROOT } from '../../../services/localFileSystem';
 import { itemLetters, partRanges } from '../../../services/desk/bubble/layout';
@@ -17,7 +17,7 @@ const emptyCheck = () => ({ answerKey: null, keyText: '', sheets: {}, decisions:
 
 /** Step 3: read the photos (no AI, no internet), settle what is unclear, save and record. */
 export default function BubbleCheck({ quiz, folder }) {
-  const { workspace, refreshFiles, isGenerating } = useDeskStore(); // isGenerating: a chat request or a scheduled task runs
+  const { workspace, refreshFiles, isGenerating } = useDeskPick('workspace', 'refreshFiles', 'isGenerating'); // isGenerating: a chat request or a scheduled task runs
   const { user, profile } = useAuth();
   const [check, setCheck] = useState(null);
   const [keyDraft, setKeyDraft] = useState('');

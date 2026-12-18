@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Upload, PenLine, Trash2, Check } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskPick } from '../../store/deskStore';
 import { prepareSignatureImage } from '../../services/desk/signature';
 
 const btn = 'flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-300 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50';
@@ -11,7 +11,7 @@ const btn = 'flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-3
  * Saved only on this computer.
  */
 export default function DeskSignatureSettings() {
-  const { eSignature, setESignature } = useDeskStore();
+  const { eSignature, setESignature } = useDeskPick('eSignature', 'setESignature');
   const [mode, setMode] = useState('view');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

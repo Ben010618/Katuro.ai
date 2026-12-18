@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskPick } from '../../../store/deskStore';
 import { writeFileToDirectory, fileExists, trashInWorkspace } from '../../../services/localFileSystem';
 import { BUBBLE_PAPERS, PER_PAGE, capacities, paperCount, sheetLayout, START_PARTS } from '../../../services/desk/bubble/layout';
 import PartsEditor from '../../../components/bubble/PartsEditor';
@@ -15,7 +15,7 @@ const seg = (on) => `rounded-md border px-2.5 py-1 text-[11px] font-medium ${on 
 
 /** Step 1: check the learners, choose the settings, make the sheets (PDF + quiz file). */
 export default function BubbleSetup({ art, save }) {
-  const { workspace, refreshFiles } = useDeskStore();
+  const { workspace, refreshFiles } = useDeskPick('workspace', 'refreshFiles');
   const d = art.data || {};
   const s = d.setup || {};
   const learners = useMemo(() => d.learners || [], [d.learners]);

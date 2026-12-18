@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlarmClock, BellOff } from 'lucide-react';
-import { useDeskStore } from '../../../store/deskStore';
+import { useDeskPick } from '../../../store/deskStore';
 import { ringingAlarms, missedAlarms, formatTime } from './reminders';
 import { startAlarmSound, stopAlarmSound } from '../messageTone';
 
@@ -13,7 +13,7 @@ const when = (ev) => `${new Date(`${ev.date}T12:00:00`).toLocaleDateString('en-P
  * KaTuroDesk is in the tray (the page keeps running there).
  */
 export default function CalendarAlarms() {
-  const { calendarEvents, updateCalendarEvent } = useDeskStore();
+  const { calendarEvents, updateCalendarEvent } = useDeskPick('calendarEvents', 'updateCalendarEvent');
   const [now, setNow] = useState(() => Date.now());
   const [missedShown, setMissedShown] = useState(false);
   const notified = useRef(new Set());

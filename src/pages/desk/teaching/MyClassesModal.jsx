@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { X, Plus, Trash2, Pencil, RefreshCw, FileText, Presentation } from 'lucide-react';
-import { useDeskStore, workspaceIdOf } from '../../../store/deskStore';
+import { useDeskPick, workspaceIdOf } from '../../../store/deskStore';
 import { flattenFileTree, openInDefaultApp, readFileBytes } from '../../../services/localFileSystem';
 import { readDocument } from '../../../services/desk/readers/index';
 import { DEFAULT_SETTINGS, classProblems, className, clock, isoDay, addDays, weekday, lessonFor, periodsOn, toMin } from '../../../services/desk/teaching/teachingDay';
@@ -23,7 +23,7 @@ const STATUS = { ready: ['Ready', 'text-emerald-700'], preparing: ['Preparing…
 const prettyDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' });
 
 function useHere() {
-  const s = useDeskStore();
+  const s = useDeskPick('workspace', 'preparedLessons', 'myClasses', 'lessonSequences', 'teachingLog', 'teachingSettings', 'persona', 'setNoClass', 'setRepeat', 'saveClass', 'removeClass', 'setLessonSequence', 'setTeachingSettings');
   const wsId = workspaceIdOf(s.workspace);
   const prepared = useMemo(() => Object.fromEntries(Object.entries(s.preparedLessons).filter(([, r]) => r.workspaceId === wsId)), [s.preparedLessons, wsId]);
   return { s, prepared };

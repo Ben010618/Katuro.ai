@@ -83,7 +83,6 @@ async function copyTests(client, tests, now) {
 }
 
 // ── checks ──
-export const allChecks = () => read(CHECKS_KEY);
 export const checkOf = (path) => read(CHECKS_KEY)[path] || null;
 
 /** Saves a change to a test's check. → true, or false when the phone is full (nothing was lost yet: tell the teacher). */

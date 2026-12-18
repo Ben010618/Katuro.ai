@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
-import { useDeskStore } from '../../store/deskStore';
+import { useDeskStore, useDeskPick } from '../../store/deskStore';
 import { readFileBytes, findEntryByPath, readerNameFor } from '../../services/localFileSystem';
 import DeskSheetGrid from './DeskSheetGrid';
 import { QUIZ_FILE, parseQuiz } from '../../services/desk/bubble/quiz';
@@ -10,7 +10,7 @@ const IMAGE_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', we
 
 /** A bubble quiz KaTuro made: open it again in the Bubble quiz panel (photos, checking, recording). */
 function BubbleQuizFile({ path }) {
-  const { workspace, addArtifacts, setActiveArtifact } = useDeskStore();
+  const { workspace, addArtifacts, setActiveArtifact } = useDeskPick('workspace', 'addArtifacts', 'setActiveArtifact');
   const [state, setState] = useState({ loading: true });
   useEffect(() => {
     let cancelled = false;
