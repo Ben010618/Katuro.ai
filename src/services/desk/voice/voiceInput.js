@@ -215,6 +215,7 @@ export async function transcribeAudio(wavBytes, { prompt = TRANSCRIBE_PROMPT, cl
       throw new VoiceError('Please sign in to your KaTuro account to use voice input.', 'auth');
     }
     if (/too long/i.test(err?.message || '')) throw new VoiceError(err.message, 'too-long');
+    if (err?.ownKey) throw new VoiceError(err.message, 'network');
     throw new VoiceError('Your voice could not be turned into text. Check your internet connection and try again.', 'network');
   }
 }

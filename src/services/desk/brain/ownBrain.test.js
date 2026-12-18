@@ -23,11 +23,44 @@ describe("KaTuroDesk's first brain: the teacher's own key", () => {
     expect(onChunk).toHaveBeenCalledWith('From my key', 'From my key');
   });
 
-  it('any problem with the key hands the request to the KaTuro AI (null) and is remembered for the tab', async () => {
-    desktop({ status: async () => status(), call: async () => ({ error: 'The key has no credit left.' }) });
+  it('a key that cannot answer says why (the KaTuro AI may still answer), remembered for the tab', async () => {
+    const call = vi.fn(async () => ({ error: 'The key has no credit left.', status: 402 }));
+    desktop({ status: async () => status(), call });
     const { tryOwnBrain, lastOwnBrainResult } = await import('./ownBrain');
-    expect(await tryOwnBrain({ contents })).toBeNull();
+    expect(await tryOwnBrain({ contents, waits: [0, 0] })).toEqual({ failed: { message: 'The key has no credit left.', status: 402 } });
+    expect(call).toHaveBeenCalledTimes(1); // no credit: asking again cannot help
     expect(lastOwnBrainResult()).toMatchObject({ ok: false, message: 'The key has no credit left.' });
+  });
+
+  it('a busy service, a per-minute limit or a dropped connection: the key is asked again first', async () => {
+    const replies = [{ error: 'busy', status: 503 }, { error: 'limit', status: 429 }, { text: 'Third time', finishReason: 'STOP' }];
+    const call = vi.fn(async () => replies.shift());
+    desktop({ status: async () => status(), call });
+    const { tryOwnBrain } = await import('./ownBrain');
+    expect(await tryOwnBrain({ contents, waits: [0, 0] })).toMatchObject({ text: 'Third time', engine: 'own' });
+    expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it('a timeout is not asked again (it already waited)', async () => {
+    const call = vi.fn(async () => ({ error: 'The operation was aborted due to timeout', status: 0 }));
+    desktop({ status: async () => status(), call });
+    const { tryOwnBrain } = await import('./ownBrain');
+    expect((await tryOwnBrain({ contents, waits: [0, 0] })).failed.status).toBe(0);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('when the key and the KaTuro AI both fail, the teacher hears about the key (not KaTuro\'s limit)', async () => {
+    desktop({ status: async () => status(), call: async () => ({ error: 'The key was not accepted (check it, or whether it is still active).', status: 401 }) });
+    vi.doMock('firebase/functions', () => ({
+      getFunctions: () => ({}),
+      httpsCallable: () => async () => { const e = new Error('limit'); e.code = 'functions/resource-exhausted'; e.details = { dailyLimit: true }; throw e; },
+    }));
+    const { callGeminiProxy } = await import('../../geminiConfig');
+    const err = await callGeminiProxy({ action: 'desk_agent_task', contents, maxTokens: 50 }).catch((e) => e);
+    expect(err.ownKey).toBe(true);
+    expect(err.dailyLimit).toBeUndefined();
+    expect(err.message).toBe('Your AI key could not answer: The key was not accepted (check it, or whether it is still active).');
+    vi.doUnmock('firebase/functions');
   });
 
   it('off, no key, no model, or a voice clip on a non-Gemini service: the KaTuro AI answers', async () => {

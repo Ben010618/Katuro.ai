@@ -37,21 +37,35 @@ export function setOwnBrainStatus(s) {
 const ready = (s) => Boolean(s?.enabled && s.provider && s.model && (s.hasKey || (s.provider === 'openai' && s.baseUrl)));
 const hasAudio = (contents) => (contents || []).some((c) => (c?.parts || []).some((p) => /^audio\//i.test(p?.inlineData?.mimeType || '')));
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Busy, a per-minute limit, a server hiccup or a dropped connection clear in seconds: the
+// teacher's key is asked again before anything else answers. A wrong key, no credit or a
+// missing model would fail the same way again, and a timeout already waited 5 minutes.
+const passing = (res) => [0, 429, 500, 502, 503, 504].includes(Number(res?.status) || 0) && !/timeout|timed out|aborted/i.test(res?.error || '');
+const OWN_WAITS_MS = [2000, 6000];
+
 /**
- * One AI request through the teacher's key.
- * → { text, finishReason, engine: 'own' }, or null when the system AI should answer instead.
+ * One AI request through the teacher's key (it comes first; a passing problem is tried again).
+ * → { text, finishReason, engine: 'own' }; { failed: { message, status } } when the key could not
+ *   answer (the KaTuro AI may still answer); or null when there is no key to use.
  */
-export async function tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, onChunk }) {
+export async function tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, onChunk, waits = OWN_WAITS_MS }) {
   const a = api();
   if (!a) return null;
   const s = await ownBrainStatus();
   if (!ready(s)) return null;
   // Voice clips: only Gemini hears audio reliably; other services leave voice to KaTuro's AI.
   if (hasAudio(contents) && s.provider !== 'gemini') return null;
-  const res = await a.call({ contents, temperature, maxTokens, responseMimeType }).catch((err) => ({ error: String(err?.message || err) }));
+  const ask = () => a.call({ contents, temperature, maxTokens, responseMimeType }).catch((err) => ({ error: String(err?.message || err), status: 0 }));
+  let res = await ask();
+  for (let i = 0; res?.error && passing(res) && i < waits.length; i++) {
+    await sleep(waits[i]);
+    res = await ask();
+  }
   if (!res || res.error || typeof res.text !== 'string' || (!res.text.trim() && res.finishReason !== 'MAX_TOKENS')) {
-    last = { at: Date.now(), ok: false, message: res?.error || 'Your key gave an empty answer.' };
-    return null;
+    const failed = { message: res?.error || 'Your key gave an empty answer.', status: Number(res?.status) || 0 };
+    last = { at: Date.now(), ok: false, message: failed.message };
+    return { failed };
   }
   last = { at: Date.now(), ok: true, message: '' };
   if (typeof onChunk === 'function') {

@@ -150,7 +150,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Short-lived Gemini/gateway throttling (not the teacher's daily limit). */
 function isRateLimited(err) {
   // quotaExhausted = Google's own per-day cap: retrying can't help before midnight.
-  return (err?.status === 429 || err?.code === 'functions/resource-exhausted') && !isDailyLimitError(err) && !err?.quotaExhausted;
+  // The teacher's own key was already asked again (ownBrain.js).
+  return (err?.status === 429 || err?.code === 'functions/resource-exhausted') && !isDailyLimitError(err) && !err?.quotaExhausted && !err?.ownKey;
 }
 
 async function proxyCall({ action, contents, json, maxTokens, temperature, isRetry, tier, onText }) {
@@ -264,7 +265,7 @@ export async function callDeskLLM({
       if (!transient) break;
     }
   }
-  if (lastErr && !(lastErr instanceof AIUnavailableError) && (TRANSIENT_RE.test(`${lastErr.code} ${lastErr.message}`) || lastErr.status === 408)) {
+  if (lastErr && !lastErr.ownKey && !(lastErr instanceof AIUnavailableError) && (TRANSIENT_RE.test(`${lastErr.code} ${lastErr.message}`) || lastErr.status === 408)) {
     throw new AIUnavailableError('The KaTuro AI service could not be reached. Check your internet connection.', lastErr);
   }
   throw lastErr || new Error('AI call failed.');

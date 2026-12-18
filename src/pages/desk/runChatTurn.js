@@ -89,7 +89,8 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
     return { status, content: result.content, files: result.createdFiles.map((f) => f.path) };
   } catch (err) {
     console.error('Agent execution error:', err);
-    const content = err.dailyLimit || err.status === 429
+    // Own-key problems are told as they are (the persona's "limit reached" is about KaTuro's AI).
+    const content = !err.ownKey && (err.dailyLimit || err.status === 429)
       ? getPersona(persona).limitReached(salutation)
       : `Something went wrong: ${String(err.message || 'Unknown error').replace(/[.\s]+$/, '')}. Please try again.`;
     updateReply({ content, isThinking: false });

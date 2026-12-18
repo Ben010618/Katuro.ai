@@ -257,15 +257,40 @@ export function withAccuracyRules(action, contents) {
   return copy;
 }
 
-export async function callGeminiProxy({ action, contents: rawContents, temperature, maxTokens, responseMimeType, isRetry, unitCount, timeoutMs, tier, stream = false, onChunk, region }) {
-  const contents = withAccuracyRules(action, rawContents);
-  // KaTuroDesk with the teacher's own AI key: that key answers first (no daily limit);
-  // any problem with it falls through to the KaTuro AI below.
+/**
+ * The teacher's own key could not answer and the KaTuro AI could not either: the teacher hears
+ * about their key (the one they rely on), not about KaTuro's server or its daily limit.
+ */
+function ownKeyError(failed, serverErr) {
+  const e = new Error(`Your AI key could not answer: ${String(failed.message || 'unknown problem').replace(/[.\s]+$/, '')}.`);
+  e.ownKey = true;
+  if (failed.status) e.status = failed.status;
+  e.cause = serverErr;
+  return e;
+}
+
+export async function callGeminiProxy(opts) {
+  const contents = withAccuracyRules(opts.action, opts.contents);
+  // KaTuroDesk with the teacher's own AI key: that key answers first (no daily limit, tried
+  // again on a passing problem). When it cannot, the KaTuro AI below may still answer.
+  let ownFailed = null;
   if (typeof window !== 'undefined' && window.katuroDeskApi?.brain) {
     const { tryOwnBrain } = await import('./desk/brain/ownBrain.js');
+    const { temperature, maxTokens, responseMimeType, stream = false, onChunk } = opts;
     const own = await tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, onChunk: stream === true ? onChunk : undefined });
-    if (own) return own;
+    if (own && !own.failed) return own;
+    ownFailed = own?.failed || null;
   }
+  if (!ownFailed) return callServerAI(opts, contents);
+  try {
+    return await callServerAI(opts, contents);
+  } catch (err) {
+    throw ownKeyError(ownFailed, err);
+  }
+}
+
+/** The KaTuro AI (the generateAI Cloud Function), with its fallbacks. */
+async function callServerAI({ action, temperature, maxTokens, responseMimeType, isRetry, unitCount, timeoutMs, tier, stream = false, onChunk, region }, contents) {
   const { getFunctions, httpsCallable } = await import('firebase/functions');
   // BUG-FIX: the client used to give up after 50s on every non-COT action.
   // That is SHORTER than the time the server legitimately needs to write a
