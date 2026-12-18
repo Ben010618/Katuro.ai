@@ -158,4 +158,34 @@ describe('recording into the ready Score Sheet', () => {
     expect(art.data.columns.filter((c) => c.meaning === 'score').map((c) => c.header).slice(0, 2)).toEqual(['Test 1', 'Test 2']);
     expect(Object.values(art.data.session.assignments).map((a) => a.value)).toEqual([4]);
   });
+
+  it("a test's scores go to its own class record (its manifest), never another subject's sheet of the same section", async () => {
+    const { buildClassRecordWorkbook } = await import('../generators/xlsxWriters');
+    const { WEIGHT_PRESETS } = await import('../depedGrading');
+    const learners = [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' }, { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' }];
+    const record = (subject) => buildClassRecordWorkbook({ meta: { subject }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners, withLrn: true });
+    const workspace = createVirtualWorkspace('KaTuro');
+    workspace.handle.katuroHome = true;
+    const math = '6. Score Sheets/Grade 10 - Dao - Math.xlsx';
+    const science = '6. Score Sheets/Grade 10 - Dao - Science.xlsx';
+    workspace.handle.saveVirtualFile(math, await record('Math'));
+    workspace.handle.saveVirtualFile(science, await record('Science'));
+    // My classes lists only the Science class, with its chosen sheet; the test (no subject in its name) is Math's.
+    useDeskStore.setState({ myClasses: [{ id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' }], agentRules: { 'test-encoder': { values: { sheets: { c1: science } }, saved: true } } });
+    const quiz = newQuiz({ title: 'Quiz 1', items: 5, choices: 4, paper: 'a4', perPage: 4, className: 'Grade 10 - Dao - Math', recordPath: math, learners: learners.map((l) => ({ name: l.name, lrn: l.lrn })) }, { random: () => 0.3 }).quiz;
+    const folder = '4. Tests/Test BubbleSheets/Grade 10 Dao - Quiz 1';
+    workspace.handle.saveVirtualFile(`${folder}/${QUIZ_FILE}`, JSON.stringify(quiz));
+    workspace.handle.saveVirtualFile(`${folder}/${CHECK_FILE}`, JSON.stringify({ answerKey: ['A', 'B', 'C', 'D', 'A'], sheets: { [`${folder}/Photos/p1.jpg`]: { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'B' }, notes: {} } }, decisions: {} }));
+    workspace.handle.saveVirtualFile(`${folder}/Photos/p1.jpg`, new Uint8Array([0xff, 0xd8, 0xff]));
+    workspace.files = workspace.handle.getFiles();
+    try {
+      const res = await run(workspace, 'record_quiz_scores', { quizPath: `${folder}/${QUIZ_FILE}`, column: 'ww1' });
+      // The record read for the scores (its layout read by the AI, unanswered here) is the Math record.
+      const asked = callGeminiProxy.mock.calls.map((c) => JSON.stringify(c));
+      expect(asked.some((c) => c.includes('File name: Grade 10 - Dao - Math.xlsx')), res.content).toBe(true);
+      expect(asked.some((c) => c.includes('Grade 10 - Dao - Science.xlsx'))).toBe(false);
+    } finally {
+      useDeskStore.setState({ myClasses: [], agentRules: {} });
+    }
+  });
 });

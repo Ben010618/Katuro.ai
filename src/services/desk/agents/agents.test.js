@@ -236,4 +236,31 @@ describe('the chosen template and the score sheets, end to end', () => {
     expect(brief(stored, {}, classes)).toMatch(/Scores of Science 10 – Dao go into "6\. Score Sheets\/Grade 10 - Dao - Science\/Grade 10 - Dao Record Sheet\.xlsx"/);
     expect(hasEditableRules('test-encoder')).toBe(false); // the score sheets are optional: still "Ready"
   });
+
+  it("a test of another subject never gets a class's score sheet: the manifest comes first, a subject in the name must match", async () => {
+    const { applyAgentRules: apply, classOfTestPath, classOfTest, testSheetOf } = await import('./agentRules.js');
+    const science = '6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx';
+    const mathRecord = '6. Score Sheets/Grade 10 - Dao - Math.xlsx';
+    const only = [{ id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' }]; // My classes: Science only
+    const stored = { 'test-encoder': { values: { sheets: { c1: science } } } };
+    // A Math test named so: not the Science class; no target is set.
+    const mathPath = '4. Tests/Test BubbleSheets/Grade 10 Dao - Math - Quiz 1/KaTuro bubble quiz.json';
+    expect(classOfTestPath(mathPath, only)).toBeNull();
+    expect(apply('record_quiz_scores', { quizPath: mathPath }, { stored, classes: only }).args.targetPath).toBeUndefined();
+    // No subject in the name, but the manifest says Math: its own class record, never the Science sheet.
+    const plainPath = '4. Tests/Test BubbleSheets/Grade 10 Dao - Quiz 1/KaTuro bubble quiz.json';
+    const quiz = { className: 'Grade 10 - Dao - Math', recordPath: mathRecord };
+    expect(classOfTest(plainPath, quiz, only)?.id).toBeUndefined();
+    expect(apply('record_quiz_scores', { quizPath: plainPath }, { stored, classes: only, testManifest: { quiz, record: mathRecord } }).args.targetPath).toBe(mathRecord);
+    // A record the manifest names that is not a class record here: nothing is set.
+    expect(apply('record_quiz_scores', { quizPath: plainPath }, { stored, classes: only, testManifest: { quiz, record: '' } }).args.targetPath).toBeUndefined();
+    // The manifest of a Science test: its class's chosen sheet.
+    expect(apply('record_quiz_scores', { quizPath: plainPath }, { stored, classes: only, testManifest: { quiz: { className: 'Grade 10 - Dao - Science' }, record: '' } }).args.targetPath).toBe(science);
+    // BubbleCheck's pick (chosenSheet): the Math test's own record (found by its cells), not the Science sheet.
+    const targets = [science, mathRecord];
+    expect(testSheetOf({ quizPath: plainPath, quiz, record: mathRecord, targets, classes: only, stored })).toBe(mathRecord);
+    expect(testSheetOf({ quizPath: mathPath, quiz: null, record: '', targets, classes: only, stored })).toBe('');
+    expect(testSheetOf({ quizPath: plainPath, quiz: { className: 'Grade 10 - Dao - Science' }, record: '', targets, classes: only, stored })).toBe(science);
+    expect(testSheetOf({ quizPath: plainPath, quiz: { className: 'Grade 10 - Dao - Science' }, record: '', targets: [mathRecord], classes: only, stored })).toBe('');
+  });
 });

@@ -335,9 +335,12 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.lessons;
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
   } else if (SCORE_TOOLS.has(tool) && !has(args.targetPath)) {
-    // The class's own score sheet (Test Encoder → Each class's score sheet), when the teacher chose one.
-    const cls = classOfTestPath(args.quizPath, classes) || classOf(args, classes);
-    const sheet = cls?.id ? resolveRules('test-encoder', stored, { teaching }).sheets[cls.id] : '';
+    // The class's own score sheet (Test Encoder → Each class's score sheet), when the teacher chose one;
+    // a test's class is told by its manifest first (env.testManifest: { quiz, record }), then its folder's name.
+    const cls = args.quizPath ? null : classOf(args, classes);
+    const sheet = args.quizPath
+      ? testSheetOf({ quizPath: args.quizPath, quiz: env.testManifest?.quiz, record: env.testManifest?.record, classes, stored, teaching })
+      : (cls?.id ? resolveRules('test-encoder', stored, { teaching }).sheets[cls.id] : '');
     if (sheet) out.targetPath = sheet;
   } else if (tool === 'make_test') {
     const rec = recordClass(args.recordPath);
@@ -400,9 +403,32 @@ function classOfTestName(name, classes = []) {
   const section = low(head[3]);
   const mine = classes.filter((c) => gradeKey(c.grade) === grade && low(c.section) === section && low(c.subject));
   const subject = bits.length > 2 ? low(bits[1]) : '';
-  // One class in that section: the test is its own (the name carries no subject then).
-  const hit = mine.length === 1 ? mine[0] : subject ? mine.find((c) => low(c.subject) === subject) : null;
+  // A subject in the name: only that subject's class (another subject never gets this test's scores).
+  // No subject: the section's one class (the caller asks the test's manifest first).
+  const hit = subject ? mine.find((c) => low(c.subject) === subject) : mine.length === 1 ? mine[0] : null;
   return hit ? { subject: hit.subject.trim(), grade: gradeNo(hit.grade), ...(hit.id ? { id: hit.id } : {}) } : null;
+}
+
+/**
+ * A test's My classes entry: by its manifest first (KaTuro bubble quiz.json: its class record's cells or
+ * name, else its className "Grade 10 - Dao - Science"), then by its folder's name (classOfTestPath).
+ */
+export function classOfTest(quizPath, quiz = null, classes = []) {
+  const named = parseClassRecordFileName(String(quiz?.className || ''));
+  const rec = (quiz?.recordPath && recordClass(quiz.recordPath)) || (named && GRADE_PART.test(named.gradeLevel) ? named : null);
+  if (rec) return classOf({ subject: rec.subject, gradeLevel: rec.gradeLevel, section: rec.section }, classes);
+  return classOfTestPath(quizPath, classes);
+}
+
+/**
+ * Where a test's scores go by default: its class's chosen score sheet (Test Encoder → Each class's score
+ * sheet; one of targets when given), else record (the manifest's recordPath when it is a detected class
+ * record, or the record found by its cells), else ''.
+ */
+export function testSheetOf({ quizPath = '', quiz = null, record = '', targets = null, classes = [], stored = {}, teaching } = {}) {
+  const cls = classOfTest(quizPath, quiz, classes);
+  const sheet = cls?.id ? resolveRules('test-encoder', stored, { teaching }).sheets[cls.id] : '';
+  return (sheet && (!targets || targets.includes(sheet)) ? sheet : '') || record || '';
 }
 
 /**

@@ -569,7 +569,18 @@ export async function runDeskAgentTurn({
    * lesson plan (slides and tests) and a few files of the class's Materials folder. → { args }
    */
   async function withAgentRules(task, handed) {
-    const ruled = applyAgentRules(task.tool, task.args || {}, ruleEnv);
+    // A test's scores: its manifest tells its class and its class record (never a folder name alone).
+    let env = ruleEnv;
+    if (task.args?.quizPath && !task.args.targetPath) {
+      try {
+        const { parseQuiz } = await import('../bubble/quiz.js');
+        const quiz = parseQuiz(new TextDecoder().decode(await ctx.readBytes(task.args.quizPath)));
+        const known = quiz?.recordPath && ctx.hasFile(quiz.recordPath)
+          && (await detectClassRecords([quiz.recordPath], (p) => ctx.readParsed(p))).length > 0;
+        env = { ...ruleEnv, testManifest: { quiz, record: known ? quiz.recordPath : '' } };
+      } catch { /* no manifest: the folder's name is used */ }
+    }
+    const ruled = applyAgentRules(task.tool, task.args || {}, env);
     const args = ruled.args;
     // The teacher's notes for this robot go with every job of it that takes instructions.
     const robot = agentOfTool(task.tool)?.id;
