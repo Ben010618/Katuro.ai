@@ -171,6 +171,9 @@ const REQUEST_EXAMPLE = {
   'test-encoder': 'e.g. Put the checked scores into the score sheets',
 };
 
+// The Test Encoder's recording time (scanRecorder.js runAll, deskScheduler.js): no chat request, any folder open.
+const RECORD_SCANS_PROMPT = 'Record the scanned scores waiting from the KaTuro App into the class records.';
+
 /** The robot's own schedules: at a date and time (once or repeating) it does what the teacher wrote. */
 export function RobotSchedules({ agent }) {
   const { user, profile } = useAuth();
@@ -203,7 +206,13 @@ export function RobotSchedules({ agent }) {
           <TaskEditor draft={draft} setDraft={setDraft} attachedNow={attachedNow} agentId={agent.id} promptLabel={`What should the ${agent.name.en} do?`} placeholder={REQUEST_EXAMPLE[agent.id]} onCancel={() => setDraft(null)} onSaved={() => setDraft(null)} />
         </div>
       ) : currentId && (
-        <button type="button" className="kt-rules-ghost" onClick={() => setDraft(emptyDraft())}><Plus size={13} /> Add a time</button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="kt-rules-ghost" onClick={() => setDraft(emptyDraft())}><Plus size={13} /> Add a time</button>
+          {/* "When scanned scores are recorded: At a set time": a time of day (and a date if you like). */}
+          {agent.id === 'test-encoder' && (
+            <button type="button" className="kt-rules-ghost" onClick={() => setDraft({ ...emptyDraft({ prompt: RECORD_SCANS_PROMPT, action: 'recordScans' }), name: 'Record the scanned scores', repeat: 'daily' })}><Plus size={13} /> Add a recording time</button>
+          )}
+        </div>
       )}
     </section>
   );

@@ -4,6 +4,10 @@ import { createAssistantHandler, ASSISTANT_OPS } from '../../services/link/deskA
 import { deskAddressDoc, deskAddressKey, publishDeskAddress } from '../../services/link/deskAddress';
 import { readDirectoryRecursively } from '../../services/localFileSystem';
 import { useDeskStore } from '../../store/deskStore';
+import { startScanRecorder, stopScanRecorder, emitScoresRecorded } from './scanRecording';
+
+// A scanned batch that waits (its record open in Excel, or not ready) is tried again this often.
+const RETRY_SCANS_MS = 5 * 60 * 1000;
 
 /**
  * KaTuroDesk answers the linked phone's requests: class records and bubble quizzes
@@ -48,6 +52,7 @@ export function usePhoneRequests({ user, profile } = {}) {
     let handler = null;
     let off = null;
     let alive = true;
+    let recorder = null;
     api.phoneHomeRoot().then((rootPath) => {
       if (!alive) return;
       let timer = null;
@@ -65,7 +70,15 @@ export function usePhoneRequests({ user, profile } = {}) {
         applied: localAppliedStore(),
         history: localHistoryStore(),
         onWrote: refreshIfHome,
+        // Phase 6: the Test Encoder records the phone's scanned results (when the teacher chose), phase 7 listens.
+        onResults: (event) => { recorder?.onResults(event).catch((err) => console.warn('Recording scanned results failed:', err)); },
+        onRecorded: emitScoresRecorded,
       });
+      recorder = startScanRecorder(handler);
+      // Batches left waiting (KaTuroDesk was closed, the record was open in Excel): tried at start and every 5 minutes.
+      const retry = () => recorder.retryPending().catch(() => {});
+      const firstRetry = setTimeout(retry, 10000);
+      const retryTimer = setInterval(retry, RETRY_SCANS_MS);
       const assistant = createAssistantHandler({
         getState: () => useDeskStore.getState(),
         calendar: {
@@ -86,7 +99,7 @@ export function usePhoneRequests({ user, profile } = {}) {
       const offRequests = api.onLinkRequest(({ op, args, device }) => (ASSISTANT_OPS.has(op) ? assistant(op, args) : handler(op, args, device)));
       // A photo or file the phone sent into the KaTuro folder shows up in the folder panel.
       const offFiles = api.onPhoneFileAdded?.(() => refreshIfHome());
-      off = () => { offRequests(); offFiles?.(); };
+      off = () => { offRequests(); offFiles?.(); clearTimeout(firstRetry); clearInterval(retryTimer); stopScanRecorder(recorder); };
     }).catch((err) => console.warn('Phone requests are off:', err));
     return () => {
       alive = false;

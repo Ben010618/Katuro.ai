@@ -99,9 +99,10 @@ export default function ScanHome({ client, online, deskOld, paused, outboxVersio
     return () => { alive = false; };
   }, [outboxVersion]);
 
-  // The chosen book again from KaTuroDesk (new tests, keys, learners) whenever it answers.
+  // The chosen book again from KaTuroDesk (new tests, keys, learners) whenever it answers, and again each
+  // time the review opens, so who was checked already (done) is current.
   useEffect(() => {
-    if (!online || !bookPath || picking || deskOld) return undefined;
+    if (!online || !bookPath || picking || deskOld || (reviewing === false && scanning)) return undefined;
     let alive = true;
     loadBook(client, bookPath).then(
       (b) => {
@@ -115,7 +116,7 @@ export default function ScanHome({ client, online, deskOld, paused, outboxVersio
       (err) => { if (alive && !isOffline(err)) setNote(refusalText(err)); },
     );
     return () => { alive = false; };
-  }, [client, online, bookPath, picking, deskOld]);
+  }, [client, online, bookPath, picking, deskOld, reviewing, scanning]);
 
   const closeScanner = () => {
     setScanning(false);

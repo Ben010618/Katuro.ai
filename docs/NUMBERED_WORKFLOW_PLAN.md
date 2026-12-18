@@ -231,7 +231,7 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      - "Already sent" is worked out each time from three sources: the outbox batches of the test, the
        batches KaTuroDesk took since the book was downloaded (`katuro-phone-accepted-v1`, at most 100), and
        the book's `done`. The accepted list is cleared by a fresh book, and removing a refused batch frees
-       its learners. The round-1 sent list is deleted (`migrateScanData`).
+       its learners. (The round-1 sent list was never shipped and is gone.)
      - When the book is the phone's copy (not downloaded this session), learners with no sheet need not be
        marked ("No sheet yet (not marked)").
      - Phase 6 rule: an absent mark does not count for a learner with a result in any batch of the same
@@ -247,6 +247,21 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
 6. **Scores recorded by themselves.** The Test Encoder records checked results into the class record
    right away (default), at the teacher's set time, or after the teacher's yes — the teacher's choice
    in the robot's panel. The file is backed up first.
+   *Built:* `deskRequests.js` `recordScans` (via the request handler's `record`: backup, readiness gate,
+   applied-id idempotency, history for Undo), `src/services/desk/agents/scanRecorder.js` (when, notices),
+   `src/pages/desk/scanRecording.js` (the desk's recorder, the phase 7 hook `onScoresRecorded`
+   {testPath, recordPath, sheet, column}), tests in `src/services/link/deskScanRecord.test.js`.
+   - **When.** Test Encoder rule `whenRecord`: `now` (default), `time` (a robot schedule task with
+     `action: 'recordScans'`, run by the existing scheduler whatever folder is open), `ask` (a chat note
+     with Record now). Only scanned scores skip the ask; the Test Checker's photo checks keep Review → Apply.
+   - **Where.** The record used before, else the test's own record (manifest `recordPath`, a detected
+     class record), else the class's chosen score sheet (`testSheetOf`); none → the batch waits and the
+     teacher is told. Current term; the test's column, else the next empty WW column whose HPS is empty
+     or equals the items.
+   - **Safety.** A different score already there is a conflict (not changed, listed; the rest recorded).
+     Absent → blank. Not in the record → never written, listed. Key changed → KaTuroDesk's key, mentioned.
+     A record open in Excel → the batch waits; tried again 10 s after start and every 5 minutes.
+     Batches are marked recorded (`recordedAt`, `recordTo`) after the write, so a restart never records twice.
 7. **Intervention Teacher runs by itself.** After scores are recorded: item analysis and the learners
    who need help (code, exact), the competencies to re-teach (from the table of specifications and
    the lesson plans), then the intervention plan and learning materials (AI) — all without waiting.

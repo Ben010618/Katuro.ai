@@ -12,6 +12,7 @@ import { findEntryByPath } from '../../services/localFileSystem';
 import { dueTasks, startRun, finishRun } from '../../services/desk/schedule/schedule';
 import { runChatTurn } from './runChatTurn';
 import { agentById } from '../../services/desk/agents/roster';
+import { scanRecorder } from './scanRecording';
 
 const TICK_MS = 15000;
 let running = false; // module-wide: the chat "Run now" button and the timer share one lock
@@ -61,7 +62,7 @@ export async function runScheduledTask(taskId, { user, profile, manual = false, 
   const store = useDeskStore.getState();
   const task = store.scheduledTasks.find((t) => t.id === taskId);
   if (!task || running || store.isGenerating || !user) return null;
-  if (task.workspaceId !== workspaceIdOf(store.workspace)) {
+  if (!task.action && task.workspaceId !== workspaceIdOf(store.workspace)) {
     throw new Error(`Open the folder "${task.workspaceName || 'of this task'}" first.`);
   }
   running = true;
@@ -73,7 +74,16 @@ export async function runScheduledTask(taskId, { user, profile, manual = false, 
     const files = useDeskStore.getState().workspace?.files || [];
     const missing = task.attachedPaths.filter((p) => !findEntryByPath(files, p));
     let outcome;
-    if (missing.length) {
+    if (task.action === 'recordScans') {
+      // The Test Encoder's recording time: the KaTuro App's scanned results waiting are recorded (scanRecorder.js).
+      const recorder = scanRecorder();
+      const results = recorder ? await recorder.runAll() : null;
+      const done = (results || []).filter((r) => r.status === 'recorded');
+      const content = !recorder
+        ? 'The scanned results could not be recorded: KaTuroDesk\'s phone link is not on.'
+        : !results.length ? 'No scanned results were waiting.' : `Recorded the scanned results of ${done.length} test${done.length === 1 ? '' : 's'}${results.length > done.length ? `; ${results.length - done.length} still wait (see the messages)` : ''}.`;
+      outcome = { status: recorder && results.length === done.length ? 'done' : 'error', content, files: [] };
+    } else if (missing.length) {
       const content = `Scheduled task "${task.name}" did not run because ${missing.length === 1 ? 'this file was' : 'these files were'} not found in your folder: ${missing.join(', ')}. Please check the task's files.`;
       useDeskStore.getState().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content });
       outcome = { status: 'error', content, files: [] };

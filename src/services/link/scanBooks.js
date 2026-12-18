@@ -19,24 +19,19 @@
 import { parseSheetCode } from '../desk/bubble/layout.js';
 import { reviewSheets, finalScores, parseQuiz } from '../desk/bubble/quiz.js';
 import { keyTextOf } from '../desk/bubble/scanResults.js';
-import { read, write, remove, isOffline, backoff } from './phoneStore.js';
+import { read, write, isOffline, backoff } from './phoneStore.js';
 
-export { isOffline, retryDelay } from './phoneStore.js';
+export { isOffline } from './phoneStore.js';
 
 const BOOKS_KEY = 'katuro-phone-books-v1';
 const CHOSEN_KEY = 'katuro-phone-book-chosen-v1';
 const SCANS_KEY = 'katuro-phone-scans-v1';
 const OUTBOX_KEY = 'katuro-phone-scan-outbox-v1';
 const ACCEPTED_KEY = 'katuro-phone-accepted-v1';
-const OLD_SENT_KEY = 'katuro-phone-sent-v1'; // round 1 only (never shipped): removed
-export const SCAN_DATA_KEYS = [BOOKS_KEY, CHOSEN_KEY, SCANS_KEY, OUTBOX_KEY, ACCEPTED_KEY, OLD_SENT_KEY];
+export const SCAN_DATA_KEYS = [BOOKS_KEY, CHOSEN_KEY, SCANS_KEY, OUTBOX_KEY, ACCEPTED_KEY];
 const MAX_BOOKS = 20;
 const MAX_ACCEPTED = 100; // per test, and tests kept
 
-/** Storage the scanner no longer uses. */
-export function migrateScanData() {
-  remove(OLD_SENT_KEY);
-}
 
 // ── talking to KaTuroDesk ──
 /** KaTuroDesk does not know the request (older than 1.35). */

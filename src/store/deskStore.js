@@ -384,6 +384,7 @@ export const useDeskStore = create(
               attachments: msg.attachments || [],
               ...(msg.isThinking ? { isThinking: true } : {}),
               ...(msg.scheduled ? { scheduled: msg.scheduled } : {}),
+              ...(Array.isArray(msg.deskActions) && msg.deskActions.length ? { deskActions: msg.deskActions } : {}),
             },
           ],
         }));

@@ -71,7 +71,7 @@ export function TaskEditor({ draft, setDraft, onCancel, onSaved, attachedNow, ag
   const save = () => {
     setError('');
     try {
-      const input = { name: draft.name, prompt: draft.prompt, attachedPaths: draft.attachedPaths, schedule, ...(agentId ? { agentId } : {}) };
+      const input = { name: draft.name, prompt: draft.prompt, attachedPaths: draft.attachedPaths, schedule, ...(agentId ? { agentId } : {}), ...(draft.action && !draft.id ? { action: draft.action } : {}) };
       if (draft.id) updateScheduledTask(draft.id, input);
       else {
         addScheduledTask(input);

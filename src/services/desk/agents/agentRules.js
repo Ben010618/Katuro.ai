@@ -112,7 +112,9 @@ export const AGENT_RULES = {
       { key: 'scores', type: 'info', label: "The Test Checker's scores", text: 'Or scores you type or say.' },
     ],
     rules: [
-      { key: 'ask', type: 'locked', label: 'Always asks before writing' },
+      // Phase 6: the KaTuro App's scanned results only (scanRecorder.js). `optional`: the robot stays "Ready".
+      { key: 'whenRecord', type: 'choice', label: 'When scanned scores are recorded', text: 'Results scanned with the KaTuro App. A score already in the record is never replaced.', default: 'now', optional: true, options: [['now', 'Right away'], ['time', 'At a set time (add it under Runs by itself)'], ['ask', 'Ask me first']] },
+      { key: 'ask', type: 'locked', label: 'Asks before writing other scores', text: 'Scores you type or say, and the Test Checker\'s photo checks: you review them, then Apply.' },
       { key: 'backup', type: 'locked', label: 'Backs up the record first' },
       { key: 'names', type: 'locked', label: 'Never guesses a learner', text: 'An unclear name stops and asks you.' },
     ],
@@ -144,8 +146,8 @@ const rulesOf = (agentId) => {
 };
 // Rules to set up once; a file to browse for is optional (the robot works without it).
 const SETUP = new Set(['switch', 'number', 'choice']);
-/** True when a robot has rules the teacher sets up once (else it is always "Ready"). */
-export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => SETUP.has(r.type));
+/** True when a robot has rules the teacher sets up once (else it is always "Ready"). An optional rule has a good default. */
+export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => SETUP.has(r.type) && !r.optional);
 
 /**
  * A ready template in 6. Score Sheets › Class Record Template (the Class Record Template, an older Score Sheet

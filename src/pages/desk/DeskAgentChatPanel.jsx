@@ -34,6 +34,7 @@ import { TalkButton, TalkStatus } from './TalkButton';
 import AnswerFeedback from './AnswerFeedback';
 import AgentAvatar from './agents/AgentAvatar';
 import RobotWorkflow from './agents/RobotWorkflow';
+import { runDeskAction } from './scanRecording';
 import { agentOfTool, agentName } from '../../services/desk/agents/roster';
 
 function StepIcon({ status }) {
@@ -344,6 +345,23 @@ export default function DeskAgentChatPanel({
                           title={c}
                         >
                           {c}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* A Test Encoder message's buttons (Record now, Try again now, Undo): each works once. */}
+                  {isAssistant && msg.deskActions?.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Test Encoder">
+                      {msg.deskActions.map((a) => (
+                        <button
+                          key={`${a.kind}-${a.label}`}
+                          type="button"
+                          disabled={a.busy || a.done}
+                          onClick={() => runDeskAction(msg.id, a)}
+                          className="px-2.5 py-1 rounded-full border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-800 text-[11px] font-medium transition disabled:opacity-60"
+                        >
+                          {a.done ? `${a.label} ✓` : a.busy ? `${a.label}…` : a.label}
                         </button>
                       ))}
                     </div>

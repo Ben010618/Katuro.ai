@@ -8,6 +8,7 @@ export function emptyDraft(prefill = {}) {
     id: null,
     name: '',
     prompt: prefill.prompt || '',
+    ...(prefill.action ? { action: prefill.action } : {}),
     attachedPaths: prefill.attachedPaths || [],
     repeat: 'once',
     date: toDateInput(inAnHour),
@@ -21,6 +22,7 @@ export function draftFromTask(t) {
   return {
     id: t.id,
     agentId: t.agentId || '',
+    ...(t.action ? { action: t.action } : {}),
     name: t.name,
     prompt: t.prompt,
     attachedPaths: t.attachedPaths,

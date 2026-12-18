@@ -93,6 +93,11 @@ export const WHATS_NEW = [
         title: 'The KaTuro App is your bubble-sheet scanner',
         body: 'Update the KaTuro App on your phone to 3.0.0. Open it, choose a Record Book (one of your class records in 6. Score Sheets) and tap Start scanning: the learners and the answer keys of that class\'s tests are kept on the phone, so you can scan in the classroom with no Wi-Fi, and each sheet\'s code tells which test it is. Before sending, the phone shows sheets it could not read, a learner scanned twice, learners with no sheet (mark them absent) and a sheet of a learner not in the record. The results come to 5. Checked Papers › the test\'s name when the phone is on the same Wi-Fi as this computer, and go to the Test Checker. The phone never writes into your class record itself. The phone needs to read 6. Score Sheets and 4. Tests and to add to 5. Checked Papers (Settings → Phones).',
       },
+      {
+        target: 'team',
+        title: 'Scanned scores are recorded by themselves',
+        body: 'When the KaTuro App sends a test\'s results, the Test Encoder records them into that class\'s record (the test\'s column, or the next empty Written Work column) in the current term, after a backup. Choose when in Test Encoder › When scanned scores are recorded: Right away, At a set time (add the time under Runs by itself) or Ask me first. A score already in the record is never replaced: it is listed for you. Absent learners are left blank, learners not in the record are never written, and if the record is open in Excel the scores wait and are tried again. You get one short note per test, with Undo.',
+      },
     ],
   },
   {
