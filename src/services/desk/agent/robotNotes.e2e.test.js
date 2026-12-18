@@ -33,7 +33,7 @@ describe("the teacher's notes for a robot", () => {
     expect(sent()).toMatch(/The teacher's notes for this robot: Always add values integration\./);
   });
 
-  it("stay with their own robot (the PowerPoint Maker's notes are not the Lesson Plan Maker's)", async () => {
+  it("stay with their own robot (the Presentation Maker's notes are not the Lesson Plan Maker's)", async () => {
     useDeskStore.setState({ agentRules: { powerpoint: { values: {}, saved: true, notes: 'Big fonts only.' } } });
     await turn([{ id: 't1', tool: 'write_document', label: 'DLP', args: { docType: 'dlp', title: 'Cells', subject: 'Science', gradeLevel: 'Grade 7', instructions: 'A DLP on cells' } }]);
     expect(callGeminiProxy).toHaveBeenCalled();

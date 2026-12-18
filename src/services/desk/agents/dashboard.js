@@ -1,6 +1,6 @@
 /**
  * dashboard.js — what the Teacher Dashboard shows, worked out by code (no AI, nothing sent anywhere):
- *   - what needs the teacher: Inbox files, approvals waiting, learners who need help, coming deadlines;
+ *   - what needs the teacher: new files in 1. Learning Materials, approvals waiting, learners who need help, coming deadlines;
  *   - per class: mastery by skill and the learners below 75% on a skill (from the learner logs);
  *   - what each agent did: the jobs of the last 7 days, from the activity log (tool names and
  *     times only: no file names, no learner names).

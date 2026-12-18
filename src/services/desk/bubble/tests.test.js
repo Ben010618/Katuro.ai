@@ -9,20 +9,20 @@ const at = (iso) => ({ now: new Date(iso), random: () => 0.3 });
 
 describe('Tests: folders, manifest, status and listing', () => {
   it('a test for a class goes in Tests/<class>/<title> in the KaTuro folder; else the old Bubble Quizzes place', () => {
-    const q = newQuiz({ ...base, className: 'Grade 7 - Rizal - Science', recordPath: 'Records/Grade 7 - Rizal - Science.xlsx', column: 'ww3', columnLabel: 'Written Work 3' }, at('2026-11-18T08:00:00Z')).quiz;
-    expect(q).toMatchObject({ className: 'Grade 7 - Rizal - Science', recordPath: 'Records/Grade 7 - Rizal - Science.xlsx', column: 'ww3', columnLabel: 'Written Work 3' });
-    expect(quizFolder(q, { home: true })).toBe('Tests/Grade 7 - Rizal - Science/Mixtures Quiz');
+    const q = newQuiz({ ...base, className: 'Grade 7 - Rizal - Science', recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww3', columnLabel: 'Written Work 3' }, at('2026-11-18T08:00:00Z')).quiz;
+    expect(q).toMatchObject({ className: 'Grade 7 - Rizal - Science', recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww3', columnLabel: 'Written Work 3' });
+    expect(quizFolder(q, { home: true })).toBe('4. Tests/Grade 7 - Rizal - Science/Mixtures Quiz');
     expect(quizFolder({ ...q, section: 'G7' }, { home: false })).toBe('Bubble Quizzes/Mixtures Quiz - G7');
     // No class chosen: the old place, even in the KaTuro folder.
     const plain = newQuiz({ ...base, section: 'Rizal' }, at('2026-11-18T08:00:00Z')).quiz;
     expect(plain.className).toBeUndefined();
     expect(plain.recordPath).toBeUndefined();
     expect(quizFolder(plain, { home: true })).toBe('Bubble Quizzes/Mixtures Quiz - Rizal');
-    expect(isTestFolderPath('Tests/G7/Q/Q - Test.docx')).toBe(true);
-    expect(isTestFolderPath('Lessons/Tests/G7/Q/Q - Test.docx')).toBe(true); // made before 1.32.0
-    expect(isTestFolderPath('Lessons/Test Maker/G7/Q/Key.xlsx')).toBe(true); // 1.32.0, left behind when a file was open
+    expect(isTestFolderPath('4. Tests/G7/Q/Q - Test.docx')).toBe(true);
+    expect(isTestFolderPath('4. Tests/G7/Q/Q - Test.docx')).toBe(true); // made before 1.32.0
+    expect(isTestFolderPath('4. Tests/G7/Q/Key.xlsx')).toBe(true); // 1.32.0, left behind when a file was open
     expect(isTestFolderPath('Bubble Quizzes/Q/x.docx')).toBe(true);
-    expect(isTestFolderPath('Records/Grade 7.xlsx')).toBe(false);
+    expect(isTestFolderPath('6. Score Sheets/Grade 7.xlsx')).toBe(false);
   });
 
   it('status: recorded, checked, photos in, new', () => {
@@ -34,9 +34,9 @@ describe('Tests: folders, manifest, status and listing', () => {
   });
 
   it('lists every test (new and old places) newest first, with key, photos and class', async () => {
-    const t1 = newQuiz({ ...base, className: 'Grade 7 - Rizal - Science', recordPath: 'Records/Grade 7 - Rizal - Science.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz;
+    const t1 = newQuiz({ ...base, className: 'Grade 7 - Rizal - Science', recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz;
     const old = newQuiz({ ...base, title: 'Old quiz', section: 'Rizal' }, at('2026-10-01T08:00:00Z')).quiz;
-    const f1 = 'Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
+    const f1 = '4. Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
     const f2 = 'Bubble Quizzes/Old quiz - Rizal';
     const files = {
       [`${f1}/${QUIZ_FILE}`]: JSON.stringify(t1),
@@ -47,18 +47,18 @@ describe('Tests: folders, manifest, status and listing', () => {
       [`${f2}/${QUIZ_FILE}`]: JSON.stringify(old),
       [`${f2}/${CHECK_FILE}`]: JSON.stringify({ answerKey: ['A'], sheets: { [`${f2}/Photos/a.jpg`]: { ok: true } } }),
       [`${f2}/Photos/a.jpg`]: 'x',
-      'Lessons/Broken/KaTuro bubble quiz.json': 'not json',
+      '1. Learning Materials/Learning Materials/Broken/KaTuro bubble quiz.json': 'not json',
     };
     const list = await listTests({ paths: Object.keys(files), readText: async (p) => files[p] });
     expect(list.map((x) => x.test.title)).toEqual(['Mixtures Quiz', 'Old quiz']);
     expect(list[0].test).toEqual({
       path: `${f1}/${QUIZ_FILE}`, folder: f1, title: 'Mixtures Quiz', className: 'Grade 7 - Rizal - Science', setId: t1.setId, items: 5, choices: 4,
-      learners: 2, hasKey: true, recordPath: 'Records/Grade 7 - Rizal - Science.xlsx', column: 'ww1', columnLabel: 'Written Work 1', photos: 2, status: 'photos', createdAt: '2026-11-18T08:00:00.000Z',
+      learners: 2, hasKey: true, recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', column: 'ww1', columnLabel: 'Written Work 1', photos: 2, status: 'photos', createdAt: '2026-11-18T08:00:00.000Z',
     });
     // An old quiz: its section is its class; a key of the wrong length is no key.
     expect(list[1].test).toMatchObject({ className: 'Rizal', hasKey: false, recordPath: null, column: null, photos: 1, status: 'checked' });
     expect(photosOf(f1, Object.keys(files))).toHaveLength(2);
-    expect(classNameOf({ recordPath: 'Records/Grade 8 - Luna - Math.xlsx' })).toBe('Grade 8 - Luna - Math');
+    expect(classNameOf({ recordPath: '6. Score Sheets/Grade 8 - Luna - Math.xlsx' })).toBe('Grade 8 - Luna - Math');
     expect(testSummary({ path: `${f1}/${QUIZ_FILE}`, quiz: t1 }).status).toBe('new');
   });
 
@@ -74,7 +74,7 @@ describe('Tests: folders, manifest, status and listing', () => {
   });
 
   it('loadTest reads one test; markTestRecorded sets recordedAt and keeps the rest', async () => {
-    const quiz = newQuiz({ ...base, className: 'G7', recordPath: 'Records/G7.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz;
+    const quiz = newQuiz({ ...base, className: 'G7', recordPath: '6. Score Sheets/G7.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz;
     const files = { 'T/KaTuro bubble quiz.json': JSON.stringify({ ...quiz, testPaper: 'T/T - Test.docx' }), 'T/KaTuro check.json': JSON.stringify({ answerKey: ['A', 'B', 'C', 'D', 'A'] }) };
     const readText = async (p) => { if (!(p in files)) throw new Error('missing'); return files[p]; };
     const t = await loadTest({ path: 'T/KaTuro bubble quiz.json', readText });
@@ -99,10 +99,10 @@ describe('Tests: folders, manifest, status and listing', () => {
   });
 
   it('bubble sheets from a class record in the KaTuro folder are a Test of that class', () => {
-    expect(testClassRecord('Records/Grade 7 - Rizal - Science.xlsx', { home: true })).toBe('Records/Grade 7 - Rizal - Science.xlsx');
-    expect(testClassRecord('Records/Grade 7 - Rizal - Science.xlsx', { home: false })).toBeNull();
-    expect(testClassRecord('Records/Attendance/Grade 7.xlsx', { home: true })).toBeNull();
-    expect(testClassRecord('Records/KaTuro Outputs/2026-11-01/x.xlsx', { home: true })).toBeNull();
+    expect(testClassRecord('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', { home: true })).toBe('6. Score Sheets/Grade 7 - Rizal - Science.xlsx');
+    expect(testClassRecord('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', { home: false })).toBeNull();
+    expect(testClassRecord('6. Score Sheets/Attendance/Grade 7.xlsx', { home: true })).toBeNull();
+    expect(testClassRecord('6. Score Sheets/KaTuro Outputs/2026-11-01/x.xlsx', { home: true })).toBeNull();
     expect(testClassRecord('Class List.xlsx', { home: true })).toBeNull();
   });
 
@@ -117,14 +117,14 @@ describe('Tests: folders, manifest, status and listing', () => {
     };
     const quiz = newQuiz({ ...base, className: 'G7 - A - Sci' }, at('2026-11-18T08:00:00Z')).quiz;
     const [a, b] = await Promise.all([claimQuizFolder(quiz, { home: true, exists }), claimQuizFolder(quiz, { home: true, exists })]);
-    expect([a, b]).toEqual(['Tests/G7 - A - Sci/Mixtures Quiz', 'Tests/G7 - A - Sci/Mixtures Quiz (2)']);
+    expect([a, b]).toEqual(['4. Tests/G7 - A - Sci/Mixtures Quiz', '4. Tests/G7 - A - Sci/Mixtures Quiz (2)']);
     const made = await writeQuizFolder({ quiz, folder: a, write, extra: { testPaper: 'x.docx' }, key: ['A', 'B', 'C', 'D', 'A'] });
     expect(parseQuiz(disk[`${a}/${QUIZ_FILE}`])).toMatchObject({ pdfPath: `${a}/Mixtures Quiz - Bubble Sheets.pdf`, testPaper: 'x.docx' });
     expect(made.quiz.pdfPath).toBe(`${a}/Mixtures Quiz - Bubble Sheets.pdf`);
     expect(JSON.parse(disk[`${a}/${CHECK_FILE}`])).toMatchObject({ answerKey: ['A', 'B', 'C', 'D', 'A'], keyText: 'ABCDA' });
     expect(`${a}/Photos/About this folder.txt` in disk).toBe(true);
     // Folder a is on the disk now, b is still held: the next one is (3).
-    expect(await claimQuizFolder(quiz, { home: true, exists })).toBe('Tests/G7 - A - Sci/Mixtures Quiz (3)');
+    expect(await claimQuizFolder(quiz, { home: true, exists })).toBe('4. Tests/G7 - A - Sci/Mixtures Quiz (3)');
     // Someone else wrote a manifest in b meanwhile: refused, nothing overwritten.
     disk[`${b}/${QUIZ_FILE}`] = 'theirs';
     disk[`${b}/Q - Test.docx`] = 'my paper';
@@ -133,18 +133,18 @@ describe('Tests: folders, manifest, status and listing', () => {
     expect(disk[`${b}/${QUIZ_FILE}`]).toBe('theirs');
     // What this quiz had just written is taken back; no key file is left beside theirs.
     expect(Object.keys(disk).filter((p) => p.startsWith(`${b}/`))).toEqual([`${b}/${QUIZ_FILE}`]);
-    releaseQuizFolder('Tests/G7 - A - Sci/Mixtures Quiz (3)');
+    releaseQuizFolder('4. Tests/G7 - A - Sci/Mixtures Quiz (3)');
   });
 
   it('a claim is let go when the disk cannot be checked', async () => {
     const quiz = newQuiz({ ...base, title: 'Claim', className: 'G8' }, at('2026-11-18T08:00:00Z')).quiz;
     await expect(claimQuizFolder(quiz, { home: true, exists: async () => { throw new Error('disk busy'); } })).rejects.toThrow('disk busy');
-    expect(await claimQuizFolder(quiz, { home: true, exists: async () => false })).toBe('Tests/G8/Claim');
-    releaseQuizFolder('Tests/G8/Claim');
+    expect(await claimQuizFolder(quiz, { home: true, exists: async () => false })).toBe('4. Tests/G8/Claim');
+    releaseQuizFolder('4. Tests/G8/Claim');
   });
 
   it('the key file in a claimed folder is written in place', async () => {
-    const disk = { 'Tests/G9/K/KaTuro check.json': 'old key' };
+    const disk = { '4. Tests/G9/K/KaTuro check.json': 'old key' };
     const write = async (p, content, mime, { overwrite = true } = {}) => {
       let path = p;
       for (let i = 2; !overwrite && path in disk; i += 1) path = p.replace(/(\.[^.]+)$/, ` (${i})$1`);
@@ -160,7 +160,7 @@ describe('Tests: folders, manifest, status and listing', () => {
 });
 
 describe('Tests: the learner log (Test Checker → Test Encoder → Intervention Teacher)', () => {
-  const quiz = { ...newQuiz({ ...base, items: 4, className: 'G7', recordPath: 'Records/G7.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz, skills: ['Mixtures', 'Mixtures', 'Solutions', 'Solutions'] };
+  const quiz = { ...newQuiz({ ...base, items: 4, className: 'G7', recordPath: '6. Score Sheets/G7.xlsx', column: 'ww1', columnLabel: 'Written Work 1' }, at('2026-11-18T08:00:00Z')).quiz, skills: ['Mixtures', 'Mixtures', 'Solutions', 'Solutions'] };
   const key = ['A', 'B', 'C', 'D'];
   const sheets = {
     'phone:p1:1': { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'A', 4: 'A' } }, // Juan: mixtures right, solutions wrong
@@ -186,7 +186,7 @@ describe('Tests: the learner log (Test Checker → Test Encoder → Intervention
     const readText = async (p) => { if (!(p in files)) throw new Error('missing'); return files[p]; };
     const write = async (p, text) => { files[p] = text; };
     const res = await markTestRecorded({ path: 'T/KaTuro bubble quiz.json', readText, write, now: new Date('2026-11-19T01:00:00Z'), hasPhoto: () => false });
-    expect(res.logPath).toBe('Records/Learner Progress/G7.json');
+    expect(res.logPath).toBe('7. Intervention Plans/Learner Progress/G7.json');
     let log = parseLog(files[res.logPath]);
     expect(log.tests).toHaveLength(1);
     expect(log.tests[0]).toMatchObject({ title: 'Mixtures Quiz', date: '2026-11-19', column: 'Written Work 1', columnKey: 'ww1', skills: quiz.skills });
@@ -203,7 +203,7 @@ describe('Tests: the learner log (Test Checker → Test Encoder → Intervention
     const readText = async (p) => { if (!(p in files)) throw new Error('missing'); return files[p]; };
     expect(await markTestRecorded({ path: 'T/KaTuro bubble quiz.json', readText, write: async (p, t) => { files[p] = t; } })).toEqual({ logPath: null });
     files['T/KaTuro bubble quiz.json'] = JSON.stringify(quiz);
-    const write = async (p, t) => { if (p.startsWith('Records/')) throw new Error('disk full'); files[p] = t; };
+    const write = async (p, t) => { if (p.startsWith('7. Intervention Plans/')) throw new Error('disk full'); files[p] = t; };
     const warn = console.warn;
     console.warn = () => {};
     try {
@@ -215,7 +215,7 @@ describe('Tests: the learner log (Test Checker → Test Encoder → Intervention
   });
 
   it('sheets that arrive after the recording (a phone back on Wi-Fi) count too, in a long-named test folder', async () => {
-    const path = 'Tests/Grade 7 - Rizal - Science/Quarter 1 Summative Test - Mixtures and Solutions/KaTuro bubble quiz.json';
+    const path = '4. Tests/Grade 7 - Rizal - Science/Quarter 1 Summative Test - Mixtures and Solutions/KaTuro bubble quiz.json';
     const checkPath = path.replace('KaTuro bubble quiz.json', 'KaTuro check.json');
     const one = { 'phone:p1:1': sheets['phone:p1:1'] };
     const files = { [path]: JSON.stringify({ ...quiz, className: 'Grade 7 - Rizal - Science' }), [checkPath]: JSON.stringify({ answerKey: key, sheets: one, decisions: {} }) };

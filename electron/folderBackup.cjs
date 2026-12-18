@@ -1,5 +1,5 @@
 /**
- * folderBackup.cjs — a copy of the teacher's KaTuro folder (Records, Lessons and every other
+ * folderBackup.cjs — a copy of the teacher's KaTuro folder (the numbered folders 1 to 7 and every other
  * folder in it) on a USB drive or another folder the teacher chooses. Never the cloud.
  *
  *   <chosen folder>\KaTuro Backup 2026-11-16 1432\   (" (2)" when that name is taken)

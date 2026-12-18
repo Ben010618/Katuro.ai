@@ -51,7 +51,7 @@ export default function DeskDashboard({ onClose, onOpenCalendar, onOpenCanvas })
   const logPaths = useMemo(() => loggedClasses(paths), [paths]);
   const inbox = useMemo(() => inboxFiles(paths).length, [paths]);
 
-  // The learner logs (Records/Learner Progress), read from the folder each time it changes.
+  // The learner logs (7. Intervention Plans/Learner Progress), read from the folder each time it changes.
   useEffect(() => {
     const handle = workspace?.handle;
     if (!handle) return undefined;
@@ -115,7 +115,7 @@ export default function DeskDashboard({ onClose, onOpenCalendar, onOpenCanvas })
           {!workspace?.handle && <p className="text-[11px] text-gray-600">Open your KaTuro folder first.</p>}
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Tile icon={Inbox} tone="blue" value={inbox} label="In your Inbox" hint="Nothing new" action="Click to sort them" note="After the job that is running" onClick={isGenerating ? null : () => ask('sort_inbox', {}, 'Sort my Inbox')} />
+            <Tile icon={Inbox} tone="blue" value={inbox} label="New in 1. Learning Materials" hint="Nothing new" action="Click to sort them" note="After the job that is running" onClick={isGenerating ? null : () => ask('sort_inbox', {}, 'Sort my inbox')} />
             <Tile icon={Hourglass} tone="amber" value={waiting} label="Waiting for your OK" hint="Nothing waiting" note="In the chat: Proceed" />
             <Tile icon={LifeBuoy} tone="red" value={helpCount} label={`Below ${MASTERY_THRESHOLD}% on a skill`} hint="No learner needs help" note={`In ${plural(classes.filter((c) => c.help.length).length, 'class', 'classes')}`} />
             <Tile icon={CalendarDays} tone="emerald" value={deadlines.length} label="Coming up this week" hint="Nothing in your calendar" action="Click: open the calendar" onClick={() => { onClose(); onOpenCalendar?.(); }} />

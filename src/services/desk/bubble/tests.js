@@ -1,5 +1,5 @@
 /**
- * tests.js — a "Test": one assessment with its own folder (Tests/<Class>/<Title>/ (older ones in Lessons/Tests), or an
+ * tests.js — a "Test": one assessment with its own folder (4. Tests/<Class>/<Title>/, or an
  * older Bubble Quizzes/<...>/ folder). The folder's KaTuro bubble quiz.json is the manifest; it
  * knows the class, the record file and column, so the phone and KaTuroDesk never ask twice.
  * Pure code: the caller gives the file paths and a way to read a text file.
@@ -10,17 +10,23 @@ import { itemLetters } from './layout.js';
 import { hardestItems } from '../generators/answerSheets.js';
 import { classNameOfRecord, isClassRecordPath } from '../records/classRecords.js';
 import { logPathFor, parseLog, withTestResult, skillTally } from '../agents/learnerLog.js';
+import { newPathOf } from '../katuroFolders.js';
 
 export const folderOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
 export const isTestFile = (path) => String(path || '').split('/').pop() === QUIZ_FILE;
 export const checkPathOf = (path) => `${folderOf(path)}/${CHECK_FILE}`;
+
+// A check file saved before 1.35 names its photos in the older folders ("Tests/…/Photos/1.jpg"):
+// the same photos are now in the numbered folders ("4. Tests/…").
+const movedKeys = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [newPathOf(k), v])) : o);
 
 /** The saved check file (reads, decisions, answer key), or null. */
 export function parseCheck(text) {
   if (typeof text !== 'string') return null;
   try {
     const c = JSON.parse(text);
-    return c && typeof c === 'object' && !Array.isArray(c) ? c : null;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+    return { ...c, ...(c.sheets ? { sheets: movedKeys(c.sheets) } : {}), ...(c.decisions ? { decisions: movedKeys(c.decisions) } : {}) };
   } catch {
     return null;
   }
@@ -40,7 +46,7 @@ export function photosOf(folder, paths = []) {
 
 /**
  * Bubble sheets made from a class record in the KaTuro folder are a Test of that class
- * (Tests/<class>/<title>, and the phone knows where to record): → that record, or null.
+ * (4. Tests/<class>/<title>, and the phone knows where to record): → that record, or null.
  */
 export const testClassRecord = (listPath, { home = false } = {}) => (home && isClassRecordPath(listPath) ? listPath : null);
 
@@ -134,7 +140,7 @@ export async function loadTest({ path, readText }) {
 /**
  * Marks a test as recorded (manifest recordedAt), after its scores went into the class record,
  * from the phone or on KaTuroDesk. The rest of the manifest is kept. Then each learner's right and
- * wrong items go into the class's learner log (Records/Learner Progress), for the Intervention Teacher and the
+ * wrong items go into the class's learner log (7. Intervention Plans/Learner Progress), for the Intervention Teacher and the
  * Dashboard; a log that cannot be written never undoes the recording.
  *   write(path, text) → Promise   hasPhoto(path) → is that photo still in the folder
  * → { logPath } (the learner log written), or { logPath: null }

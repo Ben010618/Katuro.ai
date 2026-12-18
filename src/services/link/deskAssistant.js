@@ -8,7 +8,7 @@
  *   doneEvent / removeEvent { id }
  *   ask         { prompt, history, persona, confirmedPlan } → one turn of the KaTuroDesk agent,
  *               on the KaTuro folder: the same agent, tools, privacy masking and rules as
- *               the chat on the computer. Files it makes are saved in Lessons / Records
+ *               the chat on the computer. Files it makes are saved in its robot's numbered folder
  *               (default save places) and listed so the phone can open them.
  *   checkPhotos { path, photos }       → reads photos of written/other answer sheets of a Test with the
  *               AI (the check_answer_sheets reader) against the test's key and learner list:

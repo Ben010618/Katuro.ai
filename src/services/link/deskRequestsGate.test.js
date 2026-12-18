@@ -20,7 +20,7 @@ const LEARNERS = [
   { name: 'Reyes, Pedro A.', lrn: '136512340002', gender: 'M' },
   { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
 ];
-const RECORD = 'Records/Grade 7 - Rizal - Science.xlsx';
+const RECORD = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
 
 const ecr = () => buildClassRecordWorkbook({
   meta: { subject: 'Science' },
@@ -57,7 +57,7 @@ describe('review gate fixes (KaTuroDesk side)', () => {
 
   it("a teacher's own workbook in Records is recorded into itself, with a backup each time", async () => {
     const ws = await home();
-    const OWN = 'Records/My ECR Science 7.xlsx';
+    const OWN = '6. Score Sheets/My ECR Science 7.xlsx';
     ws.handle.saveVirtualFile(OWN, await ecr());
     const ask = createDeskRequestHandler({ handle: ws.handle });
     const r1 = await ask('record', { id: 'o1', path: OWN, column: 'ww1', hps: 20, scores: [{ lrn: '136512340001', score: 18 }] });
@@ -66,7 +66,7 @@ describe('review gate fixes (KaTuroDesk side)', () => {
     const cls = await ask('class', { path: OWN });
     expect([cls.scores.ww1, cls.scores.ww2]).toEqual([{ '136512340001': 18 }, { '136512340001': 9 }]);
     // No second copy beside it; the file as it was before each recording is in KaTuro Backups.
-    expect(await fileExists(ws.handle, 'Records/My ECR Science 7 (KaTuro edit).xlsx')).toBe(false);
+    expect(await fileExists(ws.handle, '6. Score Sheets/My ECR Science 7 (KaTuro edit).xlsx')).toBe(false);
     const backups = flattenFileTree(await readDirectoryRecursively(ws.handle)).filter((f) => f.path.startsWith('KaTuro Backups/') && f.path.includes('My ECR Science 7 (backup'));
     expect(backups.length).toBe(2);
     const before = await Promise.all(backups.map(async (b) => (await parse(await readFileBytes(ws.handle, b.path))).scores.ww1));
@@ -76,8 +76,8 @@ describe('review gate fixes (KaTuroDesk side)', () => {
 
   it('an earlier "(KaTuro edit)" copy keeps the latest scores: recordings continue in it', async () => {
     const ws = await home();
-    const OWN = 'Records/My ECR Science 7.xlsx';
-    const COPY = 'Records/My ECR Science 7 (KaTuro edit).xlsx';
+    const OWN = '6. Score Sheets/My ECR Science 7.xlsx';
+    const COPY = '6. Score Sheets/My ECR Science 7 (KaTuro edit).xlsx';
     ws.handle.saveVirtualFile(OWN, await ecr());
     ws.handle.saveVirtualFile(COPY, await ecr());
     const ask = createDeskRequestHandler({ handle: ws.handle });
@@ -95,24 +95,24 @@ describe('review gate fixes (KaTuroDesk side)', () => {
     ws.handle.katuroHome = false; // e.g. D:\School opened in KaTuroDesk
     const ask = createDeskRequestHandler({ handle: ws.handle });
     const r = await ask('record', { id: 'n1', path: RECORD, column: 'ww1', hps: 20, scores: [{ lrn: '136512340001', score: 18 }] });
-    expect(r.savedTo).toBe('Records/Grade 7 - Rizal - Science (KaTuro edit).xlsx');
+    expect(r.savedTo).toBe('6. Score Sheets/Grade 7 - Rizal - Science (KaTuro edit).xlsx');
   });
 
   it('two classes with the same name in different Records folders keep separate attendance files', async () => {
     const ws = await home();
-    const OTHER = 'Records/SY 2025-2026/Grade 7 - Rizal - Science.xlsx';
+    const OTHER = '6. Score Sheets/SY 2025-2026/Grade 7 - Rizal - Science.xlsx';
     ws.handle.saveVirtualFile(OTHER, await ecr());
     const ask = createDeskRequestHandler({ handle: ws.handle });
     const a = await ask('attendance', { id: 'x1', path: RECORD, date: '2026-11-16', marks: { '136512340001': 'A' } });
     const b = await ask('attendance', { id: 'x2', path: OTHER, date: '2026-11-16', marks: { '136512340001': 'P' } });
-    expect([a.file, b.file]).toEqual(['Records/Attendance/Grade 7 - Rizal - Science.xlsx', 'Records/Attendance/SY 2025-2026/Grade 7 - Rizal - Science.xlsx']);
+    expect([a.file, b.file]).toEqual(['6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx', '6. Score Sheets/Attendance/SY 2025-2026/Grade 7 - Rizal - Science.xlsx']);
     expect((await ask('attendanceGet', { path: RECORD, date: '2026-11-16' })).marks['136512340001']).toBe('A');
     expect((await ask('attendanceGet', { path: OTHER, date: '2026-11-16' })).marks['136512340001']).toBe('P');
-    expect(attendancePathFor('Records/Grade 7 - Rizal - Science.xlsm')).toBe('Records/Attendance/Grade 7 - Rizal - Science (xlsm).xlsx');
+    expect(attendancePathFor('6. Score Sheets/Grade 7 - Rizal - Science.xlsm')).toBe('6. Score Sheets/Attendance/Grade 7 - Rizal - Science (xlsm).xlsx');
     // Updating a day keeps one file (backed up), never an "(KaTuro edit)" copy.
     await ask('attendance', { id: 'x3', path: RECORD, date: '2026-11-17', marks: { '136512340001': 'P' } });
     const names = ws.handle.getFiles().flatMap(function walk(e) { return e.kind === 'directory' ? e.children.flatMap(walk) : [e.path]; });
-    expect(names.filter((p) => p.startsWith('Records/Attendance/') && p.includes('KaTuro edit'))).toEqual([]);
+    expect(names.filter((p) => p.startsWith('6. Score Sheets/Attendance/') && p.includes('KaTuro edit'))).toEqual([]);
   });
 
   it("a new day and a new learner never overwrite the teacher's own Remarks column or footer row", async () => {

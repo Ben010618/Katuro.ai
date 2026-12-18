@@ -1,9 +1,10 @@
 /**
  * inboxTools.js — the Doc Processing Head's front door.
  *
- *   "Sort my Inbox"         → sort_inbox: what each file in Inbox/ is (by code, from its name and the
- *                             start of its text), where it belongs, and which teammate takes it next.
- *                             Nothing moves yet.
+ *   "Sort my inbox"         → sort_inbox: what each new file is (by code, from its name and the start
+ *                             of its text), where it belongs, and which teammate takes it next.
+ *                             Nothing moves yet. The inbox: the files lying loose in 1. Learning
+ *                             Materials (not in a folder inside it), from the phone or dropped there.
  *   "Move them"             → move_inbox_files: always asked first; moves the files the sort found a
  *                             place for. Never overwrites ("name (2).ext"); unknown files stay.
  *   "Read the deadlines in this memo" → read_memo: the dates in a DepEd memo (Word, PDF, photo)
@@ -17,25 +18,29 @@ import { GROUNDING_RULES } from './grounding.js';
 import { CALENDAR_TOOLS, dayLabel } from './calendarTools.js';
 import { agentById, agentName } from '../agents/roster.js';
 import { isoDay } from '../teaching/teachingDay.js';
+import { LEARNING_DIR, MATERIALS_DIR, PAPERS_DIR, LESSON_PLANS_DIR, SLIDES_DIR, TESTS_DIR, SCORES_DIR } from '../katuroFolders.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const fileName = (p) => String(p).split('/').pop();
-export const INBOX = 'Inbox';
-export const PAPERS_DIR = 'Records/School Papers';
+/** The inbox: the files directly in 1. Learning Materials. */
+export const INBOX = LEARNING_DIR;
+export { PAPERS_DIR };
 const MAX_FILES = 40;
 
-/** Where each kind of paper goes, and the teammate who takes it from there. */
+/** Where each kind of paper goes (a folder of 1. Learning Materials, or its numbered folder), and the teammate who takes it from there. */
 const ROUTES = [
   { kinds: ['Memo'], folder: PAPERS_DIR, agent: 'doc-processing', next: (n) => `"Read the deadlines in ${n}"` },
   { kinds: ['Letter', 'Certificate', 'IPCRF', 'Report'], folder: PAPERS_DIR, agent: 'doc-processing', next: (n) => `"Put ${n} in DepEd format" or "Sign ${n}"` },
-  { kinds: ['Masterlist'], folder: 'Records', agent: 'test-maker', next: () => '"Make a test with bubble sheets for this class"' },
-  { kinds: ['Class Record', 'Grades', 'Report Card'], folder: 'Records', agent: 'test-encoder', next: () => '"Record the test scores in it"' },
-  { kinds: ['Attendance'], folder: 'Records', agent: 'intervention', next: (n) => `"Check the attendance in ${n}"` },
-  { kinds: ['DLL', 'Lesson Plan'], folder: 'Lessons', agent: 'powerpoint', next: (n) => `"Make slides from ${n}"` },
-  { kinds: ['Slides', 'Worksheet', 'TOS', 'Summative Test', 'Quiz'], folder: 'Lessons', agent: 'test-maker', next: (n) => `"Make a quiz from ${n}"` },
+  { kinds: ['Masterlist'], folder: SCORES_DIR, agent: 'test-maker', next: () => '"Make a test with bubble sheets for this class"' },
+  { kinds: ['Class Record', 'Grades', 'Report Card'], folder: SCORES_DIR, agent: 'test-encoder', next: () => '"Record the test scores in it"' },
+  { kinds: ['Attendance'], folder: SCORES_DIR, agent: 'intervention', next: (n) => `"Check the attendance in ${n}"` },
+  { kinds: ['DLL', 'Lesson Plan'], folder: LESSON_PLANS_DIR, agent: 'powerpoint', next: (n) => `"Make slides from ${n}"` },
+  { kinds: ['Slides'], folder: SLIDES_DIR, agent: 'test-maker', next: (n) => `"Make a quiz from ${n}"` },
+  { kinds: ['TOS', 'Summative Test', 'Quiz'], folder: TESTS_DIR, agent: 'test-maker', next: (n) => `"Make a quiz from ${n}"` },
+  { kinds: ['Worksheet'], folder: MATERIALS_DIR, agent: 'test-maker', next: (n) => `"Make a quiz from ${n}"` },
 ];
 
-/** A file's place: { kind, folder, agent, next } or null (KaTuro cannot tell; it stays in the Inbox). */
+/** A file's place: { kind, folder, agent, next } or null (KaTuro cannot tell; it stays in the inbox). */
 export function routeFor(info, path) {
   const kind = info?.form && /^SF\s*2$/i.test(info.form) ? 'Attendance' : info?.kind;
   const route = ROUTES.find((r) => r.kinds.includes(kind));
@@ -43,7 +48,7 @@ export function routeFor(info, path) {
   return { kind, folder: route.folder, agent: route.agent, next: route.next(fileName(path)) };
 }
 
-/** The teacher's files directly in the Inbox (KaTuro's own data, Office lock files and half-written files left out). */
+/** The teacher's files directly in 1. Learning Materials, the inbox (KaTuro's own data, Office lock files and half-written files left out). */
 export function inboxFiles(paths) {
   const dir = `${INBOX.toLowerCase()}/`;
   return paths.filter((p) => {
@@ -54,10 +59,10 @@ export function inboxFiles(paths) {
   });
 }
 
-/** Each Inbox file with its place (by code; the start of a readable file's text helps when its name says nothing). */
+/** Each inbox file with its place (by code; the start of a readable file's text helps when its name says nothing). */
 export async function sortPlan(ctx, report = () => {}) {
   const files = inboxFiles(ctx.allFiles().map((f) => f.path));
-  if (!files.length) throw needsInfo('Your Inbox is empty. Files you send from the KaTuro App or drop in the Inbox folder show up there.');
+  if (!files.length) throw needsInfo('Your inbox is empty: no new files in 1. Learning Materials. Files you send from the KaTuro App or drop in 1. Learning Materials (not in a folder inside it) show up there.');
   const moves = [];
   const unknown = [];
   for (const [i, path] of files.slice(0, MAX_FILES).entries()) {
@@ -133,14 +138,14 @@ async function memoText(path, ctx, report) {
   return (r.pages || []).map((p) => p.text).join('\n');
 }
 
-/** The memo the teacher means: the path given, or the only memo in the Inbox and School Papers. */
+/** The memo the teacher means: the path given, or the only memo in the inbox and School Papers. */
 function chooseMemo(path, ctx) {
   if (clean(path)) return clean(path);
   const paths = ctx.allFiles().map((f) => f.path);
   const memos = [...inboxFiles(paths), ...paths.filter((p) => p.toLowerCase().startsWith(`${PAPERS_DIR.toLowerCase()}/`))]
     .filter((p) => classify(p).kind === 'Memo');
   if (memos.length === 1) return memos[0];
-  if (!memos.length) throw needsInfo('Which memo should I read? Attach it, or put it in your Inbox.');
+  if (!memos.length) throw needsInfo('Which memo should I read? Attach it, or put it in 1. Learning Materials.');
   throw needsInfo(`Which memo? ${memos.slice(0, 6).map(fileName).join('; ')}.`);
 }
 
@@ -186,34 +191,34 @@ function memoList(memo, events, lead = '') {
 
 export const INBOX_TOOLS = {
   sort_inbox: {
-    label: 'Sort my Inbox',
-    description: "The Doc Processing Head: look at the files in the Inbox folder (files sent from the KaTuro App or dropped there) and say what each one is, where it belongs (Records, Lessons, Records/School Papers) and which teammate takes it next. It moves NOTHING: the teacher then says \"move them\" (move_inbox_files). Use for \"sort / check / what's in my Inbox\", \"file my new papers\".",
+    label: 'Sort my inbox',
+    description: "The Doc Processing Head: look at the inbox, the files lying loose in \"1. Learning Materials\" (sent from the KaTuro App or dropped there, not in a folder inside it), and say what each one is, where it belongs (1. Learning Materials/Learning Materials, 1. Learning Materials/School Papers, 2. Lesson Plans, 3. Slides, 4. Tests, 6. Score Sheets) and which teammate takes it next. It moves NOTHING: the teacher then says \"move them\" (move_inbox_files). Use for \"sort / check / what's in my inbox\", \"sort my new files\", \"file my new papers\".",
     args: '{}',
     async run(_args, ctx, report) {
-      report('Looking at your Inbox…');
+      report('Looking at your new files…');
       const { moves, unknown, more } = await sortPlan(ctx, report);
       const lines = moves.map((m) => `- **${fileName(m.path)}** (${m.kind}) → ${m.folder}. Next: ${teammate(m.agent)}, ${m.next}`);
-      const stay = unknown.length ? `\n\nI could not tell what ${unknown.length === 1 ? 'this one is' : 'these are'}, so ${unknown.length === 1 ? 'it stays' : 'they stay'} in the Inbox: ${unknown.map(fileName).join('; ')}.` : '';
+      const stay = unknown.length ? `\n\nI could not tell what ${unknown.length === 1 ? 'this one is' : 'these are'}, so ${unknown.length === 1 ? 'it stays' : 'they stay'} in 1. Learning Materials: ${unknown.map(fileName).join('; ')}.` : '';
       const extra = more ? `\n\n${more} more file${more === 1 ? '' : 's'} wait${more === 1 ? 's' : ''} for the next sort.` : '';
       const ask = moves.length ? `\n\nSay "move them" and I will move ${moves.length === 1 ? 'it' : `these ${moves.length}`} (I ask once more first; nothing is overwritten).` : '';
       return {
-        summary: `${moves.length} of ${moves.length + unknown.length} Inbox file(s) have a place.`,
-        reply: `${moves.length ? `Here is where your Inbox files go:\n${lines.join('\n')}` : 'I could not tell where any of your Inbox files belong.'}${stay}${extra}${ask}`,
+        summary: `${moves.length} of ${moves.length + unknown.length} new file(s) have a place.`,
+        reply: `${moves.length ? `Here is where your new files go:\n${lines.join('\n')}` : 'I could not tell where any of your new files belong.'}${stay}${extra}${ask}`,
         data: { moves, unknown },
       };
     },
   },
 
   move_inbox_files: {
-    label: 'Move my Inbox files',
-    description: 'Move the Inbox files sort_inbox found a place for into those folders. Only after the teacher saw sort_inbox\'s list and said to move them ("move them", "yes, file them"). paths = only these Inbox files (when the teacher picked some). Never overwrites; files KaTuro could not place stay in the Inbox.',
+    label: 'Move my new files',
+    description: 'Move the inbox files (loose in "1. Learning Materials") sort_inbox found a place for into those folders. Only after the teacher saw sort_inbox\'s list and said to move them ("move them", "yes, file them"). paths = only these files (when the teacher picked some). Never overwrites; files KaTuro could not place stay where they are.',
     args: '{ "paths"?: string[] }',
     async run({ paths = [] } = {}, ctx, report) {
       if (typeof ctx.moveFile !== 'function') throw new Error('Moving files works in the KaTuroDesk app.');
       const { moves } = await sortPlan(ctx, report);
       const picked = (Array.isArray(paths) ? paths : []).map((p) => clean(p).toLowerCase()).filter(Boolean);
       const chosen = picked.length ? moves.filter((m) => picked.some((p) => m.path.toLowerCase() === p || fileName(m.path).toLowerCase() === p)) : moves;
-      if (!chosen.length) throw needsInfo(picked.length ? 'Those files are not in the Inbox list I can place. Say "sort my Inbox" to see it again.' : 'There is nothing in the Inbox I can place. Say "sort my Inbox" to see what is there.');
+      if (!chosen.length) throw needsInfo(picked.length ? 'Those files are not in the list of new files I can place. Say "sort my inbox" to see it again.' : 'There is nothing new in 1. Learning Materials I can place. Say "sort my inbox" to see what is there.');
       const done = [];
       const failed = [];
       for (const m of chosen) {
@@ -235,7 +240,7 @@ export const INBOX_TOOLS = {
 
   read_memo: {
     label: 'Read memo deadlines',
-    description: "The Doc Processing Head: read a DepEd / school memo (Word, PDF, photo or scan) and list its dates and deadlines (submissions, meetings, trainings, events) as calendar entries to add. It adds NOTHING: the teacher then says \"add them\" (add_memo_dates). path = the memo (leave out when there is one memo in the Inbox). Use for \"what are the deadlines in this memo\", \"put the memo's dates in my calendar\".",
+    description: "The Doc Processing Head: read a DepEd / school memo (Word, PDF, photo or scan) and list its dates and deadlines (submissions, meetings, trainings, events) as calendar entries to add. It adds NOTHING: the teacher then says \"add them\" (add_memo_dates). path = the memo (leave out when there is one memo in the inbox). Use for \"what are the deadlines in this memo\", \"put the memo's dates in my calendar\".",
     args: '{ "path"?: string }',
     async run({ path = '' } = {}, ctx, report) {
       const memo = chooseMemo(path, ctx);

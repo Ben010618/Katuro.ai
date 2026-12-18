@@ -1,5 +1,5 @@
 /**
- * Phase 5 of the KaTuro team: the Lesson Plan Maker hands its lesson to the PowerPoint Maker and the
+ * Phase 5 of the KaTuro team: the Lesson Plan Maker hands its lesson to the Presentation Maker and the
  * Test Maker; slides move (transitions, bullets one by one); the Test Checker suggests essay scores.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -22,8 +22,8 @@ import { agentOfTool } from '../agents/roster';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
-const RECORD = 'Records/Grade 7 - Rizal - Science.xlsx';
-const LESSON = 'Lessons/DLL Week 3 - Mixtures.docx';
+const RECORD = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
+const LESSON = '1. Learning Materials/Learning Materials/DLL Week 3 - Mixtures.docx';
 const LEARNERS = [
   { name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' },
   { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
@@ -91,7 +91,7 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
   it('reads the objectives of a lesson plan file: a DLL table, or the lines under "Objectives"', () => {
     const fromTable = lessonFromParsed({ tables: [{ rows: dllSpec().blocks[0].rows }] }, { path: LESSON });
     expect(fromTable.competencies).toHaveLength(2);
-    const dlp = lessonFromParsed({ text: 'Detailed Lesson Plan\nI. Objectives\nAt the end of the lesson, learners can:\n1. describe a food chain;\n2. draw a food web.\nII. Content\nEcosystems' }, { path: 'Lessons/DLP Food Chains.docx' });
+    const dlp = lessonFromParsed({ text: 'Detailed Lesson Plan\nI. Objectives\nAt the end of the lesson, learners can:\n1. describe a food chain;\n2. draw a food web.\nII. Content\nEcosystems' }, { path: '1. Learning Materials/Learning Materials/DLP Food Chains.docx' });
     expect(dlp).toMatchObject({ title: 'DLP Food Chains', competencies: [], objectives: ['describe a food chain', 'draw a food web'] });
     expect(lessonFromParsed({ text: 'no lesson here' })).toBeNull();
     // The DepEd DLP layout: standards left out, the competency as the competency, lettered objectives.
@@ -123,7 +123,7 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
     expect(prompts[0]).toMatch(/This follows the lesson plan/);
     expect(prompts[0]).toMatch(/Distinguish mixtures from substances/);
     expect(prompts[0]).not.toMatch(/RE-TEST/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Tests/Grade 7 - Rizal - Science/Mixtures Test/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/Grade 7 - Rizal - Science/Mixtures Test/${QUIZ_FILE}`)));
     expect(manifest.skills).toEqual(['Distinguish mixtures from substances', 'Separate mixtures by simple methods']);
   });
 
@@ -145,7 +145,7 @@ describe('the Lesson Plan Maker hands its lesson on', () => {
   });
 });
 
-describe('the PowerPoint Maker\'s animations', () => {
+describe('the Presentation Maker\'s animations', () => {
   const SLIDE = '<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="3" name="Title"></p:cNvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>T</a:t></a:r></a:p></p:txBody></p:sp>'
     + '<p:sp><p:nvSpPr><p:cNvPr id="5" name="Text 3"></p:cNvPr></p:nvSpPr><p:txBody><a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:t>one</a:t></a:r></a:p><a:p><a:pPr><a:buChar char="•"/></a:pPr><a:r><a:t>two</a:t></a:r></a:p></p:txBody></p:sp>'
     + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
@@ -252,8 +252,8 @@ describe('the shared pool', () => {
 
   it('a lesson plan that cannot be opened is asked about, not a raw error', async () => {
     const { findLesson } = await import('../agents/lessonHandoff');
-    await expect(findLesson({ lessonPath: 'Lessons/Missing.docx', ctx: { readParsed: async () => { throw new Error('File not found'); } } })).rejects.toMatchObject({ code: 'NEEDS_INFO' });
-    const plain = await findLesson({ lessonPath: 'Lessons/Notes.docx', ctx: { readParsed: async () => ({ text: 'just notes' }) } });
-    expect(plain).toMatchObject({ title: 'Notes', path: 'Lessons/Notes.docx', competencies: [], objectives: [] });
+    await expect(findLesson({ lessonPath: '1. Learning Materials/Learning Materials/Missing.docx', ctx: { readParsed: async () => { throw new Error('File not found'); } } })).rejects.toMatchObject({ code: 'NEEDS_INFO' });
+    const plain = await findLesson({ lessonPath: '1. Learning Materials/Learning Materials/Notes.docx', ctx: { readParsed: async () => ({ text: 'just notes' }) } });
+    expect(plain).toMatchObject({ title: 'Notes', path: '1. Learning Materials/Learning Materials/Notes.docx', competencies: [], objectives: [] });
   });
 });

@@ -25,7 +25,7 @@ import DeskAgentChatPanel from './DeskAgentChatPanel';
 import DeskCanvasPanel from './DeskCanvasPanel';
 import { BOTH_SIDE_PANELS_MIN_WIDTH, CANVAS_DEFAULT_WIDTH, CHAT_MIN_WIDTH, clampCanvasWidth, loadCanvasWidth, saveCanvasWidth } from './canvasResize';
 import { useBarFit, useDeskZoom, useMinWidth, useWindowControlsInset } from './useDeskWindow';
-import { useDeskStore, useDeskPick } from '../../store/deskStore';
+import { useDeskStore, useDeskPick, workspaceIdOf } from '../../store/deskStore';
 import DeskSettingsModal from './DeskSettingsModal';
 import { KaTuroAIAvatar } from './DeskAvatar';
 import { getPersona } from '../../services/desk/personas';
@@ -222,11 +222,13 @@ export default function KaTuroDeskPage() {
   useDeskScheduler({ user, profile, onOpenCanvas: openCanvas });
   // Talking with the persona (chat, bubble, Ctrl+Space) answers as the signed-in teacher.
   useEffect(() => { setTalkContext({ user, profile, onOpenCanvas: openCanvas }); }, [user, profile, openCanvas]);
-  // The Test Encoder's ready Score Sheet Template (Score Sheets), made once if it is missing.
+  // The Test Encoder's ready Score Sheet Template (6. Score Sheets › Class Record Template), made once if it is missing.
+  // And once (1.35): the saved settings' paths follow the files into the numbered folders.
   useEffect(() => {
     const handle = workspace?.handle;
     const rootPath = workspace?.rootPath;
     if (!handle?.katuroHome) return;
+    useDeskStore.getState().moveSavedPaths(workspaceIdOf(useDeskStore.getState().workspace));
     import('../../services/desk/records/scoreSheets')
       .then(({ ensureScoreSheetTemplate }) => ensureScoreSheetTemplate(handle, { rootPath }))
       .then((made) => { if (made) useDeskStore.getState().refreshFiles(); })

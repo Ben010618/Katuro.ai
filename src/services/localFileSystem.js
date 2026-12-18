@@ -8,8 +8,7 @@
  *
  * All paths passed in are workspace-relative and use forward slashes.
  */
-import { isInRecords, isInLessons } from './desk/records/classRecords.js';
-import { inRobotFolder } from './desk/agents/roster.js';
+import { NUMBERED_FOLDERS, TEMPLATES_DIR, isUnder } from './desk/katuroFolders.js';
 import { sha256Hex } from '../utils/bytes.js';
 
 export const isFileSystemAccessSupported = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
@@ -92,7 +91,7 @@ export async function reopenLastDirectory() {
   return electronWorkspace(res);
 }
 
-/** Desktop only: opens the KaTuro home folder (with Records and Lessons). */
+/** Desktop only: opens the KaTuro home folder (with the numbered folders 1 to 7). */
 export async function openHomeDirectory() {
   if (!desk()?.openHomeFolder) return null;
   const res = await desk().openHomeFolder();
@@ -260,7 +259,7 @@ export async function readFileBytes(dirHandle, fileOrPath) {
 // ── Safe-edit SOP ────────────────────────────────────────────────
 // Before KaTuroDesk changes a teacher's file, a copy of it is always saved first:
 //   1. the backup goes to "KaTuro Backups/<date>/<same folders>/<name> (backup <time>).<ext>"
-//   2. files in Lessons and Records of the KaTuro folder are then changed themselves (decided
+//   2. files in the numbered folders of the KaTuro folder are then changed themselves (decided
 //      with the teacher 2026-11-18: one file to keep track of, the backup keeps the original);
 //      files anywhere else get the changes in a working clone: "<name> (KaTuro edit).<ext>"
 //   3. before a clone is changed again, its current version is backed up too
@@ -302,8 +301,9 @@ export async function backupFile(dirHandle, relPath, now = new Date()) {
 }
 
 /**
- * Files in Lessons, Records and the robots' output folders of the KaTuro folder are edited IN PLACE, with a backup in
- * KaTuro Backups first, every time. Not:
+ * Files in the numbered folders of the KaTuro folder (1. Learning Materials to 7. Intervention Plans) are edited
+ * IN PLACE, with a backup in KaTuro Backups first, every time. Not:
+ *   - the teacher's lesson plan templates (2. Lesson Plans › Lessonplan templates): copied, never edited;
  *   - an .xlsm (its macros would not survive every writer): it gets the working copy;
  *   - a "(KaTuro edit)" clone left by an earlier version: work continues in it as before.
  * Files in the teacher's other folders get the "(KaTuro edit)" working copy.
@@ -311,7 +311,8 @@ export async function backupFile(dirHandle, relPath, now = new Date()) {
 export const editsInPlace = (relPath, dirHandle) => {
   const p = cleanRelPath(relPath);
   return Boolean(dirHandle?.katuroHome)
-    && (isInRecords(p) || isInLessons(p) || inRobotFolder(p))
+    && NUMBERED_FOLDERS.some((f) => isUnder(p, f))
+    && !isUnder(p, TEMPLATES_DIR)
     && !/\.xlsm$/i.test(p)
     && workingCopyPath(p) !== p;
 };

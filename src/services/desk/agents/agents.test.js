@@ -48,8 +48,8 @@ const test1 = {
 
 describe('learner log', () => {
   it('names the file after the class, inside Records/Learner Progress', () => {
-    expect(logPathFor('Grade 7 - Rizal - Science')).toBe('Records/Learner Progress/Grade 7 - Rizal - Science.json');
-    expect(logPathFor('a/b:c')).toBe('Records/Learner Progress/a-b-c.json');
+    expect(logPathFor('Grade 7 - Rizal - Science')).toBe('7. Intervention Plans/Learner Progress/Grade 7 - Rizal - Science.json');
+    expect(logPathFor('a/b:c')).toBe('7. Intervention Plans/Learner Progress/a-b-c.json');
     expect(logPathFor('..')).toBeNull();
     expect(logPathFor('')).toBeNull();
   });
@@ -120,7 +120,7 @@ describe('learner log', () => {
   });
 
   it('a long test id survives saving and reading back: recording again still replaces it', () => {
-    const id = `ABC123:${'Lessons/Tests/Grade 7 - Rizal - Science/Quarter 1 Summative Test - Mixtures and Solutions'}`;
+    const id = `ABC123:${'4. Tests/Grade 7 - Rizal - Science/Quarter 1 Summative Test - Mixtures and Solutions'}`;
     let { log } = withTestResult(emptyLog('G7'), { ...test1, id });
     log = parseLog(JSON.stringify(log));
     ({ log } = withTestResult(log, { ...test1, id }));
@@ -155,10 +155,10 @@ describe('robot notes, schedules and the chosen lesson plan template', () => {
   it('keeps a template only when it is a Word file in the KaTuro folder', async () => {
     const { AGENT_RULES: R, cleanValue: clean } = await import('./agentRules.js');
     const rule = R['lesson-plan'].rules.find((r) => r.key === 'template');
-    expect(clean(rule, 'Templates/School DLP.docx')).toBe('Templates/School DLP.docx');
-    expect(clean(rule, 'Templates\\School DLP.docx')).toBe('Templates/School DLP.docx');
+    expect(clean(rule, '2. Lesson Plans/Lessonplan templates/School DLP.docx')).toBe('2. Lesson Plans/Lessonplan templates/School DLP.docx');
+    expect(clean(rule, '2. Lesson Plans\\Lessonplan templates\\School DLP.docx')).toBe('2. Lesson Plans/Lessonplan templates/School DLP.docx');
     expect(clean(rule, '../outside.docx')).toBe('');
-    expect(clean(rule, 'Templates/Plan.xlsx')).toBe('');
+    expect(clean(rule, '2. Lesson Plans/Lessonplan templates/Plan.xlsx')).toBe('');
     expect(clean(rule, 42)).toBe('');
     expect(R['lesson-plan'].rules.some((r) => r.key === 'format')).toBe(false); // "Layout" is gone
   });
@@ -166,12 +166,12 @@ describe('robot notes, schedules and the chosen lesson plan template', () => {
   it('gives the planner the chosen template and each robot\'s notes', async () => {
     const { rulesBrief: brief, robotNotes } = await import('./agentRules.js');
     const stored = {
-      'lesson-plan': { values: { template: 'Templates/School format.docx' }, notes: 'Use simple English.' },
+      'lesson-plan': { values: { template: '2. Lesson Plans/Lessonplan templates/School format.docx' }, notes: 'Use simple English.' },
       'test-maker': { values: {}, notes: '  No "all of the above".  ' },
       intervention: { values: {}, notes: 'not a robot with notes' },
     };
     const text = brief(stored, {});
-    expect(text).toMatch(/use_template with templatePath "Templates\/School format\.docx"/);
+    expect(text).toMatch(/use_template with templatePath "2\. Lesson Plans\/Lessonplan templates\/School format\.docx"/);
     expect(text).toMatch(/notes for the Lesson Plan Maker.*Use simple English\./);
     expect(text).toMatch(/notes for the Test Maker.*No "all of the above"\./);
     expect(text).not.toMatch(/not a robot with notes/);
@@ -181,10 +181,10 @@ describe('robot notes, schedules and the chosen lesson plan template', () => {
 
   it('treats the chosen template as a lesson plan whatever its name', async () => {
     const { applyAgentRules: apply } = await import('./agentRules.js');
-    const stored = { 'lesson-plan': { values: { template: 'Templates/School format.docx', objectives: 2 } } };
-    const out = apply('use_template', { templatePath: 'Templates/School format.docx', instructions: 'Cells, Science 7' }, { stored });
+    const stored = { 'lesson-plan': { values: { template: '2. Lesson Plans/Lessonplan templates/School format.docx', objectives: 2 } } };
+    const out = apply('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/School format.docx', instructions: 'Cells, Science 7' }, { stored });
     expect(out.args.instructions).toMatch(/Write 2 measurable objective/);
-    const other = apply('use_template', { templatePath: 'Templates/Letter.docx', instructions: 'A letter to parents' }, { stored });
+    const other = apply('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/Letter.docx', instructions: 'A letter to parents' }, { stored });
     expect(other.args.instructions).toBe('A letter to parents');
   });
 });
@@ -192,21 +192,21 @@ describe('robot notes, schedules and the chosen lesson plan template', () => {
 describe('the chosen template and the score sheets, end to end', () => {
   it('marks the chosen template as a lesson plan everywhere (name, kind, wiring)', async () => {
     const { isLessonJob, isLessonTemplate, lessonTemplateKind } = await import('./agentRules.js');
-    const stored = { 'lesson-plan': { values: { template: 'Templates/School format.docx' } } };
-    const args = { templatePath: 'Templates/School format.docx', instructions: "Tomorrow's plan for Science 7 on cells" };
+    const stored = { 'lesson-plan': { values: { template: '2. Lesson Plans/Lessonplan templates/School format.docx' } } };
+    const args = { templatePath: '2. Lesson Plans/Lessonplan templates/School format.docx', instructions: "Tomorrow's plan for Science 7 on cells" };
     expect(isLessonJob('use_template', args, stored)).toBe(true);
     expect(isLessonTemplate(args)).toBe(false); // the name alone says nothing…
     expect(lessonTemplateKind({ ...args, asLesson: true })).toBe('dlp'); // …the mark set at plan time does
-    expect(isLessonJob('use_template', { templatePath: 'Templates/Letter.docx', instructions: 'A letter' }, stored)).toBe(false);
+    expect(isLessonJob('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/Letter.docx', instructions: 'A letter' }, stored)).toBe(false);
   });
 
   it('sets aside a chosen template that is gone, and keeps an old "Always the DepEd layout"', async () => {
     const { chosenTemplateIn, rulesBrief: brief, cleanValue: clean, AGENT_RULES: R } = await import('./agentRules.js');
-    const stored = { 'lesson-plan': { values: { template: 'Templates/Old.docx' } } };
-    const gone = chosenTemplateIn(stored, ['Templates/New.docx']);
-    expect(gone.missing).toBe('Templates/Old.docx');
+    const stored = { 'lesson-plan': { values: { template: '2. Lesson Plans/Lessonplan templates/Old.docx' } } };
+    const gone = chosenTemplateIn(stored, ['2. Lesson Plans/Lessonplan templates/New.docx']);
+    expect(gone.missing).toBe('2. Lesson Plans/Lessonplan templates/Old.docx');
     expect(brief(gone.stored, {})).not.toMatch(/Old\.docx/);
-    expect(chosenTemplateIn(stored, ['templates/old.docx']).missing).toBe('');
+    expect(chosenTemplateIn(stored, ['2. lesson plans/lessonplan templates/old.docx']).missing).toBe('');
     expect(brief({ 'lesson-plan': { values: { format: 'deped' } } }, {})).toMatch(/always write_document \(the DepEd layout\)/);
     const rule = R['lesson-plan'].rules.find((r) => r.key === 'template');
     expect(clean(rule, 'C:/Users/x.docx')).toBe('');
@@ -215,15 +215,15 @@ describe('the chosen template and the score sheets, end to end', () => {
   it("puts a test's scores into its class's chosen score sheet", async () => {
     const { applyAgentRules: apply, classOfTestPath, rulesBrief: brief, hasEditableRules } = await import('./agentRules.js');
     const classes = [{ id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' }, { id: 'c2', subject: 'Science', grade: 'Grade 10', section: 'Molave' }];
-    const stored = { 'test-encoder': { values: { sheets: { c1: 'Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx', c2: '../x.xlsx' } } } };
-    const quizPath = 'Tests/Grade 10 - Dao - Science/Quiz 1/KaTuro bubble quiz.json';
+    const stored = { 'test-encoder': { values: { sheets: { c1: '6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx', c2: '../x.xlsx' } } } };
+    const quizPath = '4. Tests/Grade 10 - Dao - Science/Quiz 1/KaTuro bubble quiz.json';
     expect(classOfTestPath(quizPath, classes)).toMatchObject({ id: 'c1' });
     const out = apply('record_quiz_scores', { quizPath }, { stored, classes });
-    expect(out.args.targetPath).toBe('Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
+    expect(out.args.targetPath).toBe('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
     // The teacher's own pick wins; another class (an unsafe path) gets nothing.
-    expect(apply('record_quiz_scores', { quizPath, targetPath: 'Records/X.xlsx' }, { stored, classes }).args.targetPath).toBe('Records/X.xlsx');
-    expect(apply('record_quiz_scores', { quizPath: 'Tests/Grade 10 - Molave - Science/Q/KaTuro bubble quiz.json' }, { stored, classes }).args.targetPath).toBeUndefined();
-    expect(brief(stored, {}, classes)).toMatch(/Scores of Science 10 – Dao go into "Score Sheets\/Grade 10 - Dao - Science\/Grade 10 - Dao Record Sheet\.xlsx"/);
+    expect(apply('record_quiz_scores', { quizPath, targetPath: '6. Score Sheets/X.xlsx' }, { stored, classes }).args.targetPath).toBe('6. Score Sheets/X.xlsx');
+    expect(apply('record_quiz_scores', { quizPath: '4. Tests/Grade 10 - Molave - Science/Q/KaTuro bubble quiz.json' }, { stored, classes }).args.targetPath).toBeUndefined();
+    expect(brief(stored, {}, classes)).toMatch(/Scores of Science 10 – Dao go into "6\. Score Sheets\/Grade 10 - Dao - Science\/Grade 10 - Dao Record Sheet\.xlsx"/);
     expect(hasEditableRules('test-encoder')).toBe(false); // the score sheets are optional: still "Ready"
   });
 });

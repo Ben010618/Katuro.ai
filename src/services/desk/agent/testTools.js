@@ -8,7 +8,7 @@
  *         of the class record), KaTuro bubble quiz.json (the manifest: class, record file and column),
  *         KaTuro check.json (the key), Photos/
  *
- * Nothing is guessed: the class (a ready E-Class Record in Records), the topic, the number of
+ * Nothing is guessed: the class (a ready E-Class Record in 6. Score Sheets), the topic, the number of
  * items and the record column must be given, or KaTuro asks.
  */
 
@@ -156,7 +156,7 @@ export const TEST_TOOLS = {
       if (!isClassRecordPath(recordPath)) {
         throw needsInfo(records.length
           ? `Which class is this test for? Your class records: ${records.slice(0, 6).map(classNameOfRecord).join('; ')}.`
-          : 'Which class is this test for? Set up the class record first (Records/Grade 7 - Rizal - Science.xlsx): tell me the grade, section and subject, and attach your class list.');
+          : 'Which class is this test for? Set up the class record first (6. Score Sheets/Grade 7 - Rizal - Science.xlsx): tell me the grade, section and subject, and attach your class list.');
       }
       if (!clean(topic) && !sourcePaths.length && !focus.length && !fromPlan) throw needsInfo('What topic or lesson should the test cover?');
       const counts = partCounts({ items: Number.isInteger(Number(items)) ? items : 0, choices, tfItems, matchItems, idItems, essayItems, essayPoints });
@@ -173,7 +173,7 @@ export const TEST_TOOLS = {
       // 2. The class record: its learners (for the sheets) and the column the scores go to.
       report(`Reading ${recordPath.split('/').pop()}…`);
       const record = readClassRecord(await ctx.readParsed(recordPath));
-      if (record.error) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} Tests are made for a class with a DepEd E-Class Record in Records.`);
+      if (record.error) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} Tests are made for a class with a DepEd E-Class Record in 6. Score Sheets.`);
       if (!record.ready) throw needsInfo(readinessText(recordPath.split('/').pop(), checkClassList(record.learners)));
       const choicesText = record.columns.filter((c) => c.component !== 'qa' || c.n === 1).slice(0, 25).map(columnLabelOf);
       const key = columnKeyFrom(column);
@@ -289,7 +289,7 @@ export const TEST_TOOLS = {
         signatures: teacherSignatures(ctx),
       });
       // Chosen against the disk and held, so two tests made at once never share a folder.
-      // In the class's week folder when the Test Maker's rules say so (Lessons/Math 7/Term 2 Week 3/Test - <title>).
+      // In the class's week folder when the Test Maker's rules say so (1. Learning Materials/Learning Materials/Math 7/Term 2 Week 3/Test - <title>).
       const folder = await B.claimQuizFolder(quiz, { home: Boolean(ctx.katuroHome), exists: (p) => ctx.exists(p), base: clean(testsFolder) });
       let paperFile;
       let keyFile;

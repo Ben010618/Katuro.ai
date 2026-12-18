@@ -6,7 +6,7 @@ import { carryPins } from './explorerPins';
 
 const desk = () => (typeof window !== 'undefined' ? window.katuroDeskApi : undefined);
 
-/** Settings → Documents: where the KaTuro folder (Records and Lessons) is, and moving it. */
+/** Settings → Documents: where the KaTuro folder (the numbered folders 1 to 7) is, and moving it. */
 export default function DeskHomeFolderSettings() {
   const api = desk();
   const [home, setHome] = useState('');
@@ -51,7 +51,7 @@ export default function DeskHomeFolderSettings() {
     <section>
       <h3 className="text-xs font-bold text-gray-800 mb-0.5">KaTuro folder location</h3>
       <p className="text-[11px] text-gray-500 mb-2">
-        Your Records and Lessons folders live here. The KaTuro App and your backups use this folder too.
+        Your numbered folders, 1. Learning Materials to 7. Intervention Plans, live here. The KaTuro App and your backups use this folder too.
       </p>
       <p className="text-[11px] text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 mb-2 break-all" data-testid="home-path">{home || '…'}</p>
       <div className="flex flex-wrap gap-2">

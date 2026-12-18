@@ -5,6 +5,7 @@ import { auth } from '../../firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { teacherInfo } from '../../services/teacherInfo';
 import { MAIN_FOLDERS } from '../../services/desk/systemFolders';
+import { LEARNING_DIR } from '../../services/desk/katuroFolders';
 import { parseLinkQr, pairWithDesk, createLinkClient } from '../../services/link/linkClient';
 import { loadLink, saveLink } from '../../services/link/linkStore';
 import { forgetPhoneData, unsentOnPhone } from '../../services/link/phoneData';
@@ -347,11 +348,12 @@ export default function PhoneApp() {
 
   const onListLoaded = useCallback((r) => { setOnline(true); setListing(r); }, []);
   // Where the "+" sends files: this folder when KaTuroDesk allows adding here; from the top,
-  // Lessons (also while KaTuroDesk can't be reached: the files wait on the phone and it checks then).
-  const lessons = listing?.path === '' ? listing.items.find((i) => i.path === 'Lessons') : null;
+  // 1. Learning Materials, where new files wait to be sorted (also while KaTuroDesk can't be
+  // reached: the files wait on the phone and it checks then).
+  const learning = listing?.path === '' ? listing.items.find((i) => i.path === LEARNING_DIR) : null;
   let addTarget = null;
-  if (listing?.path === path) addTarget = path ? (canAdd(listing.access) ? path : null) : (canAdd(lessons?.access) ? 'Lessons' : null);
-  else if (!path && online === false) addTarget = 'Lessons';
+  if (listing?.path === path) addTarget = path ? (canAdd(listing.access) ? path : null) : (canAdd(learning?.access) ? LEARNING_DIR : null);
+  else if (!path && online === false) addTarget = LEARNING_DIR;
   // "Renamed to …", "Moved to …": shown on the Files tab until the next folder or file opens.
   const [filesNote, setFilesNote] = useState('');
 

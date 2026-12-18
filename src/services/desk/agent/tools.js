@@ -42,7 +42,7 @@ function lessonHandoff(spec, files, docType) {
   const lesson = lessonFromSpec(spec, { path: docx?.path || '' });
   if (!lesson) return {};
   const name = docx?.name || 'this lesson plan';
-  return { data: { lesson }, next: `Next: the PowerPoint Maker ("Make slides from ${name}") and the Test Maker ("Make a test for <class> from ${name}") follow its ${lesson.competencies.length ? 'competencies' : 'objectives'}.` };
+  return { data: { lesson }, next: `Next: the Presentation Maker ("Make slides from ${name}") and the Test Maker ("Make a test for <class> from ${name}") follow its ${lesson.competencies.length ? 'competencies' : 'objectives'}.` };
 }
 
 /** Where privacy keys go: KaTuro Outputs is hidden from the phone and the file lists. */
@@ -91,7 +91,7 @@ function savedNote(file, originalName) {
 }
 
 /**
- * A lesson plan's file name says what it is ("DLL_-_Photosynthesis.docx"), so the PowerPoint Maker
+ * A lesson plan's file name says what it is ("DLL_-_Photosynthesis.docx"), so the Presentation Maker
  * and Test Maker find the newest one in the Lesson Plan Maker's folder on a later day.
  * kind: 'dll' | 'dlp' (other documents keep their title).
  */
@@ -551,7 +551,7 @@ export const TOOLS = {
 
   make_slides: {
     label: 'Make slides',
-    description: 'The PowerPoint Maker: create a PowerPoint (.pptx) lesson presentation, optionally from workspace files. From a lesson plan (DLL/DLP): lessonPath = that file (or make it depend on the write_document task that writes the lesson); the slides follow its objectives and parts in order. animation: "fade" (default: slides fade in), "bullets" (also each bullet appears on a click, when the teacher asks for animation or one by one) or "none".',
+    description: 'The Presentation Maker: create a PowerPoint (.pptx) lesson presentation, optionally from workspace files. From a lesson plan (DLL/DLP): lessonPath = that file (or make it depend on the write_document task that writes the lesson); the slides follow its objectives and parts in order. animation: "fade" (default: slides fade in), "bullets" (also each bullet appears on a click, when the teacher asks for animation or one by one) or "none".',
     args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "lessonPath"?: string, "slideCount"?: number, "gradeLevel"?: string, "subject"?: string, "animation"?: "fade"|"bullets"|"none", "handout"?: boolean (also a printable handout, 3 slides per page) }',
     async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation: asked = 'fade', handout = false }, ctx, report, deps) {
       const animation = ['fade', 'bullets', 'none'].includes(asked) ? asked : 'fade';
@@ -597,7 +597,7 @@ export const TOOLS = {
       const file = await ctx.saveOutput(`${slug(spec.title)}.pptx`, await buildPptx(spec, { animation }), 'pptx');
       const moving = animation === 'bullets' ? ', slides fade in and bullets appear one by one' : animation === 'none' ? '' : ', slides fade in';
       const artifacts = [{ type: 'slides', title: spec.title, subtitle: file.name, spec, files: [file], editable: false }];
-      // The PowerPoint Maker's rule "also make a printable handout": 3 slides per page, lines for notes.
+      // The Presentation Maker's rule "also make a printable handout": 3 slides per page, lines for notes.
       let handoutLine = '';
       const warnings = [...(checkedSlides.warnings || [])];
       if (handout === true) {
@@ -1075,11 +1075,11 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   encode_scores: {
     label: 'Type scores into my file',
-    description: "Type scores from a source (score sheet, extracted table, or analysis) into the teacher's OWN existing Excel file (e.g. their e-Class Record) by matching learner names, keeping all their formatting and formulas. Safe-edit SOP: a backup of the file is always saved in KaTuro Backups first; a file in Lessons or Records is then changed itself, a file elsewhere gets the scores in a working copy <name> (KaTuro edit).xlsx.",
+    description: "Type scores from a source (score sheet, extracted table, or analysis) into the teacher's OWN existing Excel file (e.g. their e-Class Record) by matching learner names, keeping all their formatting and formulas. Safe-edit SOP: a backup of the file is always saved in KaTuro Backups first; a file in the KaTuro folder is then changed itself, a file elsewhere gets the scores in a working copy <name> (KaTuro edit).xlsx.",
     args: '{ "sourcePath": string, "targetPath": string, "targetColumn": string (column letter or header text, e.g. "F" or "WW3"), "sheetName"?: string, "nameColumn"?: string, "startRow"?: number, "overwrite"?: boolean }',
     async run({ sourcePath, targetPath, targetColumn, sheetName, nameColumn, startRow, overwrite = false }, ctx, report) {
       if (!targetColumn) throw new Error('Tell me which column to fill (e.g. "column F" or "WW3").');
-      // A class record in Records/ must be ready first (full names + LRNs), see records/classRecords.js.
+      // A class record in 6. Score Sheets/ must be ready first (full names + LRNs), see records/classRecords.js.
       const { requireReadyClassRecord } = await import('./understandTools.js');
       await requireReadyClassRecord(targetPath, ctx);
       report(`Reading scores from ${sourcePath}…`);
@@ -1140,7 +1140,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   edit_slides: {
     label: 'Edit slides',
-    description: "Edit the teacher's OWN PowerPoint deck (.pptx) in place: fix spelling and grammar (fixTypos), change the words as the teacher says (instructions, e.g. \"update the dates to SY 2026-2027\", \"change Quarter to Term\"), and/or restyle it to a school template deck (templatePath: its colours, fonts and background). Layout, pictures and formatting stay. Shows every change. A backup is saved first; then the deck itself is changed (Lessons, Records) or an edited copy (other folders).",
+    description: "Edit the teacher's OWN PowerPoint deck (.pptx) in place: fix spelling and grammar (fixTypos), change the words as the teacher says (instructions, e.g. \"update the dates to SY 2026-2027\", \"change Quarter to Term\"), and/or restyle it to a school template deck (templatePath: its colours, fonts and background). Layout, pictures and formatting stay. Shows every change. A backup is saved first; then the deck itself is changed (in the KaTuro folder) or an edited copy (other folders).",
     args: '{ "path": string, "fixTypos"?: boolean, "instructions"?: string, "templatePath"?: string }',
     async run({ path, fixTypos = false, instructions = '', templatePath }, ctx, report) {
       if (!path || !/\.pptx$/i.test(path)) throw needsInfo(path && /\.ppt$/i.test(path) ? 'This is an old .ppt file. Open it in PowerPoint and Save As .pptx first, then ask me again.' : 'Which PowerPoint deck (.pptx) should I edit?');
@@ -1507,7 +1507,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   deped_format_docx: {
     label: 'DepEd format',
-    description: "Put the teacher's OWN Word file in the school print format in one step: paper (the teacher's default paper unless they name one), margins, one font for the whole document (and the body text size when asked), with tables and pictures fitted to the page; optionally the DepEd letterhead (letterhead: true) and the signature block from the teacher profile (signatures: true, or signers given by the teacher). Text and content are not changed. Defaults are KaTuroDesk's DepEd layout (the teacher's default paper, Arial, 0.5\" top/bottom and 0.6\" left/right margins) unless the teacher says otherwise. A backup is saved first; then the file itself is changed (Lessons, Records) or an edited copy (other folders).",
+    description: "Put the teacher's OWN Word file in the school print format in one step: paper (the teacher's default paper unless they name one), margins, one font for the whole document (and the body text size when asked), with tables and pictures fitted to the page; optionally the DepEd letterhead (letterhead: true) and the signature block from the teacher profile (signatures: true, or signers given by the teacher). Text and content are not changed. Defaults are KaTuroDesk's DepEd layout (the teacher's default paper, Arial, 0.5\" top/bottom and 0.6\" left/right margins) unless the teacher says otherwise. A backup is saved first; then the file itself is changed (in the KaTuro folder) or an edited copy (other folders).",
     args: '{ "path": string, "paper"?: "long" | "a4" | "letter" | "legal", "margins"?: number | { "top"?: number, "right"?: number, "bottom"?: number, "left"?: number }, "font"?: string, "size"?: number, "letterhead"?: boolean, "signatures"?: boolean, "signers"?: [{ "label": string, "name": string, "role"?: string }] }',
     async run({ path, paper = getDefaultPaper(), margins, font, size, letterhead = false, signatures = false, signers }, ctx, report) {
       if (!path || !/\.docx$/i.test(path)) throw needsInfo(path && /\.doc$/i.test(path) ? 'This is an old .doc file. Open it in Word and Save As .docx first, then ask me again.' : 'Which Word file (.docx) should I format?');
@@ -1536,7 +1536,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   add_formula_columns: {
     label: 'Add formula columns',
-    description: "Add computed columns to the teacher's OWN Excel grade sheet as real formulas that update when grades change: Remarks (Passed when the grade is 75 or above, DO 15), Descriptor (Advancing/Benchmarking/Connecting/Developing/Emerging), Rank (highest = 1, ties share a rank), and counts of learners passed/failed under the table. Uses the Final Grade / General Average / Quarterly Grade column unless the teacher names one (gradeColumn: heading or column letter). A backup is saved first; then the file itself is changed (Lessons, Records) or an edited copy (other folders). Done by code; nothing is sent to the AI.",
+    description: "Add computed columns to the teacher's OWN Excel grade sheet as real formulas that update when grades change: Remarks (Passed when the grade is 75 or above, DO 15), Descriptor (Advancing/Benchmarking/Connecting/Developing/Emerging), Rank (highest = 1, ties share a rank), and counts of learners passed/failed under the table. Uses the Final Grade / General Average / Quarterly Grade column unless the teacher names one (gradeColumn: heading or column letter). A backup is saved first; then the file itself is changed (in the KaTuro folder) or an edited copy (other folders). Done by code; nothing is sent to the AI.",
     args: '{ "path": string, "columns": ["remarks" | "descriptor" | "rank" | "counts"], "gradeColumn"?: string, "sheet"?: string, "replace"?: boolean }',
     async run({ path, columns = ['remarks'], gradeColumn, sheet, replace = false }, ctx, report) {
       if (!path || !/\.xlsx$|\.xlsm$/i.test(path)) throw needsInfo(path && /\.(xls|csv)$/i.test(path) ? 'Formulas can only be added to an .xlsx file. Open it in Excel and Save As .xlsx first, then ask me again.' : 'Which Excel grade sheet (.xlsx) should I add the columns to?');
@@ -1576,7 +1576,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   place_signature: {
     label: 'Place my e-signature',
-    description: "Place the teacher's OWN saved e-signature (Settings > E-signature) above the teacher's OWN name on the signature lines of a Word (.docx) or PDF file (e.g. under \"Prepared by:\"). It never signs above anyone else's name. Always asks the teacher to confirm first. A backup is saved first; then the file itself is signed (Lessons, Records) or a signed copy (other folders).",
+    description: "Place the teacher's OWN saved e-signature (Settings > E-signature) above the teacher's OWN name on the signature lines of a Word (.docx) or PDF file (e.g. under \"Prepared by:\"). It never signs above anyone else's name. Always asks the teacher to confirm first. A backup is saved first; then the file itself is signed (in the KaTuro folder) or a signed copy (other folders).",
     args: '{ "path": string, "widthInches"?: number }',
     async run({ path, widthInches }, ctx, report) {
       const ext = String(path || '').split('.').pop().toLowerCase();
@@ -1615,7 +1615,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   pdf_page_tools: {
     label: 'PDF page tools',
-    description: "Change the pages of a PDF in one go: remove pages, put pages in a new order, turn pages (90/180/270), add page numbers, a watermark such as \"DRAFT\" or \"SAMPLE\", or a logo image from the folder on every page. Pages are given as \"1,3-5\", \"all\", \"odd\", \"even\" or \"last\" (original page numbers). A backup is saved first; then the file itself is changed (Lessons, Records) or an edited copy (other folders). Done by code; nothing is sent to the AI.",
+    description: "Change the pages of a PDF in one go: remove pages, put pages in a new order, turn pages (90/180/270), add page numbers, a watermark such as \"DRAFT\" or \"SAMPLE\", or a logo image from the folder on every page. Pages are given as \"1,3-5\", \"all\", \"odd\", \"even\" or \"last\" (original page numbers). A backup is saved first; then the file itself is changed (in the KaTuro folder) or an edited copy (other folders). Done by code; nothing is sent to the AI.",
     args: '{ "path": string, "remove"?: string, "order"?: string, "rotate"?: { "pages": string, "degrees": 90 | 180 | 270 }, "pageNumbers"?: { "position"?: "bottom-center" | "bottom-right" | "top-right", "format"?: "Page {n} of {total}" | "{n}", "start"?: number }, "watermark"?: string, "logoPath"?: string, "logoPosition"?: "top-left" | "top-right" | "top-center", "logoWidthInches"?: number }',
     async run({ path, remove, order, rotate, pageNumbers, watermark, logoPath, logoPosition, logoWidthInches }, ctx, report) {
       if (!path || !/\.pdf$/i.test(path)) throw needsInfo('Which PDF should I work on?');
@@ -1775,7 +1775,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   fill_pdf_form: {
     label: 'Fill PDF form',
-    description: "Fill a PDF form: fillable PDFs (form fields, check boxes, choices) and flat PDFs (blanks like \"Name: ______\"), including scanned forms (the blanks are found by reading the page). Values come from what the teacher says (values), the teacher profile (teacher name, school, school ID, district, division, region, position, school year, today's date), or source files (sourcePaths, read by AI; every value is checked against the files). Blanks with no known value are left blank and listed. A backup is saved first; then the form itself is filled (Lessons, Records) or a filled copy (other folders).",
+    description: "Fill a PDF form: fillable PDFs (form fields, check boxes, choices) and flat PDFs (blanks like \"Name: ______\"), including scanned forms (the blanks are found by reading the page). Values come from what the teacher says (values), the teacher profile (teacher name, school, school ID, district, division, region, position, school year, today's date), or source files (sourcePaths, read by AI; every value is checked against the files). Blanks with no known value are left blank and listed. A backup is saved first; then the form itself is filled (in the KaTuro folder) or a filled copy (other folders).",
     args: '{ "path": string, "values"?: { "<label in the form>": "<value>" }, "sourcePaths"?: [string], "instructions"?: string }',
     async run({ path, values = {}, sourcePaths = [], instructions = '' }, ctx, report) {
       if (!path || !/\.pdf$/i.test(path)) throw needsInfo('Which PDF form should I fill?');
@@ -1862,7 +1862,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
 
   fill_word_form: {
     label: 'Fill Word form',
-    description: "Fill the teacher's OWN Word form that has ordinary blanks, no {{placeholders}}: lines like \"Name: ______\", \"Date: ......\", a label alone on its line (\"Section:\"), signature lines with a caption under them, and empty table cells next to a label. Values come from what the teacher says (values), the teacher profile (teacher name, school, school ID, district, division, region, position, school year, today's date), or the source files (sourcePaths, read by AI; every value is checked against the files). Blanks with no known value are left blank and listed. A backup is saved first; then the file itself is changed (Lessons, Records) or an edited copy (other folders).",
+    description: "Fill the teacher's OWN Word form that has ordinary blanks, no {{placeholders}}: lines like \"Name: ______\", \"Date: ......\", a label alone on its line (\"Section:\"), signature lines with a caption under them, and empty table cells next to a label. Values come from what the teacher says (values), the teacher profile (teacher name, school, school ID, district, division, region, position, school year, today's date), or the source files (sourcePaths, read by AI; every value is checked against the files). Blanks with no known value are left blank and listed. A backup is saved first; then the file itself is changed (in the KaTuro folder) or an edited copy (other folders).",
     args: '{ "path": string, "values"?: { "<label in the form>": "<value>" }, "sourcePaths"?: [string], "instructions"?: string }',
     async run({ path, values = {}, sourcePaths = [], instructions = '' }, ctx, report) {
       if (!path || !/\.docx$/i.test(path)) throw needsInfo('Which Word form (.docx) should I fill?');

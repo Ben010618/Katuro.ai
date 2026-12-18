@@ -189,7 +189,7 @@ export async function callDeskLLM({
   maxTokens = 4096,
   temperature = 0.4,
   kind = 'task', // 'plan' | 'task'
-  tier, // 'fast' (flash-lite) | 'standard' | 'power' (PowerPoint Maker: the server's newest pro model, else standard); planner defaults to fast
+  tier, // 'fast' (flash-lite) | 'standard' | 'power' (Presentation Maker: the server's newest pro model, else standard); planner defaults to fast
   onText, // optional: receives the reply text as it streams in
 }) {
   const contents = buildContents({ system, history, prompt, parts });
@@ -255,7 +255,7 @@ export async function callDeskLLM({
         throw new AIUnavailableError('Please sign in to your KaTuro account to use the AI features.', err);
       }
       lastErr = err;
-      // The pro model (PowerPoint Maker) failed or ran out of time, even mid-reply: the one retry
+      // The pro model (Presentation Maker) failed or ran out of time, even mid-reply: the one retry
       // goes to the standard model, so the slides are still made.
       if (effectiveTier === 'power') {
         effectiveTier = 'standard';

@@ -38,52 +38,58 @@ describe('class record file names', () => {
     expect(() => classRecordFileName({ gradeLevel: '7', section: '', subject: 'Math' })).toThrow(/section/);
   });
 
-  it("a robot's work in Records is not a class record (no one records scores into an item analysis)", () => {
-    expect(isClassRecordPath('Records/Grade 7 - Rizal - Science.xlsx')).toBe(true);
-    expect(isClassRecordPath('Records/SY 2025-2026/Grade 7 - Rizal - Science.xlsx')).toBe(true);
+  it('class records are in 6. Score Sheets: not its Class Record Template, not KaTuro\'s work elsewhere (no one records scores into an item analysis)', () => {
+    expect(isClassRecordPath('6. Score Sheets/Grade 7 - Rizal - Science.xlsx')).toBe(true);
+    expect(isClassRecordPath('6. Score Sheets/SY 2025-2026/Grade 7 - Rizal - Science.xlsx')).toBe(true);
     for (const p of [
-      'Checked Papers/Grade 7 - Rizal - Science/Item_Analysis_Quiz_1.xlsx',
-      'Score Sheets/Grade 7 - Rizal - Science/e-Class_Record_Science.xlsx',
-      'intervention plans/Grade 7 - Rizal - Science/Plan.xlsx',
-      'Records/KaTuro Outputs/2026-01-05/Grade_Check.xlsx',
-      'Records/Attendance/Grade 7 - Rizal - Science.xlsx',
+      '5. Checked Papers/Grade 7 - Rizal - Science/Item_Analysis_Quiz_1.xlsx',
+      '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx',
+      '6. score sheets/class record template/My copy.xlsx',
+      '7. Intervention Plans/Grade 7 - Rizal - Science/Plan.xlsx',
+      'Records/Grade 7 - Rizal - Science.xlsx', // the older folder: moved into 6. Score Sheets on start
+      '6. Score Sheets/KaTuro Outputs/2026-01-05/Grade_Check.xlsx',
+      '6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx',
     ]) expect(isClassRecordPath(p)).toBe(false);
   });
 
-  it('files in Lessons and Records of the KaTuro folder are edited in place (after a backup); everything else gets a copy', () => {
+  it('files in the numbered folders of the KaTuro folder are edited in place (after a backup); everything else gets a copy', () => {
     const home = { katuroHome: true };
     for (const p of [
-      'Records/Grade 7 - Rizal - Science.xlsx',
-      'Records/SY 2025-2026/Grade 7 - Rizal - Science.xlsx',
-      'Records/SF2 October.xlsx',
-      'Records/Attendance/Grade 7 - Rizal - Science.xlsx',
-      'Lessons/Week 2/Photosynthesis.docx',
-      'Lessons/Cells.pptx',
-      'Slides/Science 7/Cells.pptx', // the robots' work too
-      'Lessons/Module 1.pdf',
+      '6. Score Sheets/Grade 7 - Rizal - Science.xlsx',
+      '6. Score Sheets/SY 2025-2026/Grade 7 - Rizal - Science.xlsx',
+      '6. Score Sheets/SF2 October.xlsx',
+      '6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx',
+      '1. Learning Materials/Learning Materials/Week 2/Photosynthesis.docx',
+      '1. Learning Materials/Learning Materials/Cells.pptx',
+      '3. Slides/Science 7/Cells.pptx', // the robots' work too
+      '1. Learning Materials/Learning Materials/Module 1.pdf',
+      '1. Learning Materials/Memo 12.docx', // a new file waiting to be sorted
+      '7. Intervention Plans/Grade 7 - Rizal - Science/Plan.docx',
     ]) expect(editsInPlace(p, home)).toBe(true);
     // Another folder the teacher opened (e.g. D:\School\Records\…): never in place.
-    expect(editsInPlace('Records/Grade 7 - Rizal - Science.xlsx', { katuroHome: false })).toBe(false);
-    expect(editsInPlace('Records/Grade 7 - Rizal - Science.xlsx', undefined)).toBe(false);
-    // Macros, an earlier working copy, Templates and the teacher's other folders.
-    expect(editsInPlace('Records/Grade 7 - Rizal - Science.xlsm', home)).toBe(false);
-    expect(editsInPlace('Records/Grade 7 - Rizal - Science (KaTuro edit).xlsx', home)).toBe(false);
-    expect(editsInPlace('Templates/Lesson Plan.docx', home)).toBe(false);
+    expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', { katuroHome: false })).toBe(false);
+    expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', undefined)).toBe(false);
+    // Macros, an earlier working copy, the Lessonplan templates (copied, never edited) and the teacher's other folders.
+    expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science.xlsm', home)).toBe(false);
+    expect(editsInPlace('6. Score Sheets/Grade 7 - Rizal - Science (KaTuro edit).xlsx', home)).toBe(false);
+    expect(editsInPlace('2. Lesson Plans/Lessonplan templates/Lesson Plan.docx', home)).toBe(false);
     expect(editsInPlace('Seminars/Report.docx', home)).toBe(false);
   });
 
   it('reads a class back from its file name', () => {
-    expect(parseClassRecordFileName('Records/Grade 7 - Rizal - Science.xlsx')).toEqual({ gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' });
-    expect(parseClassRecordFileName('Records/my grades.xlsx')).toBeNull();
+    expect(parseClassRecordFileName('6. Score Sheets/Grade 7 - Rizal - Science.xlsx')).toEqual({ gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' });
+    expect(parseClassRecordFileName('6. Score Sheets/my grades.xlsx')).toBeNull();
   });
 
-  it('knows Records, Lessons and the KaTuro folder', () => {
-    expect(isInRecords('Records/Grade 7 - Rizal - Science.xlsx')).toBe(true);
-    expect(isInRecords('records/Old/x.xlsx')).toBe(true);
-    expect(isInRecords('Lessons/Records/x.xlsx')).toBe(false);
+  it('knows 6. Score Sheets and the KaTuro folder', () => {
+    expect(isInRecords('6. Score Sheets/Grade 7 - Rizal - Science.xlsx')).toBe(true);
+    expect(isInRecords('6. score sheets/Old/x.xlsx')).toBe(true);
+    expect(isInRecords('Records/x.xlsx')).toBe(false);
+    expect(isInRecords('1. Learning Materials/Learning Materials/Records/x.xlsx')).toBe(false);
     const dir = (name) => ({ name, path: name, kind: 'directory', children: [] });
-    expect(isKaturoHome([dir('Records'), dir('Lessons'), dir('Seminars')])).toBe(true);
-    expect(isKaturoHome([dir('Records')])).toBe(false);
+    expect(isKaturoHome([dir('6. Score Sheets'), dir('1. Learning Materials'), dir('Seminars')])).toBe(true);
+    expect(isKaturoHome([dir('Records'), dir('Lessons')])).toBe(false);
+    expect(isKaturoHome([dir('6. Score Sheets')])).toBe(false);
   });
 });
 
@@ -133,11 +139,11 @@ describe('readiness: every learner needs a clear full name and a 12-digit LRN', 
 describe('default save places', () => {
   const date = '2026-11-16';
   it('in the KaTuro folder: the robot\'s own folder, by class', () => {
-    expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('Score Sheets');
-    expect(defaultOutputFolder('check_attendance', { home: true, date, className: 'Grade 7 - Rizal - Science' })).toBe('Intervention Plans/Grade 7 - Rizal - Science');
-    expect(defaultOutputFolder('write_document', { home: true, date, className: 'Science 7' })).toBe('Lesson Plans/Science 7');
-    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('Slides/Sci-ence- 7');
-    expect(defaultOutputFolder('analyze_scores', { home: true, date })).toBe('Checked Papers');
+    expect(defaultOutputFolder('make_class_record', { home: true, date })).toBe('6. Score Sheets');
+    expect(defaultOutputFolder('check_attendance', { home: true, date, className: 'Grade 7 - Rizal - Science' })).toBe('7. Intervention Plans/Grade 7 - Rizal - Science');
+    expect(defaultOutputFolder('write_document', { home: true, date, className: 'Science 7' })).toBe('2. Lesson Plans/Science 7');
+    expect(defaultOutputFolder('make_slides', { home: true, date, className: 'Sci/ence: 7' })).toBe('3. Slides/Sci-ence- 7');
+    expect(defaultOutputFolder('analyze_scores', { home: true, date })).toBe('5. Checked Papers');
     // The assistant's own tools have no robot folder.
     expect(defaultOutputFolder('search_files', { home: true, date })).toBe('KaTuro Outputs/2026-11-16');
   });
@@ -200,8 +206,8 @@ const aiAnswers = (obj) => callGeminiProxy.mockImplementation(async () => ({ tex
 
 async function katuroHome(files = {}) {
   const ws = createVirtualWorkspace('KaTuro');
-  ws.handle.saveVirtualFile('Lessons/Week 1.docx', new Uint8Array([1]));
-  ws.handle.saveVirtualFile('Records/.keep', new Uint8Array([1]));
+  ws.handle.saveVirtualFile('1. Learning Materials/Learning Materials/Week 1.docx', new Uint8Array([1]));
+  ws.handle.saveVirtualFile('6. Score Sheets/.keep', new Uint8Array([1]));
   for (const [path, rows] of Object.entries(files)) ws.handle.saveVirtualFile(path, await xlsx(rows));
   ws.files = ws.handle.getFiles();
   return ws;
@@ -211,16 +217,16 @@ const run = (workspace, tool, args) => runDeskAgentTurn({
   prompt: tool, workspace, user: { uid: 'u1' }, autoApprove: true,
   confirmedPlan: { reply: '', tasks: [{ id: 't1', tool, args, label: tool }] },
 });
-const SETUP = { listPath: 'Lessons/SF1 Rizal.xlsx', gradeLevel: '7', section: 'Rizal', subject: 'Science' };
+const SETUP = { listPath: '1. Learning Materials/Learning Materials/SF1 Rizal.xlsx', gradeLevel: '7', section: 'Rizal', subject: 'Science' };
 
 describe('setup_class_record / check_class_record', () => {
-  it('makes "Records/Grade 7 - Rizal - Science.xlsx" from the class list, with names and LRNs', async () => {
-    const workspace = await katuroHome({ 'Lessons/SF1 Rizal.xlsx': LIST_ROWS });
+  it('makes "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" from the class list, with names and LRNs', async () => {
+    const workspace = await katuroHome({ '1. Learning Materials/Learning Materials/SF1 Rizal.xlsx': LIST_ROWS });
     aiAnswers(layout(4));
     const res = await run(workspace, 'setup_class_record', SETUP);
 
     const made = res.createdFiles.find((f) => f.name === 'Grade 7 - Rizal - Science.xlsx');
-    expect(made?.path, res.content).toBe('Records/Grade 7 - Rizal - Science.xlsx');
+    expect(made?.path, res.content).toBe('6. Score Sheets/Grade 7 - Rizal - Science.xlsx');
     expect(res.content).toMatch(/3 learners \(2 male, 1 female\)/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(await readFileBytes(workspace.handle, made.path)));
@@ -237,15 +243,15 @@ describe('setup_class_record / check_class_record', () => {
   });
 
   it('refuses a class list with a missing LRN, and says what to fix', async () => {
-    const workspace = await katuroHome({ 'Lessons/SF1 Rizal.xlsx': [...LIST_ROWS, ['', 'Bautista, Ana M.', 'F']] });
+    const workspace = await katuroHome({ '1. Learning Materials/Learning Materials/SF1 Rizal.xlsx': [...LIST_ROWS, ['', 'Bautista, Ana M.', 'F']] });
     aiAnswers(layout(5));
     const res = await run(workspace, 'setup_class_record', SETUP);
-    expect(res.createdFiles.some((f) => f.path.startsWith('Records/'))).toBe(false);
+    expect(res.createdFiles.some((f) => f.path.startsWith('6. Score Sheets/'))).toBe(false);
     expect(res.content).toMatch(/Bautista, Ana M\. has no LRN/);
   });
 
   it('never replaces a class record that already exists', async () => {
-    const workspace = await katuroHome({ 'Lessons/SF1 Rizal.xlsx': LIST_ROWS, 'Records/Grade 7 - Rizal - Science.xlsx': LIST_ROWS });
+    const workspace = await katuroHome({ '1. Learning Materials/Learning Materials/SF1 Rizal.xlsx': LIST_ROWS, '6. Score Sheets/Grade 7 - Rizal - Science.xlsx': LIST_ROWS });
     aiAnswers(layout(4));
     const res = await run(workspace, 'setup_class_record', SETUP);
     expect(res.content).toMatch(/already exists/);
@@ -253,28 +259,28 @@ describe('setup_class_record / check_class_record', () => {
   });
 
   it('asks for the grade, section and subject when they are missing', async () => {
-    const workspace = await katuroHome({ 'Lessons/SF1 Rizal.xlsx': LIST_ROWS });
-    const res = await run(workspace, 'setup_class_record', { listPath: 'Lessons/SF1 Rizal.xlsx', gradeLevel: '7' });
+    const workspace = await katuroHome({ '1. Learning Materials/Learning Materials/SF1 Rizal.xlsx': LIST_ROWS });
+    const res = await run(workspace, 'setup_class_record', { listPath: '1. Learning Materials/Learning Materials/SF1 Rizal.xlsx', gradeLevel: '7' });
     expect(res.content).toMatch(/section, subject/);
     expect(res.createdFiles).toEqual([]);
   });
 
   it('recording into a class record in Records that is not ready is refused', async () => {
     const workspace = await katuroHome({
-      'Records/Grade 7 - Rizal - Science.xlsx': [['LRN', "Learner's Name", 'Sex'], ['136512340001', 'Dela Cruz, Juan P.', 'M'], ['', 'Reyes, Pedro A.', 'M']],
-      'Lessons/Quiz 1 scores.xlsx': [['Name', 'Score'], ['Dela Cruz, Juan P.', 18], ['Reyes, Pedro A.', 15]],
+      '6. Score Sheets/Grade 7 - Rizal - Science.xlsx': [['LRN', "Learner's Name", 'Sex'], ['136512340001', 'Dela Cruz, Juan P.', 'M'], ['', 'Reyes, Pedro A.', 'M']],
+      '1. Learning Materials/Learning Materials/Quiz 1 scores.xlsx': [['Name', 'Score'], ['Dela Cruz, Juan P.', 18], ['Reyes, Pedro A.', 15]],
     });
     aiAnswers(layout(3, 'class_record'));
-    const res = await run(workspace, 'encode_scores', { sourcePath: 'Lessons/Quiz 1 scores.xlsx', targetPath: 'Records/Grade 7 - Rizal - Science.xlsx', targetColumn: 'C' });
+    const res = await run(workspace, 'encode_scores', { sourcePath: '1. Learning Materials/Learning Materials/Quiz 1 scores.xlsx', targetPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx', targetColumn: 'C' });
     expect(res.content).toMatch(/not ready for recording/);
     expect(res.content).toMatch(/Reyes, Pedro A\. has no LRN/);
     expect(res.createdFiles).toEqual([]);
   });
 
   it('check_class_record reports a ready record', async () => {
-    const workspace = await katuroHome({ 'Records/Grade 7 - Rizal - Science.xlsx': LIST_ROWS });
+    const workspace = await katuroHome({ '6. Score Sheets/Grade 7 - Rizal - Science.xlsx': LIST_ROWS });
     aiAnswers(layout(4, 'class_record'));
-    const res = await run(workspace, 'check_class_record', { path: 'Records/Grade 7 - Rizal - Science.xlsx' });
+    const res = await run(workspace, 'check_class_record', { path: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx' });
     expect(res.content).toMatch(/is ready: 3 learners/);
   });
 
@@ -283,6 +289,6 @@ describe('setup_class_record / check_class_record', () => {
     aiAnswers({ title: 'Seat Plan', sheets: [{ name: 'Seats', columns: [{ header: 'Row' }], rows: [['1']] }] });
     const res = await run(workspace, 'make_spreadsheet', { request: 'a seat plan' });
     expect(res.createdFiles.length, res.content).toBeGreaterThan(0);
-    expect(res.createdFiles.every((f) => f.path.startsWith('Documents/'))).toBe(true);
+    expect(res.createdFiles.every((f) => f.path.startsWith('1. Learning Materials/Learning Materials/'))).toBe(true);
   });
 });

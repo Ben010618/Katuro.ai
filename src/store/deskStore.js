@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { remapPaths, isUnderPath } from '../services/desk/remapPaths';
+import { remapPaths, isUnderPath, movedPaths } from '../services/desk/remapPaths';
+import { newPathOf } from '../services/desk/katuroFolders';
 import { persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 import { quietStorage } from './quietStorage';
@@ -31,6 +32,8 @@ import { createTask, updateTask, recoverInterrupted } from '../services/desk/sch
 import { DEFAULT_SETTINGS as DEFAULT_TEACHING_SETTINGS, pruneFired } from '../services/desk/teaching/teachingDay';
 
 export const IMPORTS_ROOT = 'KaTuro Imports';
+/** The KaTuro folder's layout the saved settings follow: 2 = the numbered folders 1 to 7 (1.35). */
+export const FOLDERS_LAYOUT = 2;
 
 // One background index per app window: reads every file once and caches it on this PC,
 // so the agent never re-parses unchanged files and the planner sees what each file is.
@@ -104,6 +107,8 @@ export const useDeskStore = create(
       // Each robot's rules (KaturoBot Automation → click a robot): { [agentId]: { values, byClass, saved } }.
       agentRules: {},
       assistantFired: {},
+      // The KaTuro folder's layout the saved paths follow (0: older than 1.35, see moveSavedPaths).
+      foldersLayout: 0,
 
       // Conversation Stream
       messages: [INITIAL_WELCOME_MESSAGE],
@@ -262,6 +267,28 @@ export const useDeskStore = create(
         delete sequences[id];
         return { myClasses: s.myClasses.filter((c) => c.id !== id), lessonSequences: sequences };
       }),
+      /**
+       * Once, after KaTuroDesk moved the older folders into the numbered ones (1.35): the paths
+       * saved in the robots' rules (the lesson plan template, each class's score sheet), the lesson
+       * sequences, My classes, and the KaTuro folder's scheduled tasks and prepared lessons follow
+       * the files (katuroFolders.newPathOf). homeId: the KaTuro folder's workspace id (tasks of other
+       * folders are left alone). → true when it ran; later calls change nothing.
+       */
+      moveSavedPaths: (homeId) => {
+        const s = get();
+        if (s.foldersLayout >= FOLDERS_LAYOUT) return false;
+        const ofHome = (x) => Boolean(homeId) && x?.workspaceId === homeId;
+        const prepared = s.preparedLessons && typeof s.preparedLessons === 'object' ? s.preparedLessons : {};
+        set({
+          agentRules: movedPaths(s.agentRules, newPathOf),
+          lessonSequences: movedPaths(s.lessonSequences, newPathOf),
+          myClasses: movedPaths(s.myClasses, newPathOf),
+          scheduledTasks: s.scheduledTasks.map((t) => (ofHome(t) ? movedPaths(t, newPathOf) : t)),
+          preparedLessons: Object.fromEntries(Object.entries(prepared).map(([k, v]) => [k, ofHome(v) ? movedPaths(v, newPathOf) : v])),
+          foldersLayout: FOLDERS_LAYOUT,
+        });
+        return true;
+      },
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
       /** Saves one robot's rules; teachingPatch: its rules that live in My classes' settings. */
@@ -518,6 +545,7 @@ export const useDeskStore = create(
         preparedLessons: state.preparedLessons,
         agentRules: state.agentRules,
         assistantFired: state.assistantFired,
+        foldersLayout: state.foldersLayout,
         // Don't persist native handles or file bytes (not serializable / private)
       }),
     }

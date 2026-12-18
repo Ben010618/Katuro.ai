@@ -13,7 +13,7 @@ const COMPONENT_TITLE = { ww: 'Written Work', pt: 'Performance Tasks', qa: 'Quar
 
 export const Card = ({ children, className = '' }) => <div className={`rounded-xl bg-white p-4 shadow-sm ${className}`}>{children}</div>;
 
-/** The class records in Records (kept on the phone for when KaTuroDesk can't be reached). */
+/** The class records in 6. Score Sheets (kept on the phone for when KaTuroDesk can't be reached). */
 export function ClassList({ client, online, onPick }) {
   const [state, setState] = useState(() => {
     const c = cachedClasses();

@@ -1,5 +1,5 @@
 /**
- * scoreSheet.js — the ready Score Sheet the Test Encoder records into (Score Sheets folder).
+ * scoreSheet.js — the ready Score Sheet the Test Encoder records into (6. Score Sheets › Class Record Template).
  *
  * One sheet: the class's details on top, then No. | LRN | Learner's Name | Sex | Test 1…N | Total | %.
  * The "Highest Possible Score" row holds each test's items; Total and % fill themselves (formulas).
@@ -7,8 +7,9 @@
  * and the Test Encoder puts each checked test's scores into its column (asking first).
  */
 import { toUint8, interop } from './shared.js';
+import { RECORD_TEMPLATE_DIR } from '../katuroFolders.js';
 
-export const SCORE_SHEET_TEMPLATE = 'Score Sheets/Score Sheet Template.xlsx';
+export const SCORE_SHEET_TEMPLATE = `${RECORD_TEMPLATE_DIR}/Score Sheet Template.xlsx`;
 const TESTS = 10;
 const ROWS = 50;
 const HEAD = 6; // the header row

@@ -1,12 +1,13 @@
 /**
  * learnerLog.js — how every learner of a class does on every skill, test after test.
- * One file per class in the teacher's folder (Records/Learner Progress/<class>.json); nothing
+ * One file per class in the teacher's folder (7. Intervention Plans/Learner Progress/<class>.json); nothing
  * leaves the computer. The Test Checker and Test Encoder write to it, the Intervention Teacher
  * and the Dashboard read it.
  * See docs/AGENTS_PLAN.md. Pure code.
  */
+import { PROGRESS_DIR } from '../katuroFolders.js';
 
-export const LOG_DIR = 'Records/Learner Progress';
+export const LOG_DIR = PROGRESS_DIR;
 export const LOG_KIND = 'katuro-learner-log';
 /** A learner below this on a skill needs intervention (decided 2026-12-10). */
 export const MASTERY_THRESHOLD = 75;
@@ -28,7 +29,7 @@ export function safeClassName(className) {
   return clean(className).replace(/[\\/:*?"<>|]+/g, '-').replace(/^\.+|\.+$/g, '').slice(0, 80).trim();
 }
 
-/** The log file of a class ("Grade 7 - Rizal - Science" → Records/Learner Progress/Grade 7 - Rizal - Science.json). */
+/** The log file of a class ("Grade 7 - Rizal - Science" → 7. Intervention Plans/Learner Progress/Grade 7 - Rizal - Science.json). */
 export function logPathFor(className) {
   const name = safeClassName(className);
   return name ? `${LOG_DIR}/${name}.json` : null;

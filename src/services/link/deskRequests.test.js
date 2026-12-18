@@ -17,7 +17,7 @@ const LEARNERS = [
   { name: 'Reyes, Pedro A.', lrn: '136512340002', gender: 'M' },
   { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
 ];
-const RECORD = 'Records/Grade 7 - Rizal - Science.xlsx';
+const RECORD = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
 
 const ecr = (learners = LEARNERS) => buildClassRecordWorkbook({
   meta: { subject: 'Science', gradeSection: 'Grade 7 - Rizal' },
@@ -85,7 +85,7 @@ async function home() {
   const ws = createVirtualWorkspace('KaTuro');
   ws.handle.katuroHome = true; // the KaTuro folder: class records are edited in place
   ws.handle.saveVirtualFile(RECORD, await ecr());
-  ws.handle.saveVirtualFile('Lessons/Week 1.docx', new Uint8Array([1]));
+  ws.handle.saveVirtualFile('1. Learning Materials/Learning Materials/Week 1.docx', new Uint8Array([1]));
   return ws;
 }
 
@@ -122,7 +122,7 @@ describe('KaTuroDesk answering the phone', () => {
     expect(await cellValue(copy2, `D${juanRow}`)).toBe(18);
     expect((await ask('class', { path: RECORD })).columns.find((c) => c.key === 'ww1').filled).toBe(2);
     expect((await ask('classes')).classes).toHaveLength(1);
-    expect(flattenFileTree(ws.handle.getFiles()).filter((f) => f.path.startsWith('Records/')).map((f) => f.path)).toEqual([RECORD]);
+    expect(flattenFileTree(ws.handle.getFiles()).filter((f) => f.path.startsWith('6. Score Sheets/')).map((f) => f.path)).toEqual([RECORD]);
     // Every recording made its own backup.
     expect(flattenFileTree(ws.handle.getFiles()).filter((f) => f.path.startsWith('KaTuro Backups/'))).toHaveLength(2);
   });
@@ -186,7 +186,7 @@ describe('history and undo of phone recordings', () => {
     expect(history[0].cells).toEqual([{ lrn: '136512340001', name: 'Dela Cruz, Juan P.', before: 18, after: 19 }, { lrn: '136512340003', name: 'Santos, Maria L.', before: null, after: 20 }]);
 
     // The test of WW 1 is in the learner log (and another test in WW 2).
-    const LOG = 'Records/Learner Progress/Grade 7 - Rizal - Science.json';
+    const LOG = '7. Intervention Plans/Learner Progress/Grade 7 - Rizal - Science.json';
     const logOf = async () => JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, LOG)));
     ws.handle.saveVirtualFile(LOG, JSON.stringify({ kind: 'katuro-learner-log', version: 1, className: 'Grade 7 - Rizal - Science', learners: {}, tests: [
       { id: 'T1', title: 'Quiz 1', columnKey: 'ww1', skills: ['A'], results: {} }, { id: 'T2', title: 'Quiz 2', columnKey: 'ww2', skills: ['A'], results: {} },
@@ -217,7 +217,7 @@ describe('history and undo of phone recordings', () => {
 });
 
 describe('attendance by tap', () => {
-  const ATT = 'Records/Attendance/Grade 7 - Rizal - Science.xlsx';
+  const ATT = '6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx';
 
   it('makes Records/Attendance/<class>.xlsx, keeps each day, counts absences, warns on 3 in a row; not a class', async () => {
     const ws = await home();

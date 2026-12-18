@@ -6,18 +6,19 @@ import { flattenFileTree } from '../../../services/localFileSystem';
 import { NOTES_MAX, isScoreSheetTemplate } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { makeScoreSheetFor } from '../../../services/desk/records/scoreSheets';
+import { TEMPLATES_DIR, isUnder } from '../../../services/desk/katuroFolders';
 import { TaskEditor, TaskRow } from '../DeskScheduleModal';
 import { emptyDraft, draftFromTask } from '../scheduleDraft';
 
 const shown = (p) => String(p || '').replace(/\//g, ' › ');
 
-/** Files in the KaTuro folder the rule accepts, Templates first, then by name. */
+/** Files in the KaTuro folder the rule accepts, the Lessonplan templates first, then by name. */
 function useFilesFor(accept) {
   const files = useDeskStore((s) => s.workspace?.files);
   return useMemo(() => flattenFileTree(files || [])
     .map((f) => f.path)
     .filter((p) => accept.test(p) && !p.split('/').pop().startsWith('~$') && !/^KaTuro (Backups|Outputs)\//i.test(p))
-    .sort((a, b) => Number(!/^templates\//i.test(a)) - Number(!/^templates\//i.test(b)) || a.localeCompare(b)), [files, accept]);
+    .sort((a, b) => Number(!isUnder(a, TEMPLATES_DIR)) - Number(!isUnder(b, TEMPLATES_DIR)) || a.localeCompare(b)), [files, accept]);
 }
 
 /** A list of the KaTuro folder's files to pick one from (with a search box). */
@@ -161,7 +162,7 @@ const REQUEST_EXAMPLE = {
   'lesson-plan': "e.g. Make next week's DLL for all my classes",
   powerpoint: "e.g. Make the slides for tomorrow's lessons",
   'test-maker': "e.g. Make a 20-item quiz on this week's lesson for Science 7",
-  'test-checker': 'e.g. Sort my scanned papers in Checked Papers › Scans',
+  'test-checker': 'e.g. Sort my scanned papers in 5. Checked Papers › Scans',
   'test-encoder': 'e.g. Put the checked scores into the score sheets',
 };
 

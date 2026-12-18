@@ -6,13 +6,14 @@
  */
 
 import { safeClassName } from './learnerLog.js';
+import { MATERIALS_DIR, LESSON_PLANS_DIR, SLIDES_DIR, TESTS_DIR, CHECKED_DIR, SCORES_DIR, INTERVENTION_DIR } from '../katuroFolders.js';
 
 export const AGENTS = [
   {
     id: 'doc-processing',
-    folder: 'Documents', // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: MATERIALS_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Doc Processing Head', fil: 'Tagaproseso ng Dokumento' },
-    job: 'Sorts your Inbox, finds the deadlines in memos, and reads, converts, fills and packs your school papers.',
+    job: 'Sorts the new files in 1. Learning Materials, finds the deadlines in memos, and reads, converts, fills and packs your school papers.',
     icon: 'FileStack',
     color: '#7c3aed',
     tools: [
@@ -25,7 +26,7 @@ export const AGENTS = [
   },
   {
     id: 'lesson-plan',
-    folder: 'Lesson Plans', // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: LESSON_PLANS_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
     power: 'standard', // the slides and the test follow its lesson plan: the standard model, not lite
     name: { en: 'Lesson Plan Maker', fil: 'Gumagawa ng Banghay-Aralin' },
     job: 'Writes your DLL and lesson plans, aligned with MATATAG, and hands their objectives to the slides and the test.',
@@ -35,8 +36,8 @@ export const AGENTS = [
   },
   {
     id: 'powerpoint',
-    folder: 'Slides', // its outputs' folder in the KaTuro folder, one folder per class inside
-    name: { en: 'PowerPoint Maker', fil: 'Gumagawa ng PowerPoint' },
+    folder: SLIDES_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
+    name: { en: 'Presentation Maker', fil: 'Gumagawa ng Presentasyon' }, // was the PowerPoint Maker (its id stays)
     job: 'Turns your lessons into PowerPoint slides with teacher notes, animations and handouts.',
     icon: 'Presentation',
     color: '#16a34a',
@@ -45,7 +46,7 @@ export const AGENTS = [
   },
   {
     id: 'test-maker',
-    folder: 'Tests', // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: TESTS_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Test Maker', fil: 'Gumagawa ng Pagsusulit' },
     job: 'Makes tests, answer keys and bubble sheets, with a skill from your lesson on every item.',
     icon: 'ClipboardList',
@@ -54,7 +55,7 @@ export const AGENTS = [
   },
   {
     id: 'test-checker',
-    folder: 'Checked Papers', // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: CHECKED_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Test Checker', fil: 'Tagawasto ng Pagsusulit' },
     job: 'Checks answer sheets from photos, suggests essay scores with your rubric, and does the item analysis.',
     icon: 'ScanLine',
@@ -63,7 +64,7 @@ export const AGENTS = [
   },
   {
     id: 'test-encoder',
-    folder: 'Score Sheets', // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: SCORES_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Test Encoder', fil: 'Tagatala ng Iskor' },
     job: 'Puts scores into your E-Class Records, only after you say yes, and checks grades.',
     icon: 'PencilLine',
@@ -76,7 +77,7 @@ export const AGENTS = [
   },
   {
     id: 'intervention',
-    folder: 'Intervention Plans', // its outputs' folder in the KaTuro folder, one folder per class inside
+    folder: INTERVENTION_DIR, // its outputs' folder in the KaTuro folder, one folder per class inside
     name: { en: 'Intervention Teacher', fil: 'Guro sa Interbensyon' },
     job: 'Finds learners below 75% on a skill, plans their intervention, and tracks their progress.',
     icon: 'HeartHandshake',
@@ -103,7 +104,7 @@ export const agentOfTool = (tool) => byTool.get(tool) || null;
 export const agentById = (id) => byId.get(id) || null;
 
 /**
- * AI power per robot (KaturoBot Automation). The PowerPoint Maker gets the most power (tier 'power':
+ * AI power per robot (KaturoBot Automation). The Presentation Maker gets the most power (tier 'power':
  * the server's newest pro model, a longer reply); the Lesson Plan Maker the standard model (the
  * slides and test follow its lesson plan); every other robot works lite and fast (tier 'fast').
  * The assistant's own tools keep their usual model (null).
@@ -127,27 +128,33 @@ export function robotLLMOptions(tool, opts = {}) {
 }
 
 /**
- * Each robot's output folder, named after what is in it (Lesson Plans, Slides, Tests, Checked
- * Papers, Score Sheets, Intervention Plans, Documents), side by side in the KaTuro folder. Inside:
- * one folder per class ("Slides/Science 7"); work with no class stays in the folder itself.
+ * Each robot's output folder, its step of the teaching workflow (1. Learning Materials › Learning
+ * Materials, 2. Lesson Plans, 3. Slides, 4. Tests, 5. Checked Papers, 6. Score Sheets, 7. Intervention
+ * Plans; katuroFolders.js). Inside: one folder per class ("3. Slides/Science 7"); work with no class
+ * stays in the folder itself.
  */
 export const robotFolder = (agent) => (agent ? agent.folder : '');
 export const ROBOT_FOLDERS = AGENTS.map(robotFolder);
-/** The folder a tool's new files go in: "Slides/Science 7", or '' for the assistant's own tools. */
+/** The folder a tool's new files go in: "3. Slides/Science 7", or '' for the assistant's own tools. */
 export function robotFolderOf(tool, className = '') {
   const base = robotFolder(byTool.get(tool));
   const cls = safeClassName(className);
   return base && cls ? `${base}/${cls}` : base;
 }
-/** The class folder a robot's file sits in ("Lesson Plans/Science 7/DLL.docx" → "Science 7"), or ''. */
+/** The class folder a robot's file sits in ("2. Lesson Plans/Science 7/DLL.docx" → "Science 7"), or ''. */
 export function classOfRobotFile(path) {
-  const parts = String(path || '').split('/');
-  return parts.length >= 3 && ROBOT_FOLDERS.some((f) => f.toLowerCase() === parts[0].toLowerCase()) ? parts[1] : '';
+  const p = String(path || '');
+  const folder = ROBOT_FOLDERS.find((f) => p.toLowerCase().startsWith(`${f.toLowerCase()}/`));
+  const rest = folder ? p.slice(folder.length + 1).split('/') : [];
+  return rest.length >= 2 ? rest[0] : '';
 }
-/** True for a path inside a robot's folder (robots' work, not the teacher's own files). */
+/**
+ * True for a path inside a robot's folder (robots' work, not the teacher's own files). Not 1. Learning
+ * Materials › Learning Materials: it holds the teacher's own modules, books and LAS too.
+ */
 export const inRobotFolder = (path) => {
   const p = String(path || '').toLowerCase();
-  return ROBOT_FOLDERS.some((f) => p === f.toLowerCase() || p.startsWith(`${f.toLowerCase()}/`));
+  return ROBOT_FOLDERS.some((f) => f !== MATERIALS_DIR && (p === f.toLowerCase() || p.startsWith(`${f.toLowerCase()}/`)));
 };
 
 /** The agent's name in the teacher's language: "Test Checker", or "Tagawasto ng Pagsusulit" in Filipino. */

@@ -14,6 +14,7 @@ import { readDocument, SUPPORTED_EXTENSIONS } from '../readers/index.js';
 import { detectInSheets } from '../readers/scoreSheet.js';
 import { flattenFileTree, readFileBytes, readerNameFor, BACKUPS_ROOT } from '../../localFileSystem.js';
 import { createIdbStorage } from './storage.js';
+import { newPathOf } from '../katuroFolders.js';
 
 export { createMemoryStorage, createIdbStorage } from './storage.js';
 
@@ -454,11 +455,13 @@ export function createFileIndex({ storage, read = readDocument, readBytes = read
       for (const p of [...summaries.keys()]) if (!entries.has(p)) summaries.delete(p);
       const valid = new Set();
       const stalePaths = [];
+      const moved = [];
       for (const m of metas || []) {
         if (!m || typeof m.path !== 'string' || !String(m.key).startsWith(prefix)) continue;
         const entry = entries.get(m.path);
         if (!entry) {
           stalePaths.push(m.path);
+          if (!m.failed && m.summary) moved.push(m);
           continue;
         }
         const fp = fingerprintOf(entry);
@@ -469,6 +472,20 @@ export function createFileIndex({ storage, read = readDocument, readBytes = read
         } else {
           summaries.delete(m.path);
         }
+      }
+
+      // A file KaTuroDesk moved into the numbered folders (1.35, katuroFolders.newPathOf), unchanged
+      // (same size and time): what was read from it moves with it, so it is not read again.
+      for (const m of moved) {
+        const to = newPathOf(m.path);
+        const entry = to !== m.path ? entries.get(to) : null;
+        if (!entry || valid.has(to) || fingerprintOf(entry) !== m.fingerprint) continue;
+        const body = m.hasDoc ? await safe(() => store.get(docKey(workspaceId, m.path)), null) : null;
+        if (!live()) return;
+        if (body) await safe(() => store.set({ ...body, key: docKey(workspaceId, to) }), false);
+        await safe(() => store.set({ ...m, key: metaKey(workspaceId, to), path: to, hasDoc: Boolean(body) }), false);
+        valid.add(to);
+        summaries.set(to, m.summary);
       }
 
       // Pruning (best-effort): metas and orphan bodies for deleted paths.

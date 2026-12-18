@@ -2,7 +2,7 @@
  * scanSort.js — bubble sheets scanned on a copier or scanner, sorted into their tests.
  *
  * The teacher feeds a stack through the copier (one sheet per page) and saves the PDF (or the
- * pictures) in Checked Papers › Scans, or Checked Papers › a class › Scans. Each page's QR code
+ * pictures) in 5. Checked Papers › Scans, or 5. Checked Papers › a class › Scans. Each page's QR code
  * names its test (KT2:<set>:<nnn>), so the page goes into that test's Photos folder, where the
  * Test Checker reads it like a phone photo. Read on this computer: no AI, no internet.
  * Nothing is lost: a page without a readable code goes to Scans › Not read, and the scanned
@@ -11,13 +11,15 @@
 import jsQR from 'jsqr';
 import { parseSheetCode } from './layout.js';
 import { QUIZ_FILE, PHOTOS_DIR, parseQuiz } from './quiz.js';
+import { CHECKED_DIR, SCANS_DIR } from '../katuroFolders.js';
 
-export const SCANS_FOLDER = 'Checked Papers/Scans';
+export const SCANS_FOLDER = SCANS_DIR;
+const WAITING = new RegExp(`^${CHECKED_DIR.replace(/[.]/g, '[.]')}/(?:[^/]+/)?scans/[^/]+$`, 'i');
 const SCAN_FILE = /\.(pdf|jpe?g|png|heic|heif)$/i;
 
-/** The scanned files waiting: directly in Checked Papers/Scans or Checked Papers/<class>/Scans. */
+/** The scanned files waiting: directly in 5. Checked Papers/Scans or 5. Checked Papers/<class>/Scans. */
 export function waitingScans(paths = []) {
-  return paths.filter((p) => /^checked papers\/(?:[^/]+\/)?scans\/[^/]+$/i.test(p) && SCAN_FILE.test(p) && !p.split('/').pop().startsWith('~$'));
+  return paths.filter((p) => WAITING.test(p) && SCAN_FILE.test(p) && !p.split('/').pop().startsWith('~$'));
 }
 
 /** The QR code on a page (a PDF page's RGBA, or a photo's gray pixels) → its text, or null. */

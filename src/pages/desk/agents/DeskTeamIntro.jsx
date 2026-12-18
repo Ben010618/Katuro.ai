@@ -84,7 +84,7 @@ function Lane({ lane, start, stored, onOpen, onOpenFolder }) {
 const FLOW = [
   [MessageSquarePlus, 'You ask', 'Tell the Doc Processing Head in the chat what you need, and attach your files.'],
   [Bot, 'The robots work', 'Each robot the request needs does its part, one after another (left to right below).'],
-  [FolderOpen, 'The work is saved', 'Each robot saves in its own folder (Lesson Plans, Slides, Tests…), one folder per class.'],
+  [FolderOpen, 'The work is saved', 'Your KaTuro folder follows your teaching, 1 to 7: each robot saves in its own numbered folder (2. Lesson Plans, 3. Slides, 4. Tests…), one folder per class.'],
 ];
 
 /**

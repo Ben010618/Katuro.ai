@@ -270,7 +270,7 @@ function ownKeyError(failed, serverErr) {
 }
 
 // How long the teacher's own model thinks, by job: planning and chat answers fast ('fast' tier),
-// documents with care ('standard', and calls with no tier), the PowerPoint Maker's slides the most.
+// documents with care ('standard', and calls with no tier), the Presentation Maker's slides the most.
 const THINKING_FOR_TIER = { fast: 'low', standard: 'medium', power: 'high' };
 
 export async function callGeminiProxy(opts) {

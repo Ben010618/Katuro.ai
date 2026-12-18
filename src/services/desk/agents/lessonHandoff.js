@@ -1,5 +1,5 @@
 /**
- * lessonHandoff.js — what the Lesson Plan Maker hands to the PowerPoint Maker and the Test Maker:
+ * lessonHandoff.js — what the Lesson Plan Maker hands to the Presentation Maker and the Test Maker:
  * the lesson's title, learning area, grade, competencies and objectives (by code, from the DLL/DLP
  * it just wrote or from a lesson plan file).
  *

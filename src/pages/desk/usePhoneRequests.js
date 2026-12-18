@@ -8,7 +8,7 @@ import { useDeskStore } from '../../store/deskStore';
 /**
  * KaTuroDesk answers the linked phone's requests: class records and bubble quizzes
  * (KaTuro App, Phase 2), and the schedule and the assistant (Phase 4; the agent runs here,
- * as the teacher signed in on KaTuroDesk). Always on the KaTuro folder (Records and Lessons), whatever folder
+ * as the teacher signed in on KaTuroDesk). Always on the KaTuro folder (the numbered folders), whatever folder
  * the teacher has open; when the KaTuro folder is open, its file list refreshes after the
  * phone records scores.
  */
@@ -84,7 +84,7 @@ export function usePhoneRequests({ user, profile } = {}) {
         },
       });
       const offRequests = api.onLinkRequest(({ op, args, device }) => (ASSISTANT_OPS.has(op) ? assistant(op, args) : handler(op, args, device)));
-      // A photo or file the phone sent into Records / Lessons shows up in the folder panel.
+      // A photo or file the phone sent into the KaTuro folder shows up in the folder panel.
       const offFiles = api.onPhoneFileAdded?.(() => refreshIfHome());
       off = () => { offRequests(); offFiles?.(); };
     }).catch((err) => console.warn('Phone requests are off:', err));

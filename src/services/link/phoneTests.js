@@ -10,9 +10,10 @@
  */
 import { parseSheetCode } from '../desk/bubble/layout.js';
 import { finalScores } from '../desk/bubble/quiz.js';
+import { MATERIALS_DIR } from '../desk/katuroFolders.js';
 
 /** Where test papers go when the test is not in the list (as before Tests). */
-export const PAPERS_FOLDER = 'Lessons/Phone Photos/Test papers';
+export const PAPERS_FOLDER = `${MATERIALS_DIR}/Phone Photos/Test papers`;
 export const UPDATE_DESK = 'Update KaTuroDesk to use Tests.';
 
 const OFFLINE = new Set(['UNREACHABLE', 'DESK_STARTING', 'CLOSED']);
@@ -27,7 +28,7 @@ export function newestFirst(tests = []) {
 
 export const testFolder = (test) => test?.folder || String(test?.path || '').split('/').slice(0, -1).join('/');
 export const photosFolder = (test) => `${testFolder(test)}/Photos`;
-/** "Records/Grade 7 - Rizal - Science.xlsx" → "Grade 7 - Rizal - Science" */
+/** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → "Grade 7 - Rizal - Science" */
 export const recordName = (path) => String(path || '').split('/').pop().replace(/\.(xlsx|xlsm)$/i, '');
 
 /**

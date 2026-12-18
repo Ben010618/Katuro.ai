@@ -125,7 +125,7 @@ export default function AgentRulesPanel({ agent, onClose }) {
     setSaved(true);
   };
 
-  // Where the work comes from, as a real path: Lesson Plans › Math 7.
+  // Where the work comes from, as a real path: 2. Lesson Plans › Math 7.
   const sample = classes[0] ? classOf({ subject: classes[0].subject, gradeLevel: classes[0].grade }, classes) : { subject: 'Math', grade: '7' };
   const places = lessonPlaces(sample);
   const exampleFor = (rule) => {

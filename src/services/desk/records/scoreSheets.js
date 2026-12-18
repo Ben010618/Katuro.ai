@@ -1,17 +1,18 @@
 /**
- * scoreSheets.js — the Test Encoder's Score Sheets: the ready template in the Score Sheets folder,
- * and a copy of it for one class.
+ * scoreSheets.js — the Test Encoder's Score Sheets: the ready template in 6. Score Sheets › Class Record
+ * Template, and a copy of it for one class.
  */
 import { SCORE_SHEET_TEMPLATE, buildScoreSheetWorkbook } from '../generators/scoreSheet.js';
 import { fileExists, readFileBytes, writeFileToDirectory } from '../../localFileSystem.js';
 import { interop } from '../generators/shared.js';
+import { SCORES_DIR } from '../katuroFolders.js';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
 const made = new WeakSet(); // the folders whose template was made sure of in this session
 
 /**
- * Puts the ready Score Sheet Template in Score Sheets, once per KaTuro folder on this computer
+ * Puts the ready Score Sheet Template in 6. Score Sheets › Class Record Template, once per KaTuro folder on this computer
  * (never over one that is there; a template the teacher deleted on purpose stays deleted).
  */
 export async function ensureScoreSheetTemplate(handle, { rootPath = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
@@ -32,13 +33,13 @@ export async function ensureScoreSheetTemplate(handle, { rootPath = '', storage 
 const gradeSection = (c) => [c.grade, c.section].map((x) => String(x || '').trim()).filter(Boolean).join(' - ');
 
 /**
- * Where a class's new Score Sheet goes: Score Sheets/<Grade 10 - Dao - Science>/<Grade 10 - Dao Record Sheet>.xlsx
+ * Where a class's new Score Sheet goes: 6. Score Sheets/<Grade 10 - Dao - Science>/<Grade 10 - Dao Record Sheet>.xlsx
  * (the subject in the file name too when the section has more than one class).
  */
 export function scoreSheetPathFor(c, classes = []) {
   const folder = safe(`${gradeSection(c)} - ${c.subject}`);
   const shared = classes.filter((x) => x.id !== c.id && gradeSection(x) === gradeSection(c)).length > 0;
-  return `Score Sheets/${folder}/${safe(`${shared ? `${gradeSection(c)} - ${c.subject}` : gradeSection(c)} Record Sheet`)}.xlsx`;
+  return `${SCORES_DIR}/${folder}/${safe(`${shared ? `${gradeSection(c)} - ${c.subject}` : gradeSection(c)} Record Sheet`)}.xlsx`;
 }
 
 /** A class's own Score Sheet (the template with its grade, section and learning area) → its path. */

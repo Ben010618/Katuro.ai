@@ -1,6 +1,6 @@
 /**
  * attendance.js — attendance taken by tap on the KaTuro App, kept by KaTuroDesk in
- *   Records/Attendance/<class>.xlsx      e.g. Records/Attendance/Grade 7 - Rizal - Science.xlsx
+ *   6. Score Sheets/Attendance/<class>.xlsx      e.g. 6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx
  *
  * One KaTuro-made workbook per class (the class record itself is never restructured):
  *   row 4 on: No. | LRN | Learner | Absences | Lates | one column per school day ("2026-11-16")
@@ -10,13 +10,14 @@
  */
 import { indexToCol } from '../docmap/addr.js';
 import { interop, toUint8 as toU8 } from '../generators/shared.js';
+import { SCORES_DIR, isUnder } from '../katuroFolders.js';
 
 const SHEET = 'Attendance';
 const HEADER_ROW = 3;
 const FIRST_ROW = 4;
 const FIRST_DAY_COL = 6; // F
 export const MARKS = ['P', 'A', 'L', 'E'];
-const ATTENDANCE_DIR = 'Records/Attendance';
+const ATTENDANCE_DIR = `${SCORES_DIR}/Attendance`;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 async function excel() {
@@ -26,19 +27,20 @@ async function excel() {
 const colLetter = (n) => indexToCol(n - 1); // 1-based column number → "F"
 
 /**
- * The attendance file of a class record, mirroring its folder under Records/Attendance, so two
+ * The attendance file of a class record, mirroring its folder under 6. Score Sheets/Attendance, so two
  * classes never share one file:
- *   "Records/Grade 7 - Rizal - Science.xlsx"            → "Records/Attendance/Grade 7 - Rizal - Science.xlsx"
- *   "Records/SY 2025-2026/Grade 7 - Rizal - Science.xlsx" → "Records/Attendance/SY 2025-2026/Grade 7 - Rizal - Science.xlsx"
- *   "Records/Grade 7 - Rizal - Science.xlsm"            → "Records/Attendance/Grade 7 - Rizal - Science (xlsm).xlsx"
+ *   "6. Score Sheets/Grade 7 - Rizal - Science.xlsx"            → "6. Score Sheets/Attendance/Grade 7 - Rizal - Science.xlsx"
+ *   "6. Score Sheets/SY 2025-2026/Grade 7 - Rizal - Science.xlsx" → "6. Score Sheets/Attendance/SY 2025-2026/Grade 7 - Rizal - Science.xlsx"
+ *   "6. Score Sheets/Grade 7 - Rizal - Science.xlsm"            → "6. Score Sheets/Attendance/Grade 7 - Rizal - Science (xlsm).xlsx"
  */
 export function attendancePathFor(recordPath) {
-  const inside = String(recordPath).replace(/\\/g, '/').replace(/^records\//i, '');
+  const p = String(recordPath).replace(/\\/g, '/');
+  const inside = isUnder(p, SCORES_DIR) ? p.slice(SCORES_DIR.length + 1) : p;
   return `${ATTENDANCE_DIR}/${inside.replace(/\.xlsm$/i, ' (xlsm).xlsx')}`;
 }
 
-/** True for files in Records/Attendance (they are not class records). */
-export const isAttendanceFile = (path) => /^records\/attendance\//i.test(String(path || ''));
+/** True for files in 6. Score Sheets/Attendance (they are not class records). */
+export const isAttendanceFile = (path) => isUnder(path, ATTENDANCE_DIR) && String(path || '').replace(/\\/g, '/').replace(/^\/+/, '').length > ATTENDANCE_DIR.length;
 
 const cellText = (v) => {
   if (v === null || v === undefined) return '';

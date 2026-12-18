@@ -167,7 +167,7 @@ describe('model choice', () => {
   });
 });
 
-describe('tier "power" (the KaTuroDesk PowerPoint Maker)', () => {
+describe('tier "power" (the KaTuroDesk Presentation Maker)', () => {
   const withPro = (fn) => async () => {
     MODELS.push('gemini-3.1-pro', 'gemini-3.5-pro');
     try { await fn(); } finally { MODELS.splice(MODELS.indexOf('gemini-3.1-pro'), 2); }

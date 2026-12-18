@@ -35,7 +35,11 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    lesson plan or test). The planner sends only the instructions the request needs. The key's
    answer streams into the chat. Measure before and after.
 2. **Numbered folders.** The layout above on the computer and the phone's folder levels; the move of
-   old folders; robots' folders; PowerPoint Maker → Presentation Maker.
+   old folders; robots' folders; PowerPoint Maker → Presentation Maker. *Built:* `src/services/desk/katuroFolders.js`
+   (names, MOVES, newPathOf) mirrored in `electron/defaultFolders.cjs` (moveOldFolders); the inbox = files
+   loose in 1. Learning Materials; memos and letters go to 1. Learning Materials\School Papers; phone levels of
+   a numbered folder follow its older folders (the lowest), Records' for 6 and 7; settings, pins, the file
+   index, tests' record paths and older phones' paths follow the move.
 3. **DepEd class record.** The Class Record Template follows the DepEd class record layout (written
    work, performance tasks, quarterly assessment, weights by learning area, transmuted grade — the
    current grading order is checked first). A class's record is found by its Grade & Section and

@@ -42,12 +42,13 @@ import {
   readFileBytes,
 } from '../../services/localFileSystem';
 import { ExplorerContextMenu, ExplorerDialog } from './ExplorerMenu';
-import { loadPins, savePins, togglePin, movePins, indexTree } from './explorerPins';
+import { loadPins, loadHomePins, savePins, togglePin, movePins, indexTree } from './explorerPins';
 import { getFileIcon } from './deskFileIcons';
 import { backupDue } from '../../services/desk/backup';
 import { planStatusText, SUBSCRIBE_CONTACT_URL } from '../../services/plans';
 import { teacherInfo } from '../../services/teacherInfo';
 import { MAIN_FOLDERS, SUB_FOLDERS } from '../../services/desk/systemFolders';
+import { TEMPLATES_DIR, isUnder } from '../../services/desk/katuroFolders';
 import AvatarImage from '../../components/AvatarImage';
 
 const isElectron = typeof window !== 'undefined' && Boolean(window.katuroDeskApi);
@@ -243,7 +244,7 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
     setIsRefreshing(false);
   };
 
-  // A new file at a workspace path ("Lessons/Week 2.docx"). Office names get a real blank file.
+  // A new file at a workspace path ("1. Learning Materials/Week 2.docx"). Office names get a real blank file.
   const createFileAt = async (relName) => {
     const name = relName.split('/').pop().includes('.') ? relName : `${relName}.txt`;
     const base = name.split('/').pop();
@@ -294,7 +295,8 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
   };
   const rootPath = workspace?.rootPath;
   const [pinsVersion, setPinsVersion] = useState(0);
-  const pins = useMemo(() => (pinsVersion >= 0 ? loadPins(rootPath) : []), [rootPath, pinsVersion]);
+  const homeFolder = Boolean(workspace?.handle?.katuroHome);
+  const pins = useMemo(() => (pinsVersion >= 0 ? (homeFolder ? loadHomePins : loadPins)(rootPath) : []), [rootPath, pinsVersion, homeFolder]);
   const updatePins = (next) => { savePins(rootPath, next); setPinsVersion((n) => n + 1); };
   const treeFiles = workspace?.files;
   const byPath = useMemo(() => indexTree(treeFiles || []), [treeFiles]);
@@ -325,10 +327,10 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
   const saveAsTemplate = async (item) => {
     try {
       const bytes = await readFileBytes(workspace.handle, item.path);
-      const res = await writeFileToDirectory(workspace.handle, `Templates/${item.name}`, bytes, undefined, { overwrite: false });
+      const res = await writeFileToDirectory(workspace.handle, `${TEMPLATES_DIR}/${item.name}`, bytes, undefined, { overwrite: false });
       await refreshFiles();
-      expandTo('Templates');
-      flash(`Saved in Templates as ${res.name}. Ask me to make a new one from it.`);
+      expandTo(TEMPLATES_DIR);
+      flash(`Saved in Lessonplan templates as ${res.name}. Ask me to make a new one from it.`);
     } catch (err) {
       flash(`Could not save the template: ${err.message}`);
     }
@@ -392,7 +394,7 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
     }
     const folder = isFolderItem(item);
     const locked = isMainFolder(item);
-    const lockedHint = 'Records, Lessons and Templates keep their names: KaTuroDesk and the KaTuro App use them.';
+    const lockedHint = 'The numbered folders (1. Learning Materials to 7. Intervention Plans) and KaTuro\'s folders inside them keep their names: KaTuroDesk and the KaTuro App use them.';
     const isPinned = pins.includes(item.path);
     return [
       ...(folder
@@ -410,7 +412,7 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
               onSelect: () => toggleAttachment(item.path),
             },
             // A Word file becomes a template: KaTuroDesk makes new documents from copies of it.
-            ...(workspace?.handle?.katuroHome && /\.docx$/i.test(item.name) && !item.path.startsWith('Templates/')
+            ...(workspace?.handle?.katuroHome && /\.docx$/i.test(item.name) && !isUnder(item.path, TEMPLATES_DIR)
               ? [{ id: 'template', label: 'Save as template', icon: LayoutTemplate, onSelect: () => saveAsTemplate(item) }]
               : []),
           ]),
@@ -555,7 +557,7 @@ export default function DeskFolderPanel({ user, profile, plan, onCollapse, onOpe
               onClick={handleOpenHome}
               disabled={isOpeningFolder}
               className="px-2 py-1 bg-[#223328] hover:bg-[#2b4133] text-[#b3c9bc] hover:text-white text-[10.5px] font-semibold rounded border border-[#2b3e32] flex items-center gap-1 transition flex-shrink-0 disabled:opacity-50"
-              title="Go back to your KaTuro folder (Records and Lessons)"
+              title="Go back to your KaTuro folder (the numbered folders 1 to 7)"
             >
               <Home size={12} />
               <span>KaTuro</span>

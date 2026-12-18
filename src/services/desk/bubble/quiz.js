@@ -12,6 +12,7 @@
  */
 
 import { safeClassName } from '../agents/learnerLog.js';
+import { TESTS_DIR, newPathOf } from '../katuroFolders.js';
 import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
 import { parseAnswerKey, scoreSheet, hardestItems } from '../generators/answerSheets.js';
 
@@ -24,14 +25,14 @@ export const PHOTO_FILE = /\.(jpe?g|png|webp|heic|heif)$/i;
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const safeName = (s) => clean(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\.+$/, '').slice(0, 60).trim();
 
-/** Tests made in the KaTuro folder: the Tests folder, Tests/<Class name>/<Test title>/. */
-export const TESTS_ROOT = 'Tests';
-// Where older versions put them (KaTuroDesk moves them into Tests; a test still there is found).
-const OLD_TESTS_ROOTS = ['Lessons/Tests', 'Lessons/Test Maker'];
+/** Tests made in the KaTuro folder: 4. Tests/<Class name>/<Test title>/. */
+export const TESTS_ROOT = TESTS_DIR;
+// Where older versions put them (KaTuroDesk moves them into 4. Tests; a test still there is found).
+const OLD_TESTS_ROOTS = ['Tests', 'Lessons/Tests', 'Lessons/Test Maker'];
 
 /**
  * The quiz's folder in the workspace. In the KaTuro folder (home), a quiz for a class
- * ("Grade 7 - Rizal - Science", the class record's name) goes in Tests/<class>/<title>;
+ * ("Grade 7 - Rizal - Science", the class record's name) goes in 4. Tests/<class>/<title>;
  * anywhere else, or without a class, the old Bubble Quizzes/<title> - <section>.
  * base: a folder the teacher named for the test → <base>/Test - <title>.
  */
@@ -163,7 +164,7 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
       blanks,
       learners: learners.map((l, i) => ({ n: i + 1, name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') })),
       ...(setup.listPath ? { listPath: setup.listPath } : {}),
-      // A Test (Tests, or the older Lessons/Tests): its class, and where its scores are recorded.
+      // A Test (4. Tests, or an older place): its class, and where its scores are recorded.
       ...(clean(setup.className) ? { className: clean(setup.className) } : {}),
       ...(setup.recordPath ? { recordPath: setup.recordPath, column: setup.column || null, columnLabel: setup.columnLabel || null } : {}),
       createdAt: now.toISOString(),
@@ -187,6 +188,12 @@ export function parseQuiz(text) {
     if (!parts || parts.reduce((n, p) => n + p.items, 0) !== q.items) return null;
   } else if (q.parts || !CHOICE_SETS[q.choices]) return null;
   if (!Number.isInteger(q.items) || q.items < 1 || q.items > MAX_ITEMS || !Array.isArray(q.learners)) return null;
+  // A Test made before 1.35 names its class record in the older Records folder: where it is now
+  // (6. Score Sheets). Only a Test of the KaTuro folder has a recordPath.
+  if (typeof q.recordPath === 'string' && q.recordPath) {
+    q.recordPath = newPathOf(q.recordPath);
+    if (typeof q.listPath === 'string') q.listPath = newPathOf(q.listPath);
+  }
   return q;
 }
 

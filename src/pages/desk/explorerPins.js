@@ -2,7 +2,8 @@
  * Pinned files and folders in the KaTuroDesk Explorer, kept per open folder on this computer
  * (localStorage; a convenience, nothing breaks without it). Paths are workspace-relative.
  */
-import { remapPaths } from '../../services/desk/remapPaths';
+import { remapPaths, movedPaths } from '../../services/desk/remapPaths';
+import { newPathOf } from '../../services/desk/katuroFolders';
 
 const MAX_PINS = 30;
 const keyFor = (rootPath) => `katuro-desk-pins:${String(rootPath || '').toLowerCase()}`;
@@ -28,6 +29,18 @@ export const togglePin = (pins, path) => (pins.includes(path) ? pins.filter((p) 
 
 /** After a rename (newPath) or delete (null): pins on it or inside it follow or go. */
 export const movePins = (pins, oldPath, newPath) => remapPaths(pins, oldPath, newPath);
+
+/**
+ * The KaTuro folder's pins, following its files into the numbered folders (1.35): a pin on
+ * "Lessons/Week 1.pptx" is now on "1. Learning Materials/Learning Materials/Week 1.pptx". Saved
+ * when anything moved; the same pins otherwise.
+ */
+export function loadHomePins(rootPath) {
+  const pins = loadPins(rootPath);
+  const moved = [...new Set(movedPaths(pins, newPathOf, 'pins'))];
+  if (moved.length !== pins.length || moved.some((p, i) => p !== pins[i])) savePins(rootPath, moved);
+  return moved;
+}
 
 /** The KaTuro folder moved: its pins come along. */
 export function carryPins(fromRoot, toRoot) {

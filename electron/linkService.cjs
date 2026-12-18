@@ -29,6 +29,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const access = require('./phoneAccess.cjs');
+const { newPathOf } = require('./defaultFolders.cjs');
 
 const VERSION = 1;
 const PAIR_MS = 10 * 60 * 1000;
@@ -238,7 +239,7 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
   /** Saves a file from the phone into a folder the phone may add to, never over an existing file. */
   function upload({ folder, name, data } = {}, device) {
     const p = place(folder, device, 'add');
-    if (!p.key) throw refused('Open a folder first, for example Lessons, then send the file there.');
+    if (!p.key) throw refused('Open a folder first, for example 1. Learning Materials, then send the file there.');
     const file = cleanName(name);
     if (!file || !UPLOAD_TYPES.test(file)) throw refused('KaTuro takes documents, pictures, sound and video files only.');
     if (access.badPart(file)) throw refused('Choose another name for this file.');
@@ -337,10 +338,28 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
   }
 
   const LOCAL_OPS = new Set(['hello', 'list', 'read', 'upload', 'rename', 'move', 'replace']);
-  // Tests and bubble quizzes live in folders (Tests/…, older Lessons/Tests/…, Bubble Quizzes/…): the phone's level there applies.
+  // A phone with an older KaTuro App still names the older folders ("Lessons/Phone Photos/…",
+  // "Records/…"): those are now in the numbered folders (1.35). An older folder still there (a file
+  // in it could not move yet) is used as it is.
+  const PATH_ARGS = ['path', 'folder', 'to', 'recordPath', 'quizPath', 'listPath'];
+  const nowAt = (p) => {
+    if (typeof p !== 'string' || p.startsWith(access.OUTSIDE)) return p;
+    const moved = newPathOf(p);
+    if (moved === p) return p;
+    const top = p.replace(/\\/g, '/').replace(/^\/+/, '').split('/')[0];
+    return fs.existsSync(path.join(home(), top)) ? p : moved;
+  };
+  const withNewPaths = (args) => {
+    const out = { ...args };
+    for (const k of PATH_ARGS) if (typeof out[k] === 'string') out[k] = nowAt(out[k]);
+    if (Array.isArray(out.photos)) out.photos = out.photos.map(nowAt);
+    return out;
+  };
+  // Tests and bubble quizzes live in folders (4. Tests/…, Bubble Quizzes/…): the phone's level there applies.
   const TEST_OPS = { quiz: 'view', test: 'view', testKey: 'add', testRecorded: 'add', checkPhotos: 'view', testSheets: 'add', testResults: 'view' };
   const LIST_OPS = { tests: 'tests', quizzes: 'quizzes' };
-  async function handle(op, args, device) {
+  async function handle(op, given, device) {
+    const args = withNewPaths(given || {});
     if (op === 'hello') {
       return { deskId: store.deskId, deskName, version: VERSION, port, addresses: addresses().map((a) => a.address), phone: device.name };
     }
@@ -354,9 +373,9 @@ function createLinkService({ home, storeFile, protect, deskName = 'KaTuroDesk', 
       place(args?.path, device, TEST_OPS[op]);
       if (op === 'checkPhotos') for (const photo of Array.isArray(args?.photos) ? args.photos : []) place(photo, device, 'view');
     }
-    // A new test: made in Tests (Tests/<class>), from a class record this phone may see.
+    // A new test: made in 4. Tests (4. Tests/<class>), from a class record this phone may see.
     if (askDesk && op === 'testCreate') {
-      place('Tests', device, 'add');
+      place('4. Tests', device, 'add');
       place(args?.recordPath, device, 'view');
     }
     if (askDesk && LIST_OPS[op]) {

@@ -12,7 +12,7 @@ import { validateTestJson, columnKeyFrom } from './testTools';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
-const RECORD = 'Records/Grade 7 - Rizal - Science.xlsx';
+const RECORD = '6. Score Sheets/Grade 7 - Rizal - Science.xlsx';
 const LEARNERS = [
   { name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' },
   { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' },
@@ -26,7 +26,7 @@ async function home() {
     meta: { subject: 'Science' }, weights: WEIGHT_PRESETS.scienceMath,
     hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: LEARNERS, withLrn: true,
   }));
-  ws.handle.saveVirtualFile('Lessons/Read me.txt', 'Lessons');
+  ws.handle.saveVirtualFile('1. Learning Materials/Learning Materials/Read me.txt', 'Read me');
   ws.files = ws.handle.getFiles();
   return ws;
 }
@@ -90,7 +90,7 @@ describe('make_test', () => {
     expect(prompts[1]).toMatch(/fix them/);
     expect(prompts.join('')).not.toMatch(/Dela Cruz|Santos/); // the learners never go to the AI
 
-    const folder = 'Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
+    const folder = '4. Tests/Grade 7 - Rizal - Science/Mixtures Quiz';
     const art = res.artifacts.find((a) => a.type === 'files');
     expect(art.files.map((f) => f.path)).toEqual([`${folder}/Mixtures Quiz - Test.docx`, `${folder}/Mixtures Quiz - Answer Key.docx`, `${folder}/Mixtures Quiz - Bubble Sheets.pdf`]);
     const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${QUIZ_FILE}`)));
@@ -125,7 +125,7 @@ describe('make_test', () => {
       confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'make_test', args: args('Mixtures'), label: 'a' }, { id: 't2', tool: 'make_test', args: args('Cells'), label: 'b' }] },
     });
     const folders = res.artifacts.filter((a) => a.type === 'files').map((a) => a.files[0].path.split('/').slice(0, -1).join('/')).sort();
-    expect(folders).toEqual(['Tests/Grade 7 - Rizal - Science/Quiz', 'Tests/Grade 7 - Rizal - Science/Quiz (2)']);
+    expect(folders).toEqual(['4. Tests/Grade 7 - Rizal - Science/Quiz', '4. Tests/Grade 7 - Rizal - Science/Quiz (2)']);
     const keys = [];
     for (const f of folders) keys.push(JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${f}/${CHECK_FILE}`))).keyText);
     expect(keys.sort()).toEqual(['A', 'D']);
@@ -134,8 +134,8 @@ describe('make_test', () => {
   it("the test's own folder wins over a save folder the plan names", async () => {
     const ws = await home();
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Q', items: [item(1)] }) }));
-    const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Q', outputFolder: 'Lessons/Week 3' });
-    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/'))).toEqual(Array(3).fill('Tests/Grade 7 - Rizal - Science/Q'));
+    const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Q', outputFolder: '1. Learning Materials/Learning Materials/Week 3' });
+    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/'))).toEqual(Array(3).fill('4. Tests/Grade 7 - Rizal - Science/Q'));
   });
 
   it('outside the KaTuro folder the test goes in Bubble Quizzes', async () => {

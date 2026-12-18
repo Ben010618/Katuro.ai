@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Camera, CheckCircle2, CloudOff, FileUp, FolderOpen, HardDriveDownload, Loader2, Plus, ScanText, Trash2, X } from 'lucide-react';
 import { canAdd, folderLabel, keptFiles, outbox, sendOutbox, dropFromOutbox, sendOrKeep, shrinkPhoto, pagesToPdf, stampName, sendFiles as sendAll, MAX_SEND } from '../../services/link/phoneFiles';
 import { formatBytes } from '../../utils/bytes';
+import { LEARNING_DIR } from '../../services/desk/katuroFolders';
 
 const Card = ({ children, className = '' }) => <div className={`rounded-xl bg-white p-4 shadow-sm ${className}`}>{children}</div>;
 
@@ -191,7 +192,7 @@ function ScanToPdf({ client, folder, onClose, onSent }) {
 
 /**
  * The "+" on the Files tab: Snap & Send, Scan to PDF, Choose files, into `folder` (the folder
- * being viewed, or Lessons from the top; PhoneApp shows it only where KaTuroDesk allows adding).
+ * being viewed, or 1. Learning Materials from the top; PhoneApp shows it only where KaTuroDesk allows adding).
  */
 export function AddToFolder({ client, folder, onSent }) {
   const [open, setOpen] = useState(false);
@@ -254,7 +255,7 @@ export function AddToFolder({ client, folder, onSent }) {
 
 /**
  * Files shared to KaTuro from another app (Android Share → KaTuro): choose a folder this phone
- * may add to (Lessons first, then the others KaTuroDesk allows, and their folders), then send.
+ * may add to (1. Learning Materials first, then the others KaTuroDesk allows, and their folders), then send.
  */
 const OLD_DESK = 'Update KaTuroDesk on your computer to 1.18.0 to send files from this phone.';
 
@@ -271,7 +272,7 @@ export function SharedFilesSheet({ client, files, onClose, onSent }) {
       .then((r) => {
         if (r.access === undefined) throw Object.assign(new Error(OLD_DESK), { oldDesk: true });
         const tops = r.items.filter((i) => i.kind === 'directory' && canAdd(i.access))
-          .sort((a, b) => (a.path === 'Lessons' ? -1 : b.path === 'Lessons' ? 1 : 0));
+          .sort((a, b) => (a.path === LEARNING_DIR ? -1 : b.path === LEARNING_DIR ? 1 : 0));
         return Promise.all(tops.map((t) => client.list(t.path)
           .then((sub) => [t.path, ...sub.items.filter((i) => i.kind === 'directory' && canAdd(i.access)).map((i) => i.path)])
           .catch(() => [t.path])));
@@ -284,13 +285,13 @@ export function SharedFilesSheet({ client, files, onClose, onSent }) {
         setLoaded(true);
         if (!all.length) setNote('This phone may not add files to any folder. Change it in KaTuroDesk Settings → Phones.');
       })
-      // KaTuroDesk not reachable now: Lessons, kept in the outbox until it is (it checks again then).
+      // KaTuroDesk not reachable now: 1. Learning Materials, kept in the outbox until it is (it checks again then).
       .catch((err) => {
         if (!alive) return;
         setLoaded(true);
         if (err.oldDesk) { setNote(err.message); return; }
-        setFolders(['Lessons']);
-        setFolder((f) => f || 'Lessons');
+        setFolders([LEARNING_DIR]);
+        setFolder((f) => f || LEARNING_DIR);
       });
     return () => { alive = false; };
   }, [client]);

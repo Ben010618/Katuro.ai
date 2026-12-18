@@ -3,10 +3,11 @@
  * the rules it follows, where it saves. The teacher sets them once (KaturoBot Automation → click a robot);
  * every job after that uses them, and what the teacher says in the chat still wins.
  *
- * Each robot saves in its output folder, by class (roster.robotFolderOf): Lesson Plans/Science 7/.
+ * Each robot saves in its output folder, by class (roster.robotFolderOf): 2. Lesson Plans/Science 7/.
  * Pure code: rules in, task arguments out.
  */
-import { LESSONS_DIR, parseClassRecordFileName } from '../records/classRecords.js';
+import { parseClassRecordFileName } from '../records/classRecords.js';
+import { MATERIALS_DIR, TEMPLATES_DIR } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 import { SCORE_SHEET_TEMPLATE } from '../generators/scoreSheet.js';
@@ -26,25 +27,25 @@ const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its folder', t
 export const AGENT_RULES = {
   'doc-processing': {
     info: [
-      { key: 'inbox', type: 'info', label: 'Your Inbox folder', text: 'New papers, memos and forms you drop in Inbox.' },
+      { key: 'inbox', type: 'info', label: 'Your new files', text: 'Papers, memos and forms you drop loose in 1. Learning Materials (not in a folder inside it).' },
     ],
     rules: [
       { key: 'askMove', type: 'locked', label: 'Asks before moving any file', text: 'You see where each file goes first.' },
       { key: 'memoDates', type: 'locked', label: 'Memo deadlines go to your calendar', text: 'After you check the dates it found.' },
     ],
     saves: [
-      { key: 'sorted', type: 'info', label: 'The folder each file belongs in', text: 'Records, Lessons, Templates or your school papers.' },
+      { key: 'sorted', type: 'info', label: 'The folder each file belongs in', text: 'Learning Materials, School Papers, 2. Lesson Plans, 3. Slides, 4. Tests or 6. Score Sheets.' },
       ownFolder('doc-processing'),
     ],
   },
   'lesson-plan': {
     info: [
       { key: 'guide', type: 'info', label: 'Your curriculum guide', text: 'The competencies of each class (import the guide in My classes).' },
-      { key: 'materials', type: 'switch', label: "The class's Materials folder", text: 'Lessons › <class> › Materials, if you keep your books, modules and LAS there.', default: true },
+      { key: 'materials', type: 'switch', label: "The class's Materials folder", text: '1. Learning Materials › Learning Materials › <class> › Materials, if you keep your books, modules and LAS there.', default: true },
     ],
     rules: [
       { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
-      { key: 'template', type: 'file', label: 'Your lesson plan template', text: 'The Word file every lesson plan fills. None chosen: a template in Templates that fits, else the DepEd layout.', accept: /\.docx$/i, default: '' },
+      { key: 'template', type: 'file', label: 'Your lesson plan template', text: 'The Word file every lesson plan fills. None chosen: a template in 2. Lesson Plans › Lessonplan templates that fits, else the DepEd layout.', accept: /\.docx$/i, default: '' },
       { key: 'objectives', type: 'number', label: 'Objectives per lesson', text: 'Measurable, with Bloom\'s verbs.', default: 3, min: 1, max: 5 },
       { key: 'language', type: 'choice', label: 'Language', default: 'subject', options: [['subject', 'By subject (Filipino, AP and EsP in Filipino)'], ['en', 'English'], ['fil', 'Filipino']] },
       { key: 'pdf', type: 'switch', label: 'Also save a PDF', default: false },
@@ -93,7 +94,7 @@ export const AGENT_RULES = {
   'test-checker': {
     info: [
       { key: 'papers', type: 'info', label: 'Bubble sheets, photos and essays', text: 'Scanned with the KaTuro App (it snaps each sheet by itself), or the files in a folder.' },
-      { key: 'scans', type: 'info', label: 'A stack from the copier or scanner', text: 'Scan it into Checked Papers › Scans (PDF, one sheet per page). "Sort my scanned papers" puts each page in its test by its code.' },
+      { key: 'scans', type: 'info', label: 'A stack from the copier or scanner', text: 'Scan it into 5. Checked Papers › Scans (PDF, one sheet per page). "Sort my scanned papers" puts each page in its test by its code.' },
       { key: 'rubric', type: 'info', label: 'Essay rubric', text: 'A rubric file in the essays\' folder, else Content 10 · Organization 5 · Language 5.' },
     ],
     rules: [
@@ -115,13 +116,13 @@ export const AGENT_RULES = {
     ],
     saves: [
       { key: 'sheets', type: 'classFiles', label: "Each class's score sheet", text: 'Browse for the file each class\'s scores go into (e.g. Grade 10 - Dao Record Sheet), or make one from the ready Score Sheet Template. None chosen: you pick one when recording.', accept: /\.xlsx$/i, default: {} },
-      { key: 'record', type: 'info', label: 'Or your E-Class Record in Records' },
+      { key: 'record', type: 'info', label: 'Or your E-Class Record in 6. Score Sheets' },
       ownFolder('test-encoder'),
     ],
   },
   intervention: {
     info: [
-      { key: 'progress', type: 'info', label: 'Learner progress', text: 'Records › Learner Progress: every recorded test, by skill.' },
+      { key: 'progress', type: 'info', label: 'Learner progress', text: '7. Intervention Plans › Learner Progress: every recorded test, by skill.' },
     ],
     rules: [
       { key: 'line', type: 'locked', label: 'Mastery line: 75% per skill' },
@@ -146,7 +147,7 @@ export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => SETUP.
 /** The ready Score Sheet Template (copied for a class, never written into). */
 export const isScoreSheetTemplate = (p) => String(p || '').replace(/\\/g, '/').toLowerCase() === SCORE_SHEET_TEMPLATE.toLowerCase();
 
-/** A path in the KaTuro folder of the right kind ("Templates/DLP.docx"), else ''. */
+/** A path in the KaTuro folder of the right kind ("2. Lesson Plans/Lessonplan templates/DLP.docx"), else ''. */
 function cleanPath(value, accept) {
   const p = typeof value === 'string' ? value.replace(/\\/g, '/').replace(/^\/+/, '').trim() : '';
   return p && !/^[a-z]:/i.test(p) && !p.split('/').includes('..') && accept.test(p) ? p : '';
@@ -234,7 +235,7 @@ export const classFolderName = (cls) => safe(`${cls.subject} ${cls.grade}`);
 
 /** A class's places: the Lesson Plan Maker's folder for it, and the teacher's own Materials folder (read only). */
 export function lessonPlaces(cls) {
-  return { lessons: robotFolderOf('write_document', classFolderName(cls)), materials: `${LESSONS_DIR}/${classFolderName(cls)}/Materials` };
+  return { lessons: robotFolderOf('write_document', classFolderName(cls)), materials: `${MATERIALS_DIR}/${classFolderName(cls)}/Materials` };
 }
 
 /**
@@ -349,7 +350,7 @@ export function applyAgentRules(tool, args = {}, env = {}) {
 }
 
 /**
- * "Grade 7 - Rizal - Science.xlsx" → { gradeLevel, section, subject } (Records' file name), or null.
+ * "Grade 7 - Rizal - Science.xlsx" → { gradeLevel, section, subject } (a class record's file name), or null.
  * The first part must be a grade ("SF2 - October - 2026.xlsx" is not a class).
  */
 const GRADE_PART = /^(grade\s*\d{1,2}|kinder(garten)?)$/i;
@@ -361,7 +362,7 @@ function recordClass(path) {
 const SCORE_TOOLS = new Set(['record_quiz_scores', 'voice_encode_scores', 'encode_scores']);
 
 /**
- * The My classes entry a test belongs to, from its folder ("Tests/Grade 7 - Rizal - Science/Quiz 1/…"),
+ * The My classes entry a test belongs to, from its folder ("4. Tests/Grade 7 - Rizal - Science/Quiz 1/…"),
  * as { id, subject, grade }, or null when it is not one class.
  */
 export function classOfTestPath(path, classes = []) {
@@ -409,7 +410,7 @@ export function rulesBrief(stored = {}, teaching = {}, classes = []) {
   ].filter(Boolean);
   return [
     "The teacher's robot rules (KaturoBot Automation). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
-    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : stored?.['lesson-plan']?.values?.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : "the teacher's template in Templates when one fits (use_template), else write_document"}.`,
+    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : stored?.['lesson-plan']?.values?.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : `the teacher's template in "${TEMPLATES_DIR}" when one fits (use_template), else write_document`}.`,
     `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
     `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,
     ...Object.entries(resolveRules('test-encoder', stored, { teaching }).sheets).map(([id, p]) => {

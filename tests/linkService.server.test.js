@@ -319,7 +319,7 @@ describe('what phones can see (Settings → Phones)', () => {
     expect(levelsOf(top.items)).toEqual({ Lessons: 'add', Records: 'view' });
     expect((await client.list('Lessons')).access).toBe('add');
     const st = service.status();
-    expect(st.folders.map((f) => [f.name, f.kind])).toEqual([['Records', 'home'], ['Lessons', 'home']]);
+    expect(st.folders.map((f) => [f.name, f.kind])).toEqual([['Lessons', 'home'], ['Records', 'home']]);
     expect(st.devices[0].levels).toEqual({ 'home:records': 'view', 'home:lessons': 'add' });
   });
 
@@ -410,6 +410,38 @@ describe('what phones can see (Settings → Phones)', () => {
     // The KaTuro folders themselves and KaTuro Backups stay as they are.
     await expect(client.request('rename', { path: 'Lessons', name: 'X' })).rejects.toBeTruthy();
     expect(() => service.setAccess(id, 'home:katuro backups', 'full')).toThrow(/up to "view"/);
+  });
+});
+
+describe('the numbered folders (1.35) on the phone', () => {
+  const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const levelsOf = (items) => Object.fromEntries(items.map((i) => [i.name, i.access]));
+  async function setupNumbered() {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-link-'));
+    const home = path.join(tmp, 'Katuro Teaching Assistant');
+    for (const name of ['1. Learning Materials/Learning Materials', '2. Lesson Plans', '4. Tests', '6. Score Sheets', '7. Intervention Plans/Learner Progress']) fs.mkdirSync(path.join(home, ...name.split('/')), { recursive: true });
+    fs.writeFileSync(path.join(home, '6. Score Sheets', 'Grade 7 - Rizal - Science.xlsx'), 'class record bytes');
+    service = createLinkService({ account: TEACHER, home: () => home, storeFile: path.join(tmp, 'appdata', 'linked-phones.json'), protect, deskName: "Teacher's laptop", addresses: () => [{ address: '127.0.0.1', name: 'test' }] });
+    await service.start(0);
+    return home;
+  }
+
+  it('lists them 1 to 7; learners\' records are view only, the rest may be added to', async () => {
+    await setupNumbered();
+    const client = createLinkClient((await pairPhone()).link);
+    expect(levelsOf((await client.list('')).items)).toEqual({ '1. Learning Materials': 'add', '2. Lesson Plans': 'add', '4. Tests': 'add', '6. Score Sheets': 'view', '7. Intervention Plans': 'view' });
+    expect(service.status().folders.map((f) => f.name)).toEqual(['1. Learning Materials', '2. Lesson Plans', '4. Tests', '6. Score Sheets', '7. Intervention Plans']);
+  });
+
+  it('a phone with an older KaTuro App still sends to and reads from the older folder names', async () => {
+    const home = await setupNumbered();
+    const client = createLinkClient((await pairPhone()).link);
+    // "Lessons/Phone Photos/…" is now in 1. Learning Materials › Learning Materials; no Lessons folder comes back.
+    expect(await client.upload('Lessons/Phone Photos/Lesson materials', 'Board.jpg', photo)).toMatchObject({ path: '1. Learning Materials/Learning Materials/Phone Photos/Lesson materials/Board.jpg' });
+    expect(fs.existsSync(path.join(home, 'Lessons'))).toBe(false);
+    expect((await client.read('Records/Grade 7 - Rizal - Science.xlsx')).name).toBe('Grade 7 - Rizal - Science.xlsx');
+    // Still view only: the older name gets the new folder's level.
+    await expect(client.upload('Records', 'x.jpg', photo)).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * slideMotion.js — the PowerPoint Maker's animations, added to the slides pptxgenjs writes
+ * slideMotion.js — the Presentation Maker's animations, added to the slides pptxgenjs writes
  * (it has no animation support):
  *   "fade"    every slide fades in (a slide transition);
  *   "bullets" also each bullet fades in on a click, one by one (PowerPoint's "Fade" entrance, by paragraph);

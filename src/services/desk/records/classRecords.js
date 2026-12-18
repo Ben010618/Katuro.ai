@@ -1,8 +1,8 @@
 /**
- * classRecords.js — the teacher's class records in the KaTuro folder's Records folder.
+ * classRecords.js — the teacher's class records in the KaTuro folder's 6. Score Sheets folder.
  *
  * The rule (decided with the teacher, 2026-11-16):
- *   - one DepEd E-Class Record per class and subject: "Records/Grade 7 - Rizal - Science.xlsx"
+ *   - one DepEd E-Class Record per class and subject: "6. Score Sheets/Grade 7 - Rizal - Science.xlsx"
  *   - a class record is PREPARED FIRST (the teacher types the learners, or KaTuroDesk fills
  *     them in from the teacher's class list), and only then is anything recorded in it
  *   - READY = every learner has a clear full name AND a 12-digit LRN, with no duplicate
@@ -13,10 +13,11 @@
  */
 import { robotFolderOf } from '../agents/roster.js';
 import { normalizeLearnerName } from '../generators/fillTemplates.js';
+import { LEARNING_DIR, SCORES_DIR, RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
 
-export const RECORDS_DIR = 'Records';
-export const LESSONS_DIR = 'Lessons';
-const MAIN_DIRS = Object.freeze([RECORDS_DIR, LESSONS_DIR]);
+/** Where the class records are (the ready Class Record Template inside is copied, never recorded into). */
+export const RECORDS_DIR = SCORES_DIR;
+const MAIN_DIRS = Object.freeze([LEARNING_DIR, SCORES_DIR]);
 
 const BAD_FILE_CHARS = /[\\/:*?"<>|]+/g;
 const tidy = (s) => String(s ?? '').replace(BAD_FILE_CHARS, ' ').replace(/\s+/g, ' ').trim();
@@ -34,19 +35,19 @@ export function classRecordFileName({ gradeLevel, section, subject } = {}) {
   return `${parts.join(' - ')}.xlsx`;
 }
 
-/** "Records/Grade 7 - Rizal - Science.xlsx" → "Grade 7 - Rizal - Science" (the class's name). */
+/** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → "Grade 7 - Rizal - Science" (the class's name). */
 export const classNameOfRecord = (pathOrName) => String(pathOrName || '').split('/').pop().replace(/\.(xlsx|xlsm)$/i, '');
 
 /**
- * A class record the teacher records into: an Excel file in Records, not an Excel lock file,
- * not KaTuro's own outputs, not an attendance file (the robots' work is outside Records).
+ * A class record the teacher records into: an Excel file in 6. Score Sheets, not in its Class Record
+ * Template folder, not an Excel lock file, not KaTuro's own outputs, not an attendance file.
  */
 export function isClassRecordPath(path) {
   const p = String(path || '').replace(/\\/g, '/');
-  return isInRecords(p) && /\.(xlsx|xlsm)$/i.test(p) && !p.split('/').pop().startsWith('~$') && !/\/KaTuro Outputs\//i.test(p) && !/\/Attendance\//i.test(p);
+  return isInRecords(p) && !isUnder(p, RECORD_TEMPLATE_DIR) && /\.(xlsx|xlsm)$/i.test(p) && !p.split('/').pop().startsWith('~$') && !/\/KaTuro Outputs\//i.test(p) && !/\/Attendance\//i.test(p);
 }
 
-/** "Records/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */
+/** "6. Score Sheets/Grade 7 - Rizal - Science.xlsx" → { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' }, else null. */
 export function parseClassRecordFileName(pathOrName) {
   const name = classNameOfRecord(pathOrName);
   const parts = name.split(' - ').map((p) => p.trim());
@@ -54,12 +55,10 @@ export function parseClassRecordFileName(pathOrName) {
   return { gradeLevel: parts[0], section: parts[1], subject: parts[2] };
 }
 
-/** True for a file directly or deeper inside Records/ (any letter case). */
-const isInTop = (folder) => (path) => String(path || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(`${folder.toLowerCase()}/`);
-export const isInRecords = isInTop(RECORDS_DIR);
-export const isInLessons = isInTop(LESSONS_DIR);
+/** True for a file directly or deeper inside 6. Score Sheets/ (any letter case). */
+export const isInRecords = (path) => String(path || '').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase().startsWith(`${RECORDS_DIR.toLowerCase()}/`);
 
-/** True when the folder tree is the KaTuro home: Records and Lessons at its top. */
+/** True when the folder tree is the KaTuro home: 1. Learning Materials and 6. Score Sheets at its top. */
 export function isKaturoHome(tree = []) {
   const dirs = new Set(tree.filter((e) => e?.kind === 'directory').map((e) => String(e.name).toLowerCase()));
   return MAIN_DIRS.every((d) => dirs.has(d.toLowerCase()));
@@ -67,8 +66,8 @@ export function isKaturoHome(tree = []) {
 
 /**
  * Where a tool's new files go by default (the teacher can still name another folder).
- * In the KaTuro folder: the robot's own folder, by class ("Slides/Science 7",
- * "Checked Papers/Grade 7 - Rizal - Science"). Anywhere else: "KaTuro Outputs/<date>".
+ * In the KaTuro folder: the robot's own folder, by class ("3. Slides/Science 7",
+ * "5. Checked Papers/Grade 7 - Rizal - Science"). Anywhere else: "KaTuro Outputs/<date>".
  */
 export function defaultOutputFolder(toolName, { home = false, outputRoot = 'KaTuro Outputs', date, className = '' } = {}) {
   const robot = home ? robotFolderOf(toolName, className) : '';

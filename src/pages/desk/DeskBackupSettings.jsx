@@ -53,7 +53,7 @@ export default function DeskBackupSettings() {
       <section>
         <h3 className="text-xs font-bold text-gray-800 mb-0.5 flex items-center gap-1.5"><Usb size={14} className="text-emerald-700" /> Back up your KaTuro folder</h3>
         <p className="text-[11px] text-gray-500 mb-3">
-          Copies Records, Lessons and every other folder in your KaTuro folder to a USB drive or another folder you choose. If this computer breaks, your class records are safe on the drive.
+          Copies the numbered folders (1 to 7) and every other folder in your KaTuro folder to a USB drive or another folder you choose. If this computer breaks, your class records are safe on the drive.
         </p>
         <button type="button" onClick={run} disabled={busy} className="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-50">
           {busy ? `Backing up…${progress ? ` ${progress.files} files` : ''}` : 'Back up now to a USB drive or folder'}

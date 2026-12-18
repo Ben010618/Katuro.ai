@@ -46,19 +46,19 @@ describe('the Score Sheets folder', () => {
     const home = createVirtualWorkspace('KaTuro');
     home.handle.katuroHome = true;
     expect(await ensureScoreSheetTemplate(home.handle)).toBe(true);
-    expect(await fileExists(home.handle, 'Score Sheets/Score Sheet Template.xlsx')).toBe(true);
+    expect(await fileExists(home.handle, '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx')).toBe(true);
     const mine = createVirtualWorkspace('KaTuro');
     mine.handle.katuroHome = true;
-    mine.handle.saveVirtualFile('Score Sheets/Score Sheet Template.xlsx', new Uint8Array([1, 2, 3]));
+    mine.handle.saveVirtualFile('6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', new Uint8Array([1, 2, 3]));
     expect(await ensureScoreSheetTemplate(mine.handle)).toBe(false);
-    expect(Array.from(await readFileBytes(mine.handle, 'Score Sheets/Score Sheet Template.xlsx'))).toEqual([1, 2, 3]);
+    expect(Array.from(await readFileBytes(mine.handle, '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx'))).toEqual([1, 2, 3]);
 
     const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
     const daoMath = { id: 'c2', subject: 'Math', grade: 'Grade 10', section: 'Dao' };
-    expect(scoreSheetPathFor(dao, [dao])).toBe('Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
-    expect(scoreSheetPathFor(dao, [dao, daoMath])).toBe('Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao - Science Record Sheet.xlsx');
+    expect(scoreSheetPathFor(dao, [dao])).toBe('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
+    expect(scoreSheetPathFor(dao, [dao, daoMath])).toBe('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao - Science Record Sheet.xlsx');
     const p = await makeScoreSheetFor(home.handle, dao, [dao]);
-    expect(p).toBe('Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
+    expect(p).toBe('6. Score Sheets/Grade 10 - Dao - Science/Grade 10 - Dao Record Sheet.xlsx');
     expect(await makeScoreSheetFor(home.handle, dao, [dao])).toBe(p); // made before: the same file
   });
 });
@@ -97,7 +97,7 @@ describe('the Score Sheet as the teacher changes it', () => {
   it('is never a class\'s sheet itself (it is copied), and a copy keeps the teacher\'s changes', async () => {
     const { AGENT_RULES: R, cleanValue: clean } = await import('../agents/agentRules.js');
     const rule = R['test-encoder'].saves.find((r) => r.key === 'sheets');
-    expect(clean(rule, { c1: 'Score Sheets/Score Sheet Template.xlsx', c2: 'Score Sheets/A/A Record Sheet.xlsx' })).toEqual({ c2: 'Score Sheets/A/A Record Sheet.xlsx' });
+    expect(clean(rule, { c1: '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', c2: '6. Score Sheets/A/A Record Sheet.xlsx' })).toEqual({ c2: '6. Score Sheets/A/A Record Sheet.xlsx' });
     const { createVirtualWorkspace, readFileBytes } = await import('../../localFileSystem');
     const { makeScoreSheetFor } = await import('../records/scoreSheets');
     const home = createVirtualWorkspace('KaTuro');
@@ -105,7 +105,7 @@ describe('the Score Sheet as the teacher changes it', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildScoreSheetWorkbook());
     wb.getWorksheet('Score Sheet').getCell('C2').value = 'Rizal National High School';
-    home.handle.saveVirtualFile('Score Sheets/Score Sheet Template.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
+    home.handle.saveVirtualFile('6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
     const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
     const p = await makeScoreSheetFor(home.handle, dao, [dao]);
     const copy = new ExcelJS.Workbook();
@@ -143,7 +143,7 @@ describe('a class sheet from a template the teacher rearranged', () => {
     ws.getCell('B3').value = '____';
     ws.getCell('C3').value = null;
     ws.getCell('G3').value = 'Subject:';
-    home.handle.saveVirtualFile('Score Sheets/Score Sheet Template.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
+    home.handle.saveVirtualFile('6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
     const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
     const copy = new ExcelJS.Workbook();
     await copy.xlsx.load(await readFileBytes(home.handle, await makeScoreSheetFor(home.handle, dao, [dao])));

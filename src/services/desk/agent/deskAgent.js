@@ -5,7 +5,7 @@
  *     → planner (1 Gemini call, JSON)          — or the offline keyword planner
  *     → task graph (runner.js, 3 at a time)    — READ / THINK / WRITE tools (tools.js)
  *     → outputs saved to "KaTuro Outputs/<date>/" (never overwrites; auto-renames); in the
- *       KaTuro folder: the robot's own folder, by class ("Slides/Science 7/")
+ *       KaTuro folder: the robot's own folder, by class ("3. Slides/Science 7/")
  *     → reply + live checklist + Canvas artifacts
  *
  * Access is controlled by the teacher's plan (Free / Subscription) through the server's daily limits.
@@ -45,6 +45,7 @@ import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
+import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
 import { applyAgentRules, chosenTemplateIn, classFolderOf, isLessonJob, isLessonTemplate, latestLessonPath, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
@@ -222,7 +223,7 @@ export function wireMakers(tasks = [], attachedPaths = [], prompt = '') {
   const known = makers.map((t) => t.args || {}).find((a) => a.subject && a.gradeLevel) || classInText(prompt);
   // References: not a class record or other sheet (data), not a template (it is filled, not read).
   const templates = new Set(tasks.map((t) => t.args?.templatePath).filter(Boolean));
-  const refs = attachedPaths.filter((p) => !/\.(xlsx|xlsm|xls|csv)$/i.test(p) && !/^templates\//i.test(p) && !templates.has(p));
+  const refs = attachedPaths.filter((p) => !/\.(xlsx|xlsm|xls|csv)$/i.test(p) && !isUnder(p, TEMPLATES_DIR) && !templates.has(p));
   for (const t of makers) {
     const a = t.args || (t.args = {});
     if (known && classWork(t) && !a.subject && !a.gradeLevel) Object.assign(a, { subject: known.subject, gradeLevel: known.gradeLevel });
@@ -296,7 +297,6 @@ export async function runDeskAgentTurn({
   const tree = workspace?.files || [];
   const flat = flattenFileTree(tree);
   const today = new Date();
-  // In the KaTuro folder new files go into Lessons (or Records, see runTaskGraph below).
   const home = isKaturoHome(tree) || Boolean(handle?.katuroHome);
   // In the KaTuro folder each robot saves in its own folder, by class (roster.robotFolderOf).
   const outputPlace = (toolName, className = '') => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today), className });
@@ -377,7 +377,7 @@ export async function runDeskAgentTurn({
       createdFiles.push(file);
       return file;
     },
-    /** Safe-edit SOP for changes to an EXISTING teacher file: a backup first, then the file itself (Lessons, Records) or a working clone. */
+    /** Safe-edit SOP for changes to an EXISTING teacher file: a backup first, then the file itself (in the KaTuro folder) or a working clone. */
     async saveWorkingCopy(originalPath, bytes, format) {
       if (!handle) throw new Error('Open a classroom folder first so I can save files.');
       const ext = originalPath.split('.').pop().toLowerCase();
@@ -393,7 +393,7 @@ export async function runDeskAgentTurn({
       const clean = cleanReply(text);
       if (clean) emit({ reply: reply ? `${reply}\n\n${clean}` : clean });
     },
-    /** True when the open folder is the KaTuro folder (Records and Lessons): tests go in Tests. */
+    /** True when the open folder is the KaTuro folder (the numbered folders): tests go in 4. Tests. */
     katuroHome: home,
     /**
      * KaTuro's own data file in a folder KaTuro just made (a test's manifest, its check file):
@@ -617,7 +617,7 @@ export async function runDeskAgentTurn({
           : home ? outputPlace(task.tool, className) : null;
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
-        // Each robot's AI power: lite and fast, more power for the PowerPoint Maker (roster.aiTierOf).
+        // Each robot's AI power: lite and fast, more power for the Presentation Maker (roster.aiTierOf).
         const taskCtx = { ...ctx, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
         if (folder) {
           Object.assign(taskCtx, {

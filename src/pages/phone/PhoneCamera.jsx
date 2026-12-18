@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Camera, CheckCircle2, ClipboardCheck, FileText, Image as ImageIcon, Loader2, PartyPopper, ScanLine, X } from 'lucide-react';
 import { sendFiles } from '../../services/link/phoneFiles';
+import { LEARNING_DIR, MATERIALS_DIR } from '../../services/desk/katuroFolders';
 
-// Where each kind of photo goes on KaTuroDesk. Inside Lessons: KaTuroDesk lets phones add
-// files there by default (Records is view-only unless the teacher changes it).
-const PHOTO_HOME = 'Lessons/Phone Photos';
+// Where each kind of photo goes on KaTuroDesk. Inside 1. Learning Materials: KaTuroDesk lets phones
+// add files there by default (6. Score Sheets is view-only unless the teacher changes it).
+const PHOTO_HOME = `${MATERIALS_DIR}/Phone Photos`;
 const PHOTO_KINDS = [
   { id: 'tests', label: 'Test papers', hint: 'Checked quizzes and tests, essays', folder: 'Test papers', prefix: 'Test paper', icon: ClipboardCheck },
   { id: 'lesson', label: 'Lesson materials', hint: 'Board work, book pages, modules', folder: 'Lesson materials', prefix: 'Lesson', icon: BookOpen },
@@ -16,7 +17,8 @@ const PHOTO_KINDS = [
 /**
  * The camera, one tap away (top of the app and beside the chat box). First: "Check test papers"
  * (KaTuro bubble sheets, or other papers: TestCheck.jsx). Below, other photos: the teacher says
- * what the photo is for; it goes to KaTuroDesk into Lessons › Phone Photos › <kind>: at once, or
+ * what the photo is for; it goes to KaTuroDesk into 1. Learning Materials › Learning Materials ›
+ * Phone Photos › <kind>: at once, or
  * it stays on this phone (the outbox) and goes by itself as soon as the phone is on the same Wi-Fi.
  */
 export default function PhoneCamera({ client, onClose, onCheckTests, onSent }) {
@@ -46,7 +48,7 @@ export default function PhoneCamera({ client, onClose, onCheckTests, onSent }) {
       const res = await sendFiles(client, `${PHOTO_HOME}/${kind.folder}`, files, () => {}, { prefix: kind.prefix });
       setDone((d) => [...d, ...res]);
       const refused = res.find((r) => !r.ok);
-      if (refused) setError(refused.code === 'NOT_ALLOWED' || refused.code === 'NOT_FOUND' ? 'KaTuroDesk does not let this phone add photos to Lessons. On the computer: Settings → Phones → Lessons → View & add. This photo was not kept.' : `The photo could not be saved: ${refused.error}`);
+      if (refused) setError(refused.code === 'NOT_ALLOWED' || refused.code === 'NOT_FOUND' ? `KaTuroDesk does not let this phone add photos to ${LEARNING_DIR}. On the computer: Settings → Phones → ${LEARNING_DIR} → View & add. This photo was not kept.` : `The photo could not be saved: ${refused.error}`);
       onSent?.();
     } finally {
       setBusy(false);
@@ -101,7 +103,7 @@ export default function PhoneCamera({ client, onClose, onCheckTests, onSent }) {
               <div className="nm-in rounded-2xl px-4 py-3 text-sm" role="status">
                 {sent > 0 && <p className="flex items-center gap-2 font-medium text-emerald-800"><CheckCircle2 size={16} /> {sent} sent to KaTuroDesk</p>}
                 {waiting > 0 && <p className="flex items-center gap-2 font-medium text-amber-800"><CheckCircle2 size={16} /> {waiting} saved on this phone: {waiting > 1 ? 'they go' : 'it goes'} to KaTuroDesk by {waiting > 1 ? 'themselves' : 'itself'} on the same Wi-Fi</p>}
-                <p className="nm-muted mt-1 text-xs">{['Lessons', 'Phone Photos', kind.folder].join(' › ')}</p>
+                <p className="nm-muted mt-1 text-xs">{[...PHOTO_HOME.split('/'), kind.folder].join(' › ')}</p>
               </div>
             )}
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

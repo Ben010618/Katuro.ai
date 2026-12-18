@@ -24,12 +24,12 @@ export const FIRST_RUN = [
   {
     target: 'folder',
     title: '1 · Your folder',
-    body: 'Your KaTuro folder is on the left: Records for your class records, Lessons for your own materials, Inbox for papers to sort, and one folder for each kind of work your robots make (Lesson Plans, Slides, Tests…). Right-click any folder or file for more. Everything stays on this computer.',
+    body: 'Your KaTuro folder is on the left and follows your teaching, 1 to 7: 1. Learning Materials (your competencies and materials; new files you drop there are sorted for you), 2. Lesson Plans, 3. Slides, 4. Tests, 5. Checked Papers, 6. Score Sheets (your class records) and 7. Intervention Plans. Right-click any folder or file for more. Everything stays on this computer.',
   },
   {
     target: 'team',
     title: '2 · KaturoBot Automation',
-    body: 'Seven robots do your admin work: the Doc Processing Head, Lesson Plan Maker, PowerPoint Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask the Doc Processing Head in the chat (attach your files): the robots the request needs work one after another, and each saves in its own folder. Click a robot to set its rules.',
+    body: 'Seven robots do your admin work: the Doc Processing Head, Lesson Plan Maker, Presentation Maker, Test Maker, Test Checker, Test Encoder and Intervention Teacher. Ask the Doc Processing Head in the chat (attach your files): the robots the request needs work one after another, and each saves in its own folder. Click a robot to set its rules.',
   },
   {
     target: 'chat',
@@ -65,6 +65,21 @@ export const FIRST_RUN = [
 
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
+  {
+    version: '1.35.0',
+    steps: [
+      {
+        target: 'folder',
+        title: 'Your folders follow your teaching, 1 to 7',
+        body: 'Your KaTuro folder now goes step by step: 1. Learning Materials, 2. Lesson Plans, 3. Slides, 4. Tests, 5. Checked Papers, 6. Score Sheets and 7. Intervention Plans. Everything you had was moved in (Lessons to Learning Materials, your class records to Score Sheets, your templates to Lesson Plans › Lessonplan templates); nothing was deleted. New files you drop loose in 1. Learning Materials are sorted for you.',
+      },
+      {
+        target: 'team',
+        title: 'The Presentation Maker',
+        body: 'The PowerPoint Maker is now the Presentation Maker. It makes your slides the same way, with its rules and notes kept, and saves them in 3. Slides.',
+      },
+    ],
+  },
   {
     version: '1.34.1',
     steps: [

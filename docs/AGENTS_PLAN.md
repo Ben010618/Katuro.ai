@@ -29,8 +29,8 @@ Each agent is named after what it does (decided 2026-12-11), with a Filipino nam
 | # | Agent | Job | Owns (existing tools) | New work |
 |---|---|---|---|---|
 | 6 | **Doc Processing Head** | Reads every incoming file, knows what it is, sends it on; all paperwork | understand_file, scan_to_editable, extract_table, transfer_data, compare_files, edit_file, track_changes, translate_document, deped_format_docx, place_signature, fill_pdf_form, fill_word_form, fill_template, copy_per_learner, submission_pack, convert_to_pdf, PDF tools, hide_learner_details, organize_folder, make_spreadsheet, create_folder, sort_inbox, move_inbox_files, read_memo, add_memo_dates | Inbox folder + sorting; DepEd memo → calendar deadlines (Ask me first) |
-| 1 | **Lesson Plan Maker** (DLL) | Weekly DLL / DLP aligned with MATATAG | write_document, revise_document, use_template | Plan "what comes next" from the schedule and last week's DLL; hand objectives to PowerPoint Maker and Test Maker |
-| 2 | **PowerPoint Maker** | Slides from the DLL, with teacher notes | make_slides, edit_slides, slides_handout | Follow the DLL's parts; animations and transitions |
+| 1 | **Lesson Plan Maker** (DLL) | Weekly DLL / DLP aligned with MATATAG | write_document, revise_document, use_template | Plan "what comes next" from the schedule and last week's DLL; hand objectives to Presentation Maker and Test Maker |
+| 2 | **Presentation Maker** | Slides from the DLL, with teacher notes | make_slides, edit_slides, slides_handout | Follow the DLL's parts; animations and transitions |
 | 3 | **Test Maker** | Tests with TOS, Bloom's levels, bubble sheets | make_test, bubble_quiz | **Skill tag on every item** (Phase 1); take the DLL's objectives |
 | 4 | **Test Checker** | Checks answer sheets, feedback, gaps | check_answer_sheets, analyze_scores, reading_check | Gaps by skill; feedback slip per learner; essay rubric checking |
 | 5 | **Test Encoder** | Scores into class records, reports | setup/check/make_class_record, encode_scores, record_quiz_scores, voice_encode_scores, check_grade_sheets, add_formula_columns, consolidate_files, fill_table_from_files, build_report_cards | Write each recorded test into the learner log |
@@ -44,7 +44,7 @@ my_schedule, add_calendar_event, change_calendar_event.
 
 ```
  Inbox ──► [Doc Processing Head] ── sorts ──► Lesson Plan Maker, Test Maker, Test Encoder, Calendar
- [Lesson Plan Maker] ──objectives──► [PowerPoint Maker]
+ [Lesson Plan Maker] ──objectives──► [Presentation Maker]
     └─────objectives──► [Test Maker] ──test + key + skill tags──┐
  answer sheets (phone / scans) ─────────────────► [Test Checker]
                                                      │ scores + gaps by skill
@@ -73,7 +73,7 @@ my_schedule, add_calendar_event, change_calendar_event.
 **Skill tags.** Every item of a test KaTuro makes carries the learning competency it checks
 (`skills` in `KaTuro bubble quiz.json`, one per item; the answer key shows them too).
 
-**Learner log.** `Records/Learner Progress/<class>.json`, one per class:
+**Learner log.** `7. Intervention Plans/Learner Progress/<class>.json`, one per class:
 
 ```
 { kind: 'katuro-learner-log', version: 1, className,
@@ -107,16 +107,18 @@ replaces it (never counted twice). Code: `src/services/desk/agents/learnerLog.js
 
 ## 7b. The front door (Phase 3)
 
-1. **Sort** (`sort_inbox`): each file directly in `Inbox/` (from the KaTuro App or dropped there) is
-   placed by code, from its name and, when the name says nothing, the start of its text
-   (`organizeFolder.classify`). Memos, letters, certificates and reports go to `Records/School Papers`;
-   class lists, class records, grades, report cards and SF2 attendance to `Records`; DLLs, lesson
-   plans, slides, worksheets, TOS and tests to `Lessons`. Each line names the teammate that takes it
+1. **Sort** (`sort_inbox`): each file lying loose in `1. Learning Materials/` (the inbox since 1.35:
+   from the KaTuro App or dropped there, not in a folder inside it) is placed by code, from its name and,
+   when the name says nothing, the start of its text (`organizeFolder.classify`). Memos, letters,
+   certificates and reports go to `1. Learning Materials/School Papers`; class lists, class records,
+   grades, report cards and SF2 attendance to `6. Score Sheets`; DLLs and lesson plans to
+   `2. Lesson Plans`; slides to `3. Slides`; TOS and tests to `4. Tests`; worksheets to
+   `1. Learning Materials/Learning Materials`. Each line names the teammate that takes it
    next (a memo: read its deadlines; a class list: the Test Maker; a class record: the Test Encoder;
-   attendance: the Intervention Teacher; a lesson plan: the PowerPoint Maker). Nothing moves.
+   attendance: the Intervention Teacher; a lesson plan: the Presentation Maker). Nothing moves.
 2. **Move** (`move_inbox_files`): always asked first (like signing). Only the files the sort placed;
    a taken name becomes "name (2).ext", never overwritten; a file open in Word stays and is reported.
-   Files KaTuro cannot tell stay in the Inbox.
+   Files KaTuro cannot tell stay where they are.
 3. **Memo dates** (`read_memo`): a memo (Word, PDF, photo or scan, read on this computer) → the AI
    lists its dates on the masked text; code keeps only real coming days that the memo's own text has.
    Nothing is added until the teacher says yes; then `add_memo_dates` adds the list the teacher saw
@@ -140,7 +142,7 @@ Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/Des
 
 ## 7d. Hand-offs, slide animations, essays (Phase 5)
 
-- **Lesson Plan Maker → PowerPoint Maker and Test Maker.** A DLL/DLP that `write_document` writes
+- **Lesson Plan Maker → Presentation Maker and Test Maker.** A DLL/DLP that `write_document` writes
   returns its lesson (`data.lesson`: title, learning area, grade, competencies without codes,
   objectives; `agents/lessonHandoff.js`), and the reply names the next steps. In one request
   ("a DLL, then slides and a test") `make_slides` / `make_test` depend on that task and take the
@@ -165,7 +167,7 @@ Code: `src/services/desk/agents/dashboard.js` (pure), `src/pages/desk/agents/Des
 | 2 | The loop: Test Checker → Test Encoder → Intervention Teacher. Recording a test writes the learner log; skills in the test report; the Intervention Teacher's `plan_intervention`; the Test Maker's re-test on chosen skills for chosen learners | **Built** |
 | 3 | the Doc Processing Head's Inbox and DepEd memo → calendar | **Built** |
 | 4 | Dashboard | **Built** |
-| 5 | Lesson Plan Maker → PowerPoint Maker → Test Maker hand-offs; slide animations; essay rubric checking | **Built** |
+| 5 | Lesson Plan Maker → Presentation Maker → Test Maker hand-offs; slide animations; essay rubric checking | **Built** |
 | 6 | Click a robot, set its rules (info sources, rules, save folder); class/week folders; Test Maker parts. See docs/AGENT_RULES_PLAN.md | **Built** |
 
 Every phase ends with the review gate (reviewer agent loop until clean).
@@ -178,4 +180,5 @@ KaturoBot Automation is one straight workflow: the teacher asks the Doc Processi
 each robot saves in its own folder in the KaTuro folder, named after its work: Documents,
 Lesson Plans, Slides, Tests, Checked Papers, Score Sheets, Intervention Plans (one folder per class
 inside). Work from older versions (Lessons/<robot>, Records/<robot>, Lessons/Tests, Interventions)
-is moved in on start, never overwritten. Scheduled tasks stay.
+is moved in on start, never overwritten. Scheduled tasks stay. Since 1.35 these are the numbered
+folders 1 to 7 (docs/NUMBERED_WORKFLOW_PLAN.md, `src/services/desk/katuroFolders.js`).

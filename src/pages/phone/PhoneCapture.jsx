@@ -137,7 +137,7 @@ export function SnapScores({ cls, hps, existing = {}, onDone }) {
 const MARK_STYLE = { P: 'bg-emerald-600 text-white', L: 'bg-amber-500 text-white', A: 'bg-red-600 text-white', E: 'bg-sky-600 text-white' };
 const MARK_LABEL = { P: 'Present', L: 'Late', A: 'Absent', E: 'Excused' };
 
-/** Attendance by tap for one class and day, saved by KaTuroDesk in Records/Attendance. */
+/** Attendance by tap for one class and day, saved by KaTuroDesk in 6. Score Sheets/Attendance. */
 export function AttendanceScreen({ client, cls, onClose }) {
   const [date, setDate] = useState(() => isoDay());
   const [marks, setMarks] = useState({});

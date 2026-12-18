@@ -173,7 +173,7 @@ async function openFolder(selectedPath) {
     canceled: false,
     path: resolved,
     name: path.basename(resolved),
-    // The KaTuro folder: class records in its Records are edited in place (localFileSystem.editsInPlace).
+    // The KaTuro folder: class records in its 6. Score Sheets are edited in place (localFileSystem.editsInPlace).
     isHome: defaultFolders.isHomeFolder(resolved, homePath()),
     files: await readDirectoryRecursive(resolved),
   };
@@ -391,7 +391,7 @@ ipcMain.handle('dialog:selectFolder', async () => {
   return openFolder(result.filePaths[0]);
 });
 
-// The KaTuro home folder (Desktop\Katuro Teaching Assistant with Records, Lessons and Templates, or
+// The KaTuro home folder (Desktop\Katuro Teaching Assistant with the numbered folders 1 to 7, or
 // wherever the teacher moved it), see defaultFolders.cjs.
 const homeSettingsFile = () => path.join(app.getPath('userData'), 'katuro-home.json');
 let homeDir = null;
@@ -418,7 +418,7 @@ ipcMain.handle('workspace:reopenLast', async () => {
   try {
     const { path: lastPath } = JSON.parse(fs.readFileSync(lastFolderFile(), 'utf-8'));
     if (lastPath && fs.existsSync(lastPath) && fs.statSync(lastPath).isDirectory()) {
-      // Records, Lessons and Templates come back if the teacher deleted them from the home folder.
+      // The numbered folders come back if the teacher deleted them from the home folder.
       if (defaultFolders.isHomeFolder(lastPath, homePath())) return openHomeFolder();
       return openFolder(lastPath);
     }
@@ -493,7 +493,7 @@ ipcMain.handle('shell:showItemInFolder', async (_, filePath) => {
   return { success: true };
 });
 
-// Explorer right-click. The KaTuro folder, its Records, Lessons and Templates, and the open folder itself
+// Explorer right-click. The KaTuro folder, its numbered folders 1 to 7, and the open folder itself
 // are never renamed or deleted here (defaultFolders.isProtectedPath).
 const isProtected = (target) => defaultFolders.isProtectedPath(target, { home: homePath(), roots: [...allowedRoots] });
 ipcMain.handle('fs:rename', async (e, filePath, newName) => {
@@ -513,7 +513,7 @@ ipcMain.handle('fs:rename', async (e, filePath, newName) => {
   }
   return { success: true, path: dest };
 });
-// A file into another folder of the open folder (the agent's "sort my Inbox", after the teacher said yes).
+// A file into another folder of the open folder (the agent's "sort my inbox", after the teacher said yes).
 // Never overwrites: a taken name becomes "name (2).ext".
 ipcMain.handle('fs:move', async (e, filePath, destDir) => {
   if (!fromMainWindow(e)) throw new Error('Not allowed');

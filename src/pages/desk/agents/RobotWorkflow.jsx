@@ -26,7 +26,7 @@ function columnsOf(steps) {
 /**
  * KaturoBot Automation in the chat: when a request needs two or more robots, the workflow is drawn
  * as it runs: the robots one after another (left to right), each with its light, and once a robot
- * is done, the folder it saved its work in (step.savedIn: Lesson Plans › Science 7, Tests…).
+ * is done, the folder it saved its work in (step.savedIn: 2. Lesson Plans › Science 7, 4. Tests…).
  */
 export default function RobotWorkflow({ steps }) {
   const robots = (steps || []).filter((s) => agentOfTool(s.tool));

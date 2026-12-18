@@ -21,8 +21,8 @@ import { pickLearners, cleanSkills } from './testTools';
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
 const CLASS = 'Grade 7 - Rizal - Science';
-const RECORD = `Records/${CLASS}.xlsx`;
-const LOG = `Records/Learner Progress/${CLASS}.json`;
+const RECORD = `6. Score Sheets/${CLASS}.xlsx`;
+const LOG = `7. Intervention Plans/Learner Progress/${CLASS}.json`;
 const LEARNERS = [
   { name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' },
   { name: 'Reyes, Ben T.', lrn: '136512340002', gender: 'M' },
@@ -75,7 +75,7 @@ describe('Intervention Teacher: plan_intervention', () => {
     });
     const res = await run(ws, 'plan_intervention', { className: 'grade 7 - rizal - science' });
     expect(res.content, res.content).toMatch(/2 learners in Grade 7 - Rizal - Science need help, below 75% on: Separate mixtures \(2\), Identify mixtures \(1\)/);
-    const path = `Intervention Plans/${CLASS}/Intervention Plan - ${CLASS}.docx`;
+    const path = `7. Intervention Plans/${CLASS}/Intervention Plan - ${CLASS}.docx`;
     expect(res.content).toContain(path);
     expect(prompts.join('')).toMatch(/Separate mixtures/);
     expect(prompts.join('')).not.toMatch(/Dela Cruz|Reyes, Ben|Santos/);
@@ -90,7 +90,7 @@ describe('Intervention Teacher: plan_intervention', () => {
     expect(text).not.toMatch(/Santos, Maria L\./); // she mastered every skill
 
     // Beside it: the plan's skills and learners, for a re-test from the plan.
-    const plan = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Intervention Plans/${CLASS}/${PLAN_FILE}`)));
+    const plan = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `7. Intervention Plans/${CLASS}/${PLAN_FILE}`)));
     expect(plan).toMatchObject({ className: CLASS, threshold: 75, skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] });
   });
 
@@ -108,10 +108,10 @@ describe('Intervention Teacher: plan_intervention', () => {
     const ws = await home({ log: false });
     const res = await run(ws, 'plan_intervention', {});
     expect(res.content).toMatch(/No test scores are recorded/);
-    const paths = [LOG, 'Records/Learner Progress/Grade 8 - Luna - Math.json', 'Records/Learner Progress/old/x.json', 'Records/G7.xlsx'];
+    const paths = [LOG, '7. Intervention Plans/Learner Progress/Grade 8 - Luna - Math.json', '7. Intervention Plans/Learner Progress/old/x.json', '6. Score Sheets/G7.xlsx'];
     expect(loggedClasses(paths).map((c) => c.className)).toEqual(['Grade 7 - Rizal - Science', 'Grade 8 - Luna - Math']);
     expect(chooseClass({ paths, className: 'rizal' }).className).toBe(CLASS);
-    expect(chooseClass({ paths, recordPath: 'Records/Grade 8 - Luna - Math.xlsx' }).className).toBe('Grade 8 - Luna - Math');
+    expect(chooseClass({ paths, recordPath: '6. Score Sheets/Grade 8 - Luna - Math.xlsx' }).className).toBe('Grade 8 - Luna - Math');
     expect(() => chooseClass({ paths })).toThrow(/Which class\? Classes with recorded tests: Grade 7 - Rizal - Science; Grade 8 - Luna - Math/);
     expect(() => chooseClass({ paths, className: 'Grade' })).toThrow(/could not tell which class "Grade"/);
   });
@@ -135,21 +135,21 @@ describe('Test Maker: a re-test on the weak skill, for the learners in the plan'
     const res = await run(ws, 'make_test', { recordPath: RECORD, items: 3, column: 'WW 2', skills: ['Separate mixtures'], learners: ['Juan Dela Cruz', 'Reyes, Ben T.'] });
     expect(res.content, res.content).toMatch(/Made "Re-test - Separate mixtures" for Grade 7 - Rizal - Science/);
     expect(prompts.join('')).toMatch(/RE-TEST/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Tests/${CLASS}/Re-test - Separate mixtures/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/${CLASS}/Re-test - Separate mixtures/${QUIZ_FILE}`)));
     expect(manifest.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Reyes, Ben T.']);
     expect(manifest.skills).toEqual(['Separate mixtures', 'Separate mixtures', 'Separate mixtures']);
   });
 
   it('a re-test from the intervention plan: its skill and just its learners', async () => {
     const ws = await home();
-    ws.handle.saveVirtualFile(`Intervention Plans/${CLASS}/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-12-02T00:00:00Z', skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] }));
+    ws.handle.saveVirtualFile(`7. Intervention Plans/${CLASS}/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-12-02T00:00:00Z', skills: [{ skill: 'Separate mixtures', learners: ['Dela Cruz, Juan P.', 'Reyes, Ben T.'] }, { skill: 'Identify mixtures', learners: ['Reyes, Ben T.'] }] }));
     ws.handle.saveVirtualFile(`KaTuro Outputs/old/${PLAN_FILE}`, JSON.stringify({ className: CLASS, madeAt: '2026-11-01T00:00:00Z', skills: [{ skill: 'Old skill', learners: ['Santos, Maria L.'] }] }));
     ws.files = ws.handle.getFiles();
     const item = (i) => ({ question: `Question ${i}: which method separates sand from water?`, choices: ['Filtering', 'Melting', 'Freezing', 'Burning'], answer: 'A', skill: 'Identify mixtures' });
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'R', items: [item(1), item(2)] }) }));
     const res = await run(ws, 'make_test', { recordPath: RECORD, items: 2, column: 'WW 3', fromPlan: true, skills: ['identify mixtures'] });
     expect(res.content, res.content).toMatch(/Made "Re-test - Identify mixtures"/);
-    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `Tests/${CLASS}/Re-test - Identify mixtures/${QUIZ_FILE}`)));
+    const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/${CLASS}/Re-test - Identify mixtures/${QUIZ_FILE}`)));
     expect(manifest.learners.map((l) => l.name)).toEqual(['Reyes, Ben T.']);
 
     // No plan yet, or a skill that is not in it: asked, never guessed.

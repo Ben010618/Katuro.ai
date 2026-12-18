@@ -3,12 +3,12 @@
  * window, which has the readers and writers; the main process only carries the encrypted
  * messages, see electron/linkService.cjs).
  *
- *   classes                 → the class records in Records, each with its readiness
+ *   classes                 → the class records in 6. Score Sheets, each with its readiness
  *   class   { path }        → learners (by LRN), the WW/PT/QA columns, the scores already in
  *   record  { id, path, column, hps, scores, overwrite } → writes one task's scores
  *   quizzes                 → bubble quizzes in the KaTuro folder
  *   quiz    { path }        → one quiz and its answer key (the phone checks the sheets itself)
- *   tests                   → every Test (Tests/<class>/<title>, the older Lessons/Tests, and old Bubble Quizzes), newest first
+ *   tests                   → every Test (4. Tests/<class>/<title>, and old Bubble Quizzes), newest first
  *   test    { path }        → one Test: { quiz, answerKey, test }
  *   testKey { path, key }   → saves the answer key in the test's KaTuro check.json
  *   testRecorded { path }   → marks the test as recorded (manifest recordedAt)
@@ -17,7 +17,7 @@
  *   testResults { path }    → the test's report: scores, average, the items most learners missed
  *
  * Writing: a backup in KaTuro Backups first, every time, then the scores go straight into the
- * class record (one file per class; localFileSystem.saveWorkingCopy edits Records in place).
+ * class record (one file per class; localFileSystem.saveWorkingCopy edits 6. Score Sheets in place).
  * If the file is open in Excel, nothing is changed and the teacher is told to close it. The
  * records rule: LRN matching only, ready class records only, no silent overwrite.
  * A recording sent twice (the phone's answer got lost on the Wi-Fi) is written once.
@@ -31,6 +31,7 @@ import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, w
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, saveWorkingCopy, workingCopyPath, isFileOpenError, writeFileToDirectory, fileExists, backupFile, sha256Hex } from '../localFileSystem.js';
 import { SYSTEM_DIRS } from '../desk/systemFolders.js';
+import { newPathOf } from '../desk/katuroFolders.js';
 import { attendancePathFor, isAttendanceFile, newAttendanceWorkbook, readAttendance, writeAttendance, MARKS } from '../desk/records/attendance.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -72,7 +73,9 @@ function memoryHistoryStore() {
   return { all: () => list, add: (e) => { list = [...list, e].slice(-KEEP_HISTORY); }, update: (id, patch) => { list = list.map((e) => (e.id === id ? { ...e, ...patch } : e)); } };
 }
 export function localHistoryStore(key = 'katuro-phone-history-v1') {
-  const load = () => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } };
+  // A recording made before 1.35 names its class record in the older Records folder: where it is now.
+  const moved = (e) => (e && typeof e.path === 'string' ? { ...e, path: newPathOf(e.path) } : e);
+  const load = () => { try { return JSON.parse(localStorage.getItem(key) || '[]').map(moved); } catch { return []; } };
   const save = (l) => { try { localStorage.setItem(key, JSON.stringify(l.slice(-KEEP_HISTORY))); } catch { /* full */ } };
   return { all: load, add: (e) => save([...load(), e]), update: (id, patch) => save(load().map((e) => (e.id === id ? { ...e, ...patch } : e))) };
 }
@@ -97,7 +100,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       .filter((f) => isClassRecordPath(f.path) && !isWorkingCopy(f.path) && !isAttendanceFile(f.path))
       .map((f) => {
         // A record is edited in place (backup first). A "(KaTuro edit)" copy made by an earlier
-        // version, or for a file outside Lessons/Records, holds the latest scores: work goes on there.
+        // version, or for a file outside the KaTuro folder, holds the latest scores: work goes on there.
         const copy = workingCopyPath(f.path);
         const source = paths.has(copy) ? copy : f.path;
         return { path: f.path, name: f.name, source };
@@ -108,7 +111,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   async function load(path) {
     const files = await recordFiles();
     const f = files.find((x) => x.path === path);
-    if (!f) throw new RequestError('That class record is not in your Records folder any more. Refresh the list.', 'NOT_FOUND');
+    if (!f) throw new RequestError('That class record is not in your 6. Score Sheets folder any more. Refresh the list.', 'NOT_FOUND');
     const bytes = await readFileBytes(handle, f.source);
     const record = readClassRecord(await readDocument({ bytes, name: f.source.split('/').pop() }));
     return { file: f, bytes, record };
@@ -276,7 +279,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     }
   }
 
-  // ── attendance (Records/Attendance/<class>.xlsx) ──
+  // ── attendance (6. Score Sheets/Attendance/<class>.xlsx) ──
   async function attendanceFor(path) {
     const { file, record: rec } = await load(String(path || ''));
     if (rec.error) throw new RequestError(rec.error, 'NOT_A_RECORD');

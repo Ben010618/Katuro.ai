@@ -5,11 +5,11 @@
  * transfer_data   : copy data from one paper into another paper's OWN template
  * compare_files   : roster/value differences between two papers
  * edit_file       : natural-language edits to a Word/Excel file, cell by cell
- * use_template    : a NEW Word document from a copy of the teacher's template (Templates folder)
+ * use_template    : a NEW Word document from a copy of the teacher's template (2. Lesson Plans › Lessonplan templates)
  *
  * Edits are never written directly: tools return a pending "changes" artifact.
  * The teacher reviews it in the Canvas; applying follows the safe-edit SOP
- * (a backup first; files in Lessons and Records are then edited in place, files elsewhere in a
+ * (a backup first; files in the KaTuro folder are then edited in place, files elsewhere in a
  * working copy "<name> (KaTuro edit)", see localFileSystem.saveWorkingCopy).
  */
 
@@ -22,18 +22,19 @@ import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, isInRecords, readinessText } from '../records/classRecords.js';
+import { RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
 import { lessonFromParsed } from '../agents/lessonHandoff.js';
 
 /**
- * The records rule: nothing is recorded into a class record in Records/ unless every learner
- * has a clear full name and a 12-digit LRN (see records/classRecords.js). Files outside
- * Records/ (the robots' work in their own folders too) are working papers and are not checked here.
+ * The records rule: nothing is recorded into a class record in 6. Score Sheets/ unless every learner
+ * has a clear full name and a 12-digit LRN (see records/classRecords.js). Files outside it (and its
+ * Class Record Template, which is copied, never recorded into) are not checked here.
  * Throws a NEEDS_INFO error listing what to fix; returns the check when the record is ready.
  */
 export async function requireReadyClassRecord(path, ctx, table) {
-  if (!isInRecords(path)) return null;
+  if (!isInRecords(path) || isUnder(path, RECORD_TEMPLATE_DIR)) return null;
   const t = table || pickTable((await understandFile(path, ctx)).data, 'class_record');
   const check = checkClassList(t?.learners || []);
   if (!check.ready) throw needsInfo(readinessText(path.split('/').pop(), check));
@@ -157,7 +158,7 @@ function describeUnderstanding(u) {
 export const UNDERSTAND_TOOLS = {
   setup_class_record: {
     label: 'Set up a class record',
-    description: 'Prepare a NEW DepEd E-Class Record (DO 8 s.2015) for one class and subject in the Records folder, named "Records/Grade 7 - Rizal - Science.xlsx", with the learners (full names, LRN, Male/Female) filled in from the teacher\'s class list (SF1, Excel, Word, CSV, PDF or photo). Every learner must have a clear full name and a 12-digit LRN; if not, nothing is made and the teacher is told what to fix. Use when the teacher wants to set up, prepare, create or add a class / class record.',
+    description: 'Prepare a NEW DepEd E-Class Record (DO 8 s.2015) for one class and subject in the "6. Score Sheets" folder, named "6. Score Sheets/Grade 7 - Rizal - Science.xlsx", with the learners (full names, LRN, Male/Female) filled in from the teacher\'s class list (SF1, Excel, Word, CSV, PDF or photo). Every learner must have a clear full name and a 12-digit LRN; if not, nothing is made and the teacher is told what to fix. Use when the teacher wants to set up, prepare, create or add a class / class record.',
     args: '{ "listPath": string, "gradeLevel": string, "section": string, "subject": string, "weights"?: "languages"|"scienceMath"|"mapehEpp"|"shsCore"|"shsAcademic"|"shsImmersion"|"shsTvl" }',
     async run({ listPath, gradeLevel = '', section = '', subject = '', weights }, ctx, report) {
       const missing = [!String(gradeLevel).trim() && 'grade level', !String(section).trim() && 'section', !String(subject).trim() && 'subject'].filter(Boolean);
@@ -206,7 +207,7 @@ export const UNDERSTAND_TOOLS = {
 
   check_class_record: {
     label: 'Check a class record',
-    description: 'Check whether a class record in the Records folder is ready for recording: every learner with a clear full name and a 12-digit LRN, no duplicate names or LRNs. Lists exactly what to fix. Nothing is changed. Use when the teacher asks if a class record is ready / complete / set up, or after they finish typing the learners.',
+    description: 'Check whether a class record in the "6. Score Sheets" folder is ready for recording: every learner with a clear full name and a 12-digit LRN, no duplicate names or LRNs. Lists exactly what to fix. Nothing is changed. Use when the teacher asks if a class record is ready / complete / set up, or after they finish typing the learners.',
     args: '{ "path": string }',
     async run({ path }, ctx, report) {
       report(`Reading the learners in ${path}…`);
@@ -245,7 +246,7 @@ export const UNDERSTAND_TOOLS = {
 
   transfer_data: {
     label: 'Transfer data',
-    description: "Copy data from one school paper into ANOTHER paper's own template without changing its formatting: e.g. attendance typed in a Word doc → the school's SF2 Excel; scores from a CSV/photo → the teacher's class record; LRN/sex from the SF1 → a masterlist. Learners are matched by LRN/name (spelling-tolerant), columns by date/day/header. Produces a change preview for the teacher to approve; a backup of the target is saved first; then the target itself is changed (Lessons, Records) or a working copy (other folders). Target must be .xlsx or .docx.",
+    description: "Copy data from one school paper into ANOTHER paper's own template without changing its formatting: e.g. attendance typed in a Word doc → the school's SF2 Excel; scores from a CSV/photo → the teacher's class record; LRN/sex from the SF1 → a masterlist. Learners are matched by LRN/name (spelling-tolerant), columns by date/day/header. Produces a change preview for the teacher to approve; a backup of the target is saved first; then the target itself is changed (in the KaTuro folder) or a working copy (other folders). Target must be .xlsx or .docx.",
     args: '{ "sourcePath": string, "targetPath": string, "instructions"?: string, "overwrite"?: boolean }',
     async run({ sourcePath, targetPath, instructions = '', overwrite = false }, ctx, report) {
       if (!EDITABLE.test(targetPath)) throw new Error('I can type data into Excel (.xlsx) and Word (.docx) files. Please choose one of those as the target.');
@@ -332,7 +333,7 @@ export const UNDERSTAND_TOOLS = {
 
   voice_encode_scores: {
     label: 'Encode scores by voice',
-    description: "Open the voice score-encoding panel for the teacher's OWN class record or score sheet (Excel or Word). The teacher reads names and scores aloud (or only the scores, going down the list); KaTuro matches each one to the learner list in that file and shows them for checking before anything is written (review, then Apply: a backup first, then the file itself in Lessons/Records, a working copy elsewhere). Use when the teacher wants to encode, enter, record or type scores by voice, by speaking or by dictating.",
+    description: "Open the voice score-encoding panel for the teacher's OWN class record or score sheet (Excel or Word). The teacher reads names and scores aloud (or only the scores, going down the list); KaTuro matches each one to the learner list in that file and shows them for checking before anything is written (review, then Apply: a backup first, then the file itself in the KaTuro folder, a working copy elsewhere). Use when the teacher wants to encode, enter, record or type scores by voice, by speaking or by dictating.",
     args: '{ "targetPath": string, "column"?: string (header or column letter of the score column, only if the teacher said it) }',
     async run({ targetPath: chosenPath, column }, ctx, report) {
       if (!EDITABLE.test(chosenPath || '')) throw new Error('Voice encoding fills an Excel (.xlsx) or Word (.docx) class record or score sheet. Please choose one of those.');
@@ -424,7 +425,7 @@ export const UNDERSTAND_TOOLS = {
 
   record_quiz_scores: {
     label: 'Record bubble quiz scores',
-    description: "Put the checked scores of a bubble-sheet quiz KaTuro made (its \"KaTuro bubble quiz.json\", checked in the Bubble quiz panel) into the teacher's OWN class record or score sheet (Excel or Word). Learners are matched by LRN, then by name; the teacher chooses the column and reviews every change before Apply (a backup first, then the file itself in Lessons/Records, a working copy elsewhere). Learners without a sheet are left blank.",
+    description: "Put the checked scores of a bubble-sheet quiz KaTuro made (its \"KaTuro bubble quiz.json\", checked in the Bubble quiz panel) into the teacher's OWN class record or score sheet (Excel or Word). Learners are matched by LRN, then by name; the teacher chooses the column and reviews every change before Apply (a backup first, then the file itself in the KaTuro folder, a working copy elsewhere). Learners without a sheet are left blank.",
     args: '{ "quizPath": string, "targetPath": string, "column"?: string (header or column letter, only if the teacher said it) }',
     async run({ quizPath, targetPath: chosenPath, column }, ctx, report) {
       if (!EDITABLE.test(chosenPath || '')) throw new Error('Scores can be recorded into an Excel (.xlsx) or Word (.docx) class record or score sheet. Please choose one of those.');
@@ -504,7 +505,7 @@ export const UNDERSTAND_TOOLS = {
 
   edit_file: {
     label: 'Edit file',
-    description: 'Make specific changes inside an existing Word or Excel file while keeping its exact formatting: e.g. "change the school year to 2026-2027", "fill the remarks column: Passed if grade ≥ 75", "put my name as adviser", "correct Juan\'s LRN". Only the needed cells/paragraphs change. Produces a change preview for approval; a backup is saved first, then the file itself is changed (Lessons, Records) or a working copy (elsewhere).',
+    description: 'Make specific changes inside an existing Word or Excel file while keeping its exact formatting: e.g. "change the school year to 2026-2027", "fill the remarks column: Passed if grade ≥ 75", "put my name as adviser", "correct Juan\'s LRN". Only the needed cells/paragraphs change. Produces a change preview for approval; a backup is saved first, then the file itself is changed (in the KaTuro folder) or a working copy (elsewhere).',
     args: '{ "path": string, "instructions": string }',
     async run({ path, instructions = '' }, ctx, report) {
       if (!EDITABLE.test(path)) throw new Error('I can edit Excel (.xlsx) and Word (.docx) files in place. For other files, ask me to create a new document instead.');
@@ -553,10 +554,10 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 150, maxChars: 30000 }))
   },
   use_template: {
     label: 'Make from template',
-    description: "Make a NEW Word document from the teacher's own Word template (usually in the Templates folder: lesson plan/DLP/DLL, project proposal, letter, report, certificate…). The template is copied: its exact page size, margins, fonts, sizes, headers/footers, logos and tables stay; only the content is written for the new request (paragraphs and table rows added or removed as needed). The template file itself never changes.",
+    description: "Make a NEW Word document from the teacher's own Word template (usually in the \"2. Lesson Plans/Lessonplan templates\" folder: lesson plan/DLP/DLL, project proposal, letter, report, certificate…). The template is copied: its exact page size, margins, fonts, sizes, headers/footers, logos and tables stay; only the content is written for the new request (paragraphs and table rows added or removed as needed). The template file itself never changes.",
     args: '{ "templatePath": string (a .docx), "instructions": string, "title"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string }',
     async run({ templatePath, instructions = '', title, sourcePaths = [], subject = '', gradeLevel = '', asLesson = false }, ctx, report) {
-      if (!/\.docx$/i.test(String(templatePath || ''))) throw new Error('Templates for new documents are Word files (.docx). Save the template as .docx in the Templates folder.');
+      if (!/\.docx$/i.test(String(templatePath || ''))) throw new Error('Templates for new documents are Word files (.docx). Save the template as .docx in 2. Lesson Plans › Lessonplan templates.');
       const name = templatePath.split('/').pop();
       report(`Reading the template ${name}…`);
       const bytes = await ctx.readBytes(templatePath);

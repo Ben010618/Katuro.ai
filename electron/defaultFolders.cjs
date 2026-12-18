@@ -1,18 +1,19 @@
 /**
  * defaultFolders.cjs — the teacher's KaTuro home folder, made the first time KaTuroDesk runs.
  *
- *   Desktop\Katuro Teaching Assistant\
- *     Records\   Excel class records (E-Class Records) for every class the teacher handles
- *     Lessons\   the teacher's own learning materials (PDFs, Word, PowerPoint…)
- *     Templates\ the teacher's own Word layouts (lesson plan, project proposal…): KaTuroDesk
- *                makes new documents from copies of them, keeping their exact formatting
- *     Inbox\     memos, scans and photos dropped in for the Doc Processing Head to sort
- *     Records\Learner Progress\  each class's learner log (skill mastery)
- *     Lesson Plans\, Slides\, Tests\, Checked Papers\, Score Sheets\, Intervention Plans\,
- *     Documents\  the robots' outputs, one folder per class inside
+ *   Desktop\Katuro Teaching Assistant\   the teaching workflow, 1 to 7
+ *     1. Learning Materials\    Competency library\, Learning Materials\; files dropped loose here
+ *                               are the Doc Processing Head's inbox
+ *     2. Lesson Plans\          Lessonplan templates\ (the teacher's own: copied, never edited)
+ *     3. Slides\, 4. Tests\
+ *     5. Checked Papers\        Scans\ (the copier's stack)
+ *     6. Score Sheets\          the classes' records; Class Record Template\
+ *     7. Intervention Plans\    Learner Progress\ (each class's learner log)
+ *   Each robot saves in its folder, one folder per class inside (src/services/desk/katuroFolders.js).
  *
- * Records, Lessons and Templates are the main folders KaTuroDesk and the KaTuro App work on
- * together. Teachers can add more folders, and can move the whole home folder anywhere
+ * The older folders (Records, Lessons, Templates, Inbox, Documents and the unnumbered output
+ * folders) are moved in on start: files are moved, never deleted (moveOldFolders).
+ * Teachers can add more folders, and can move the whole home folder anywhere
  * (Settings → Documents → KaTuro folder location). The chosen place is saved in a small
  * settings file in the app's data folder.
  *
@@ -21,35 +22,70 @@
  *
  * Made on first launch instead of by the installer: Desktop and Documents are per user and
  * are often moved into OneDrive, and only the running app knows the real place.
- * Safe to call any number of times: it only creates what is missing and never touches files.
+ * Safe to call any number of times: it only creates what is missing and moves the older folders'
+ * files in; it never deletes or overwrites a file.
  */
 const fs = require('fs');
 const path = require('path');
 
 const HOME_NAME = 'Katuro Teaching Assistant';
 const LEGACY_NAME = 'KaTuro';
-// The same lists as src/services/desk/systemFolders.js (a test keeps them equal).
-// The robots' output folders (src/services/desk/agents/roster.js ROBOT_FOLDERS), after the teacher's own.
-const OUTPUT_FOLDERS = Object.freeze(['Documents', 'Lesson Plans', 'Slides', 'Tests', 'Checked Papers', 'Score Sheets', 'Intervention Plans']);
-const MAIN_FOLDERS = Object.freeze(['Records', 'Lessons', 'Templates', 'Inbox', ...OUTPUT_FOLDERS]);
-const SUB_FOLDERS = Object.freeze(['Records/Learner Progress', 'Checked Papers/Scans']);
+// The same lists as src/services/desk/katuroFolders.js and systemFolders.js (a test keeps them equal).
+const LEARNING = '1. Learning Materials';
+const MATERIALS = `${LEARNING}/Learning Materials`;
+const LESSON_PLANS = '2. Lesson Plans';
+const SLIDES = '3. Slides';
+const TESTS = '4. Tests';
+const CHECKED = '5. Checked Papers';
+const SCORES = '6. Score Sheets';
+const INTERVENTION = '7. Intervention Plans';
+const MAIN_FOLDERS = Object.freeze([LEARNING, LESSON_PLANS, SLIDES, TESTS, CHECKED, SCORES, INTERVENTION]);
+const SUB_FOLDERS = Object.freeze([`${LEARNING}/Competency library`, MATERIALS, `${LESSON_PLANS}/Lessonplan templates`, `${CHECKED}/Scans`, `${SCORES}/Class Record Template`, `${INTERVENTION}/Learner Progress`]);
 
-// Where older versions put the robots' work → its output folder now. moveOldOutputs() moves what
-// is in them (whenever the KaTuro folder is made sure of: on start and for phone requests; a file or
-// work folder already there is kept, the moved one gets " (2)") and removes them empty.
-const OLD_OUTPUTS = Object.freeze([
-  ['Lessons/Doc Processing Head', 'Documents'],
-  ['Lessons/Lesson Plan Maker', 'Lesson Plans'],
-  ['Lessons/PowerPoint Maker', 'Slides'],
-  ['Lessons/Test Maker', 'Tests'],
-  ['Lessons/Tests', 'Tests'],
-  ['Records/Test Checker', 'Checked Papers'],
-  ['Records/Test Encoder', 'Score Sheets'],
-  ['Records/Intervention Teacher', 'Intervention Plans'],
-  ['Interventions', 'Intervention Plans'],
-]);
+// Where older versions kept things → where they are now (the more exact places first: they move
+// before their whole folder does). moveOldFolders() moves what is in them whenever the KaTuro folder
+// is made sure of (on start and for phone requests; a file or work folder already there is kept, the
+// moved one gets " (2)") and removes them once empty.
+const MOVES = Object.freeze([
+  ['Lessons/Doc Processing Head', MATERIALS],
+  ['Lessons/Lesson Plan Maker', LESSON_PLANS],
+  ['Lessons/PowerPoint Maker', SLIDES],
+  ['Lessons/Test Maker', TESTS],
+  ['Lessons/Tests', TESTS],
+  ['Records/Test Checker', CHECKED],
+  ['Records/Test Encoder', SCORES],
+  ['Records/Intervention Teacher', INTERVENTION],
+  ['Records/Learner Progress', `${INTERVENTION}/Learner Progress`],
+  ['Records/School Papers', `${LEARNING}/School Papers`],
+  ['Interventions', INTERVENTION],
+  ['Score Sheets/Score Sheet Template.xlsx', `${SCORES}/Class Record Template/Score Sheet Template.xlsx`],
+  ['Lessons', MATERIALS],
+  ['Inbox', LEARNING],
+  ['Documents', MATERIALS],
+  ['Records', SCORES],
+  ['Templates', `${LESSON_PLANS}/Lessonplan templates`],
+  ['Lesson Plans', LESSON_PLANS],
+  ['Slides', SLIDES],
+  ['Tests', TESTS],
+  ['Checked Papers', CHECKED],
+  ['Score Sheets', SCORES],
+  ['Intervention Plans', INTERVENTION],
+].map((m) => Object.freeze(m)));
 // Folders older versions made (an empty old Documents\KaTuro with them is still "empty").
-const OLD_FOLDERS = Object.freeze(OLD_OUTPUTS.map(([from]) => from));
+const OLD_FOLDERS = Object.freeze(MOVES.map(([from]) => from).filter((from) => !path.extname(from)));
+const BY_LENGTH = [...MOVES].sort((a, b) => b[0].length - a[0].length);
+
+/** An older path in the KaTuro folder ("Lessons/Week 1.pptx") → where it is now; any other path as it was. */
+function newPathOf(rel) {
+  const p = String(rel ?? '');
+  const clean = p.replace(/\\/g, '/').replace(/^\/+/, '');
+  const low = clean.toLowerCase();
+  for (const [from, to] of BY_LENGTH) {
+    const f = from.toLowerCase();
+    if (low === f || low.startsWith(`${f}/`)) return to + clean.slice(from.length);
+  }
+  return p;
+}
 
 const samePath = (a, b) => {
   const x = path.resolve(a);
@@ -62,7 +98,7 @@ function ensureHomeFolder(home) {
   for (const name of [...MAIN_FOLDERS, ...SUB_FOLDERS]) {
     fs.mkdirSync(path.join(home, ...name.split('/')), { recursive: true });
   }
-  moveOldOutputs(home);
+  moveOldFolders(home);
   return home;
 }
 
@@ -99,14 +135,23 @@ function mergeInto(from, to, levels = 1) {
 }
 
 /**
- * The robots' work from older versions (Lessons\Lesson Plan Maker, Lessons\Tests, Interventions…)
- * moves into the output folders, so the teacher finds everything in one place. Nothing is deleted:
- * files are moved, only empty folders are removed. Safe to run again (it finds nothing to move).
+ * Everything in the older folders (Records, Lessons, Templates, Inbox, Documents, the unnumbered
+ * output folders, and the robots' folders inside Lessons and Records) moves into the numbered
+ * folders, so the teacher finds everything in its step. Nothing is deleted: files are moved, only
+ * empty folders are removed. Safe to run again (it finds nothing to move).
  */
-function moveOldOutputs(home) {
-  for (const [from, to] of OLD_OUTPUTS) {
+function moveOldFolders(home) {
+  for (const [from, to] of MOVES) {
     const src = path.join(home, ...from.split('/'));
-    if (fs.existsSync(src)) mergeInto(src, path.join(home, ...to.split('/')));
+    const dest = path.join(home, ...to.split('/'));
+    let st;
+    try { st = fs.statSync(src); } catch { continue; }
+    if (st.isDirectory()) { mergeInto(src, dest); continue; }
+    // One file (the Score Sheet Template): a file already there is kept, the moved one gets " (2)".
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.renameSync(src, fs.existsSync(dest) ? path.join(path.dirname(dest), freeName(path.dirname(dest), path.basename(dest))) : dest);
+    } catch { /* open in another app: moved on a later start */ }
   }
 }
 
@@ -125,6 +170,14 @@ function hasTeacherFiles(dir) {
     return false;
   };
   return walk(dir, 0);
+}
+
+/** Removes `dir` and the folders in it, deepest first, when they are empty. Only rmdirSync: a file is never deleted. */
+function removeEmptyFolders(dir) {
+  let items = [];
+  try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const it of items) if (it.isDirectory()) removeEmptyFolders(path.join(dir, it.name));
+  try { fs.rmdirSync(dir); } catch { /* not empty: kept */ }
 }
 
 function readSaved(settingsFile) {
@@ -154,9 +207,7 @@ function chooseHome({ settingsFile, desktopDir, documentsDir }) {
     if (hasTeacherFiles(legacy)) {
       home = legacy;
     } else {
-      // Only empty folders are removed; rmdirSync refuses anything with a file in it.
-      for (const name of [...SUB_FOLDERS, ...OLD_FOLDERS, ...MAIN_FOLDERS]) { try { fs.rmdirSync(path.join(legacy, ...name.split('/'))); } catch { /* keep */ } }
-      try { fs.rmdirSync(legacy); } catch { /* keep */ }
+      removeEmptyFolders(legacy);
     }
   }
   try { saveHome(settingsFile, home); } catch { /* chosen again next time */ }
@@ -263,6 +314,8 @@ module.exports = {
   HOME_NAME,
   MAIN_FOLDERS,
   SUB_FOLDERS,
+  MOVES,
+  newPathOf,
   chooseHome,
   saveHome,
   ensureHomeFolder,

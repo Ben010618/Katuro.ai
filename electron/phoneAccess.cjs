@@ -7,14 +7,16 @@
  *   add     view, and send photos and files into it
  *   full    add, and rename, move and replace files (a replaced file is backed up first)
  *
- * A level belongs to a top folder of the KaTuro folder (Records, Lessons, …) or to an outside
- * folder the teacher added for phones, and covers everything inside it. Each phone has its own
- * levels; a folder nobody set uses its default:
- *   Records view (scores go in through the checked Scores flow only) · Lessons add · Inbox add ·
- *   Tests add (the phone saves answer keys and checks there) · other KaTuro folders view · an outside folder view once the teacher adds it.
+ * A level belongs to a top folder of the KaTuro folder (1. Learning Materials, 2. Lesson Plans, …)
+ * or to an outside folder the teacher added for phones, and covers everything inside it. Each phone
+ * has its own levels; a folder nobody set uses its default:
+ *   1. Learning Materials add (photos and files sent from the phone wait there for sorting) ·
+ *   2. Lesson Plans, 3. Slides add · 4. Tests add (the phone saves answer keys and checks there) ·
+ *   5. Checked Papers, 6. Score Sheets, 7. Intervention Plans view (learners' records: scores go
+ *   in through the checked Scores flow only) · other folders view · an outside folder view once the teacher adds it.
  * KaTuro Backups never goes above view. Files lying loose in the KaTuro folder are view.
  *
- * Phone paths: "Lessons/Week 1/Cells.pdf" inside the KaTuro folder; ":Science Dept/Quiz.docx"
+ * Phone paths: "1. Learning Materials/Week 1/Cells.pdf" inside the KaTuro folder; ":Science Dept/Quiz.docx"
  * inside the outside folder labelled "Science Dept" (":" cannot be in a Windows folder name,
  * so the two never mix).
  */
@@ -56,10 +58,27 @@ const FOLLOWS = Object.freeze({
   'home:documents': 'home:lessons',
 });
 
-/** The level of `key` for a phone (its own setting, the folder it follows, or the default), never above the folder's max. */
+// The numbered folders (1.35) hold what the older folders held. Until the teacher sets one on its
+// own, it takes the lowest level of those older folders (the teacher's saved level, or their
+// default): 6. Score Sheets and 7. Intervention Plans hold learners' records, so Records hidden →
+// they stay hidden.
+const FROM_OLD = Object.freeze({
+  'home:1. learning materials': ['home:lessons', 'home:inbox', 'home:documents'],
+  'home:2. lesson plans': ['home:lesson plans'],
+  'home:3. slides': ['home:slides'],
+  'home:4. tests': ['home:tests'],
+  'home:5. checked papers': ['home:checked papers'],
+  'home:6. score sheets': ['home:records', 'home:score sheets'],
+  'home:7. intervention plans': ['home:records', 'home:intervention plans'],
+});
+
+/** The level of `key` for a phone (its own setting, the older folders it follows, or the default), never above the folder's max. */
 function levelFor(device, key) {
   const own = device?.access?.[key];
-  const level = validLevel(own) ? own : FOLLOWS[key] ? levelFor(device, FOLLOWS[key]) : defaultLevel(key);
+  let level;
+  if (validLevel(own)) level = own;
+  else if (FROM_OLD[key]) level = FROM_OLD[key].map((k) => levelFor(device, k)).reduce((a, b) => (rank(b) < rank(a) ? b : a));
+  else level = FOLLOWS[key] ? levelFor(device, FOLLOWS[key]) : defaultLevel(key);
   return rank(level) > rank(maxLevel(key)) ? maxLevel(key) : level;
 }
 
@@ -146,7 +165,8 @@ function homeFolders(home) {
   try {
     names = fs.readdirSync(home, { withFileTypes: true }).filter((e) => e.isDirectory() && !HIDDEN.test(e.name)).map((e) => e.name);
   } catch { /* the KaTuro folder is made on start; empty until then */ }
-  const order = (n) => (n.toLowerCase() === 'records' ? 0 : n.toLowerCase() === 'lessons' ? 1 : n.toLowerCase() === BACKUPS ? 3 : 2);
+  // The numbered folders sort 1 to 7 by their names; KaTuro Backups last.
+  const order = (n) => (n.toLowerCase() === BACKUPS ? 1 : 0);
   return names.sort((a, b) => order(a) - order(b) || a.localeCompare(b));
 }
 

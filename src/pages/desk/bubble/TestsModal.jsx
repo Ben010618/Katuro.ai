@@ -26,7 +26,7 @@ function NewTest({ records, onStart, busy }) {
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const ready = f.recordPath && f.topic.trim() && Number(f.items) >= 1 && Number(f.items) <= 100 && f.column.trim();
   if (!records.length) {
-    return <p className="text-[11px] text-gray-600">Set up a class record first (Records/Grade 7 - Rizal - Science.xlsx): ask KaTuro to set up your class with your class list.</p>;
+    return <p className="text-[11px] text-gray-600">Set up a class record first (6. Score Sheets/Grade 7 - Rizal - Science.xlsx): ask KaTuro to set up your class with your class list.</p>;
   }
   return (
     <div className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
@@ -67,7 +67,7 @@ function checkArtifact({ test, quiz, check }) {
   return { id: `test-${at}`, createdAt: at, ...bubbleQuizArtifact(quiz, test.folder, keyOf(quiz, check) && test.photos ? 'check' : 'photos') };
 }
 
-/** Tests: every test (Tests, and the older Lessons/Tests and Bubble Quizzes) with what is done so far. */
+/** Tests: every test (4. Tests, and the older Bubble Quizzes) with what is done so far. */
 export default function TestsModal({ open, onClose, onOpenCanvas }) {
   const { workspace, isGenerating, refreshFiles } = useDeskPick('workspace', 'isGenerating', 'refreshFiles');
   const { user, profile } = useAuth();
