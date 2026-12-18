@@ -225,7 +225,11 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
   const same = (c) => String(c.subject || '').trim().toLowerCase();
   // "Kinder", "Kindergarten", "K" are one grade.
   const grade = (x) => (/^(k|kinder(garten)?)$/i.test(gradeNo(x)) ? 'kinder' : gradeNo(x).toLowerCase());
-  const hits = classes.filter((c) => (same(c) === s || same(c).startsWith(s) || s.startsWith(same(c))) && same(c) && (!g || grade(c.grade) === grade(gradeLevel)));
+  const gradeOk = (c) => !g || grade(c.grade) === grade(gradeLevel);
+  // The exact subject first: "Filipino" never takes "Filipino sa Piling Larang" when both are classes.
+  const exact = classes.filter((c) => same(c) === s && gradeOk(c));
+  const hits = exact.length ? exact
+    : classes.filter((c) => same(c) && (same(c).startsWith(s) || s.startsWith(same(c))) && gradeOk(c));
   const grades = new Set(hits.map((c) => gradeNo(c.grade)));
   if (hits.length && grades.size === 1) {
     const sec = String(section || '').trim().toLowerCase();

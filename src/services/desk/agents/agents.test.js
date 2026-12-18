@@ -264,3 +264,17 @@ describe('the chosen template and the score sheets, end to end', () => {
     expect(testSheetOf({ quizPath: plainPath, quiz: { className: 'Grade 10 - Dao - Science' }, record: '', targets: [mathRecord], classes: only, stored })).toBe('');
   });
 });
+
+describe('classOf: the exact subject first', () => {
+  it('"Filipino" takes the Filipino class, never "Filipino sa Piling Larang" in the same section', async () => {
+    const { classOf } = await import('./agentRules.js');
+    const classes = [
+      { id: 'fspl', subject: 'Filipino sa Piling Larang', grade: '12', section: 'Dao' },
+      { id: 'fil', subject: 'Filipino', grade: '12', section: 'Dao' },
+    ];
+    expect(classOf({ subject: 'Filipino', gradeLevel: 'Grade 12', section: 'Dao' }, classes)).toMatchObject({ subject: 'Filipino', id: 'fil' });
+    expect(classOf({ subject: 'Filipino sa Piling Larang', gradeLevel: 'Grade 12', section: 'Dao' }, classes)).toMatchObject({ id: 'fspl' });
+    // A shortened subject still finds its class when no class has it exactly.
+    expect(classOf({ subject: 'Math', gradeLevel: 'Grade 7', section: 'Rizal' }, [{ id: 'm', subject: 'Mathematics', grade: '7', section: 'Rizal' }])).toMatchObject({ id: 'm' });
+  });
+});
