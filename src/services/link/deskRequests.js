@@ -25,7 +25,8 @@
 import { readDocument } from '../desk/readers/index.js';
 import { applyEdits } from '../desk/docmap/index.js';
 import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
-import { isClassRecordPath, parseClassRecordFileName, classNameOfRecord } from '../desk/records/classRecords.js';
+import { classNameOfRecord } from '../desk/records/classRecords.js';
+import { detectClassRecords, recordClassOf } from '../desk/records/recordDetect.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder } from '../desk/bubble/quiz.js';
 import { listTests, testSummary, checkPathOf, folderOf, photosOf, validateKey, withKey, withCheckFile, withPhoneSheets, liveSheets, testReport, loadTest, markTestRecorded, updateProgress } from '../desk/bubble/tests.js';
 import { logPathFor, parseLog, withoutColumn } from '../desk/agents/learnerLog.js';
@@ -93,11 +94,16 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
 
   const allFiles = async () => flattenFileTree(await readDirectoryRecursively(handle)).filter((f) => f.kind !== 'directory' && !SKIP_DIRS.test(f.path));
 
+  // A class record's cells are read once (cached by path, date and size).
+  const readParsed = async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: p.split('/').pop() });
+
   async function recordFiles() {
     const files = await allFiles();
     const paths = new Set(files.map((f) => f.path));
+    // The class records: named so, or told by their Grade & Section and Learning Area cells.
+    const records = new Set(await detectClassRecords(files.filter((f) => !isWorkingCopy(f.path) && !isAttendanceFile(f.path)), readParsed));
     return files
-      .filter((f) => isClassRecordPath(f.path) && !isWorkingCopy(f.path) && !isAttendanceFile(f.path))
+      .filter((f) => records.has(f.path))
       .map((f) => {
         // A record is edited in place (backup first). A "(KaTuro edit)" copy made by an earlier
         // version, or for a file outside the KaTuro folder, holds the latest scores: work goes on there.
@@ -118,7 +124,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   const summary = (f, record) => {
-    const cls = parseClassRecordFileName(f.name);
+    const cls = recordClassOf(f.path); // its cells' Grade & Section and Learning Area, else its name
     if (record.error) return { path: f.path, name: classNameOfRecord(f.name), ...(cls || {}), ready: false, problems: [record.error], learnerCount: 0 };
     return {
       path: f.path,

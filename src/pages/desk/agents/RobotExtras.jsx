@@ -6,6 +6,7 @@ import { flattenFileTree } from '../../../services/localFileSystem';
 import { NOTES_MAX, isScoreSheetTemplate } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { makeScoreSheetFor } from '../../../services/desk/records/scoreSheets';
+import { teacherInfo } from '../../../services/teacherInfo';
 import { TEMPLATES_DIR, isUnder } from '../../../services/desk/katuroFolders';
 import { TaskEditor, TaskRow } from '../DeskScheduleModal';
 import { emptyDraft, draftFromTask } from '../scheduleDraft';
@@ -101,6 +102,7 @@ export function ClassFilesRule({ rule, value, onChange }) {
   const classes = useDeskStore((s) => s.myClasses);
   const handle = useDeskStore((s) => s.workspace?.handle);
   const refreshFiles = useDeskStore((s) => s.refreshFiles);
+  const { user, profile } = useAuth();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const set = (id, p) => onChange(Object.fromEntries(Object.entries({ ...value, [id]: p }).filter(([, v]) => v)));
@@ -108,7 +110,8 @@ export function ClassFilesRule({ rule, value, onChange }) {
     setBusy(c.id);
     setError('');
     try {
-      const p = await makeScoreSheetFor(handle, c, classes);
+      const t = teacherInfo(profile, user);
+      const p = await makeScoreSheetFor(handle, c, classes, { about: { teacher: t.name, region: t.region, division: t.division, school: t.school, schoolId: t.schoolId } });
       await refreshFiles?.();
       set(c.id, p);
     } catch (e) {

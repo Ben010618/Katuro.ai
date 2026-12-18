@@ -7,7 +7,9 @@
  *     2. Lesson Plans\          Lessonplan templates\ (the teacher's own: copied, never edited)
  *     3. Slides\, 4. Tests\
  *     5. Checked Papers\        Scans\ (the copier's stack)
- *     6. Score Sheets\          the classes' records; Class Record Template\
+ *     6. Score Sheets\          the classes' records; Class Record Template\ (the ready DepEd class
+ *                               record of DO 015 s.2026, electron/assets: put there when missing,
+ *                               never overwritten; copied for a class, never recorded into)
  *     7. Intervention Plans\    Learner Progress\ (each class's learner log)
  *   Each robot saves in its folder, one folder per class inside (src/services/desk/katuroFolders.js).
  *
@@ -100,12 +102,30 @@ const samePath = (a, b) => {
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 };
 
+// The DepEd class record (DO 015 s.2026) every class's record is copied from, made by
+// scripts/make-class-record-template.mjs from src/services/desk/generators/classRecordTemplate.js.
+const CLASS_RECORD_TEMPLATE = `${SCORES}/Class Record Template/Class Record Template.xlsx`;
+const TEMPLATE_ASSET = path.join(__dirname, 'assets', 'Class Record Template.xlsx');
+
+/** Puts the Class Record Template in its folder when it is not there. Never over a file ('wx'). */
+function ensureClassRecordTemplate(home) {
+  const dest = path.join(home, ...CLASS_RECORD_TEMPLATE.split('/'));
+  if (fs.existsSync(dest)) return false;
+  try {
+    fs.writeFileSync(dest, fs.readFileSync(TEMPLATE_ASSET), { flag: 'wx' });
+    return true;
+  } catch {
+    return false; // made by another start at the same moment, or a read-only folder: tried again next start
+  }
+}
+
 /** Makes the home folder and its main folders if they are missing; moves older robot work in. → the home folder's path. */
 function ensureHomeFolder(home) {
   for (const name of [...MAIN_FOLDERS, ...SUB_FOLDERS]) {
     fs.mkdirSync(path.join(home, ...name.split('/')), { recursive: true });
   }
   moveOldFolders(home);
+  ensureClassRecordTemplate(home);
   return home;
 }
 
@@ -401,6 +421,7 @@ module.exports = {
   SUB_FOLDERS,
   MOVES,
   MOVES_FILE,
+  CLASS_RECORD_TEMPLATE,
   newPathOf,
   readMoveLog,
   chooseHome,

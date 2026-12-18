@@ -20,7 +20,7 @@ import { mapFromGrids } from '../understand/gridMap.js';
 import { sharedTemplateMemory } from '../understand/templateMemory.js';
 import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
-import { WEIGHT_PRESETS, weightPresetFor } from '../depedGrading.js';
+import { WEIGHT_GROUPS, weightGroupFor } from '../depedGrading.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, mustBeReadyToRecord, readinessText } from '../records/classRecords.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
@@ -158,8 +158,8 @@ function describeUnderstanding(u) {
 export const UNDERSTAND_TOOLS = {
   setup_class_record: {
     label: 'Set up a class record',
-    description: 'Prepare a NEW DepEd E-Class Record (DO 8 s.2015) for one class and subject in the "6. Score Sheets" folder, named "6. Score Sheets/Grade 7 - Rizal - Science.xlsx", with the learners (full names, LRN, Male/Female) filled in from the teacher\'s class list (SF1, Excel, Word, CSV, PDF or photo). Every learner must have a clear full name and a 12-digit LRN; if not, nothing is made and the teacher is told what to fix. Use when the teacher wants to set up, prepare, create or add a class / class record.',
-    args: '{ "listPath": string, "gradeLevel": string, "section": string, "subject": string, "weights"?: "languages"|"scienceMath"|"mapehEpp"|"shsCore"|"shsAcademic"|"shsImmersion"|"shsTvl" }',
+    description: 'Prepare a NEW DepEd class record (DO 015 s.2026: three terms, Written/Oral Works, Performance Tasks, Examinations) for one class and subject in the "6. Score Sheets" folder, named "6. Score Sheets/Grade 7 - Rizal - Science.xlsx": a copy of the Class Record Template (never the template itself) with the grade and section, learning area, teacher and the learners (full names, LRN, Male/Female) filled in from the teacher\'s class list (SF1, Excel, Word, CSV, PDF or photo). Every learner must have a clear full name and a 12-digit LRN; if not, nothing is made and the teacher is told what to fix. Use when the teacher wants to set up, prepare, create or add a class / class record.',
+    args: `{ "listPath": string, "gradeLevel": string, "section": string, "subject": string, "weights"?: ${Object.keys(WEIGHT_GROUPS).map((k) => `"${k}"`).join('|')} (by subject and grade when left out) }`,
     async run({ listPath, gradeLevel = '', section = '', subject = '', weights }, ctx, report) {
       const missing = [!String(gradeLevel).trim() && 'grade level', !String(section).trim() && 'section', !String(subject).trim() && 'subject'].filter(Boolean);
       if (missing.length) throw needsInfo(`To set up the class record, tell me the ${missing.join(', ')} (for example: Grade 7, Rizal, Science).`);
@@ -174,33 +174,40 @@ export const UNDERSTAND_TOOLS = {
       const check = checkClassList(table?.learners || []);
       if (!check.ready) throw needsInfo(readinessText(listPath.split('/').pop(), check));
 
-      const presetKey = WEIGHT_PRESETS[weights] ? weights : weightPresetFor(subject, gradeLevel);
-      const preset = WEIGHT_PRESETS[presetKey];
+      const groupKey = WEIGHT_GROUPS[weights] ? weights : weightGroupFor(subject, gradeLevel);
+      const group = WEIGHT_GROUPS[groupKey];
       const meta = {
         region: ctx.teacher.region || '',
         division: ctx.teacher.division || '',
         school: ctx.teacher.school || '',
         schoolId: ctx.teacher.schoolId || '',
         schoolYear: ctx.schoolYear,
-        quarter: '',
         gradeSection: `${fileName.split(' - ')[0]} - ${String(section).trim()}`,
         subject: String(subject).trim(),
         teacher: ctx.teacher.fullName || '',
+        weights: groupKey,
       };
-      // Ten Written Work and ten Performance Task columns and one Quarterly Assessment, as on
-      // the DepEd E-Class Record; the HPS row stays blank until the teacher records a task.
-      const hps = { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] };
-      const learners = check.learners.map((l) => ({ name: l.name, lrn: l.lrn, gender: l.sex }));
+      const learners = check.learners.map((l) => ({ name: l.name, lrn: l.lrn, sex: l.sex }));
       report(`Making ${fileName} for ${learners.length} learners…`);
-      const { buildClassRecordWorkbook } = await import('../generators/xlsxWriters.js');
-      const file = await ctx.saveOutput(fileName, await buildClassRecordWorkbook({ meta, weights: preset, hps, learners, withLrn: true }), 'xlsx', RECORDS_DIR);
+      // A copy of the teacher's Class Record Template (as they changed it), else a fresh one.
+      const { CLASS_RECORD_TEMPLATE, buildClassRecordTemplate, fillClassRecord } = await import('../generators/classRecordTemplate.js');
+      let template = null;
+      if (ctx.hasFile?.(CLASS_RECORD_TEMPLATE) && ctx.readBytes) template = await ctx.readBytes(CLASS_RECORD_TEMPLATE).catch(() => null);
+      let bytes;
+      try {
+        bytes = await fillClassRecord(template || await buildClassRecordTemplate(), { meta, learners });
+      } catch (e) {
+        if (!template || /rows for \d+/.test(e.message)) throw needsInfo(e.message);
+        bytes = await fillClassRecord(await buildClassRecordTemplate(), { meta, learners }); // a template changed past reading
+      }
+      const file = await ctx.saveOutput(fileName, bytes, 'xlsx', RECORDS_DIR);
 
       const { male, female } = check.counts;
       const spec = normalizeSheetSpec({
         title: `Learners in ${fileName}`,
-        sheets: [{ name: 'Learners', columns: [{ header: 'No.' }, { header: 'LRN' }, { header: "Learner's name" }, { header: 'Sex' }], rows: learners.map((l, i) => [i + 1, l.lrn, l.name, l.gender]) }],
+        sheets: [{ name: 'Learners', columns: [{ header: 'No.' }, { header: 'LRN' }, { header: "Learner's name" }, { header: 'Sex' }], rows: learners.map((l, i) => [i + 1, l.lrn, l.name, l.sex]) }],
       });
-      const summary = `${file.path} is ready: ${learners.length} learners (${male} male, ${female} female), each with a full name and an LRN. Weights: ${preset.label}, WW ${Math.round(preset.ww * 100)}% / PT ${Math.round(preset.pt * 100)}% / QA ${Math.round(preset.qa * 100)}%. Please check the names; tell me if any is wrong before we record.`;
+      const summary = `${file.path} is ready: ${learners.length} learners (${male} male, ${female} female), each with a full name and an LRN. Weights (DO 015 s.2026): ${group.label}, WW ${Math.round(group.ww * 100)}% / PT ${Math.round(group.pt * 100)}% / EX ${Math.round(group.ex * 100)}%. Scores go into the term chosen on its Summary sheet (Current Term). Please check the names; tell me if any is wrong before we record.`;
       return { summary, artifacts: [{ type: 'sheet', title: spec.title, subtitle: summary, spec, files: [file], editable: false }] };
     },
   },

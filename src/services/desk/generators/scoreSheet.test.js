@@ -38,20 +38,20 @@ describe('the ready Score Sheet', () => {
 });
 
 describe('the Score Sheets folder', () => {
-  it('gets the ready template once (never over the teacher\'s), and a sheet per class', async () => {
+  it('gets the ready Class Record Template once (never over the teacher\'s), and a record per class', async () => {
     const { createVirtualWorkspace, fileExists, readFileBytes } = await import('../../localFileSystem');
-    const { ensureScoreSheetTemplate, makeScoreSheetFor, scoreSheetPathFor } = await import('../records/scoreSheets');
+    const { ensureClassRecordTemplate, makeScoreSheetFor, scoreSheetPathFor } = await import('../records/scoreSheets');
     const ws = createVirtualWorkspace('KaTuro');
-    expect(await ensureScoreSheetTemplate(ws.handle)).toBe(false); // not the KaTuro folder
+    expect(await ensureClassRecordTemplate(ws.handle)).toBe(false); // not the KaTuro folder
     const home = createVirtualWorkspace('KaTuro');
     home.handle.katuroHome = true;
-    expect(await ensureScoreSheetTemplate(home.handle)).toBe(true);
-    expect(await fileExists(home.handle, '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx')).toBe(true);
+    expect(await ensureClassRecordTemplate(home.handle)).toBe(true);
+    expect(await fileExists(home.handle, '6. Score Sheets/Class Record Template/Class Record Template.xlsx')).toBe(true);
     const mine = createVirtualWorkspace('KaTuro');
     mine.handle.katuroHome = true;
-    mine.handle.saveVirtualFile('6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', new Uint8Array([1, 2, 3]));
-    expect(await ensureScoreSheetTemplate(mine.handle)).toBe(false);
-    expect(Array.from(await readFileBytes(mine.handle, '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx'))).toEqual([1, 2, 3]);
+    mine.handle.saveVirtualFile('6. Score Sheets/Class Record Template/Class Record Template.xlsx', new Uint8Array([1, 2, 3]));
+    expect(await ensureClassRecordTemplate(mine.handle)).toBe(false);
+    expect(Array.from(await readFileBytes(mine.handle, '6. Score Sheets/Class Record Template/Class Record Template.xlsx'))).toEqual([1, 2, 3]);
 
     const dao = { id: 'c1', subject: 'Science', grade: 'Grade 10', section: 'Dao' };
     const daoMath = { id: 'c2', subject: 'Math', grade: 'Grade 10', section: 'Dao' };
@@ -94,7 +94,7 @@ describe('the Score Sheet as the teacher changes it', () => {
     expect(t.learners.map((l) => l.name)).toEqual(['Dela Cruz, Juan P.', 'Santos, Maria L.']);
   });
 
-  it('is never a class\'s sheet itself (it is copied), and a copy keeps the teacher\'s changes', async () => {
+  it('is never a class\'s sheet itself (it is copied), and a copy of an older Score Sheet Template keeps the teacher\'s changes', async () => {
     const { AGENT_RULES: R, cleanValue: clean } = await import('../agents/agentRules.js');
     const rule = R['test-encoder'].saves.find((r) => r.key === 'sheets');
     expect(clean(rule, { c1: '6. Score Sheets/Class Record Template/Score Sheet Template.xlsx', c2: '6. Score Sheets/A/A Record Sheet.xlsx' })).toEqual({ c2: '6. Score Sheets/A/A Record Sheet.xlsx' });
@@ -118,15 +118,15 @@ describe('the Score Sheet as the teacher changes it', () => {
 
   it('is made once per KaTuro folder: one the teacher deleted stays deleted', async () => {
     const { createVirtualWorkspace } = await import('../../localFileSystem');
-    const { ensureScoreSheetTemplate } = await import('../records/scoreSheets');
+    const { ensureClassRecordTemplate } = await import('../records/scoreSheets');
     const store = new Map();
     const storage = { getItem: (k) => store.get(k) || null, setItem: (k, v) => store.set(k, v) };
     const a = createVirtualWorkspace('KaTuro');
     a.handle.katuroHome = true;
-    expect(await ensureScoreSheetTemplate(a.handle, { rootPath: 'C:/KaTuro', storage })).toBe(true);
+    expect(await ensureClassRecordTemplate(a.handle, { rootPath: 'C:/KaTuro', storage })).toBe(true);
     const b = createVirtualWorkspace('KaTuro'); // the same folder, next start, template deleted
     b.handle.katuroHome = true;
-    expect(await ensureScoreSheetTemplate(b.handle, { rootPath: 'c:/katuro', storage })).toBe(false);
+    expect(await ensureClassRecordTemplate(b.handle, { rootPath: 'c:/katuro', storage })).toBe(false);
   });
 });
 

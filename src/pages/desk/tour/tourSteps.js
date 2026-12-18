@@ -78,6 +78,11 @@ export const WHATS_NEW = [
         title: 'The Presentation Maker',
         body: 'The PowerPoint Maker is now the Presentation Maker. It makes your slides the same way, with its rules and notes kept, and saves them in 3. Slides.',
       },
+      {
+        target: 'folder',
+        title: 'A ready DepEd class record',
+        body: '6. Score Sheets › Class Record Template now has a class record that follows DepEd Order No. 15, s. 2026: three terms, Written/Oral Works, Performance Tasks and Examinations (Summative Tests 1 and 2, Term Exam), the weights for your learning area, and the term and final grades worked out by Excel. A new class record is a copy of it with your class and learners filled in; the template itself is never changed. Any workbook in 6. Score Sheets with Grade & Section and Learning Area at the top counts as a class record, whatever its name.',
+      },
     ],
   },
   {

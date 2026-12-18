@@ -1,8 +1,11 @@
 /**
- * scoreSheets.js — the Test Encoder's Score Sheets: the ready template in 6. Score Sheets › Class Record
- * Template, and a copy of it for one class.
+ * scoreSheets.js — the Test Encoder's class records: the ready Class Record Template in 6. Score Sheets ›
+ * Class Record Template (DO 015 s.2026), and a copy of it for one class. An older Score Sheet Template
+ * there (made by KaTuroDesk 1.34 and before) is still copied for a class when it is the only template.
  */
-import { SCORE_SHEET_TEMPLATE, buildScoreSheetWorkbook } from '../generators/scoreSheet.js';
+import { SCORE_SHEET_TEMPLATE } from '../generators/scoreSheet.js';
+import { CLASS_RECORD_TEMPLATE, buildClassRecordTemplate, fillClassRecord } from '../generators/classRecordTemplate.js';
+import { weightGroupFor } from '../depedGrading.js';
 import { fileExists, readFileBytes, writeFileToDirectory } from '../../localFileSystem.js';
 import { interop } from '../generators/shared.js';
 import { SCORES_DIR } from '../katuroFolders.js';
@@ -12,19 +15,20 @@ const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/
 const made = new WeakSet(); // the folders whose template was made sure of in this session
 
 /**
- * Puts the ready Score Sheet Template in 6. Score Sheets › Class Record Template, once per KaTuro folder on this computer
- * (never over one that is there; a template the teacher deleted on purpose stays deleted).
+ * Puts the ready Class Record Template in 6. Score Sheets › Class Record Template, once per KaTuro folder on this
+ * computer (never over one that is there; a template the teacher deleted on purpose stays deleted). The desktop
+ * app puts it there too when it makes the KaTuro folder (electron/defaultFolders.cjs).
  */
-export async function ensureScoreSheetTemplate(handle, { rootPath = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
+export async function ensureClassRecordTemplate(handle, { rootPath = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
   if (!handle?.katuroHome || made.has(handle)) return false;
   made.add(handle);
-  const key = rootPath ? `katuro.scoreTemplate:${String(rootPath).toLowerCase()}` : '';
+  const key = rootPath ? `katuro.classRecordTemplate:${String(rootPath).toLowerCase()}` : '';
   if (key && storage?.getItem(key)) return false;
-  if (await fileExists(handle, SCORE_SHEET_TEMPLATE).catch(() => true)) {
+  if (await fileExists(handle, CLASS_RECORD_TEMPLATE).catch(() => true)) {
     if (key) storage?.setItem(key, '1');
     return false;
   }
-  await writeFileToDirectory(handle, SCORE_SHEET_TEMPLATE, await buildScoreSheetWorkbook(), XLSX, { overwrite: false });
+  await writeFileToDirectory(handle, CLASS_RECORD_TEMPLATE, await buildClassRecordTemplate(), XLSX, { overwrite: false });
   if (key) storage?.setItem(key, '1');
   return true;
 }
@@ -42,16 +46,34 @@ export function scoreSheetPathFor(c, classes = []) {
   return `${SCORES_DIR}/${folder}/${safe(`${shared ? `${gradeSection(c)} - ${c.subject}` : gradeSection(c)} Record Sheet`)}.xlsx`;
 }
 
-/** A class's own Score Sheet (the template with its grade, section and learning area) → its path. */
-export async function makeScoreSheetFor(handle, c, classes = []) {
+/**
+ * A class's own class record → its path: a copy of the Class Record Template (never the template itself) with
+ * the class's grade and section, learning area and weights, the teacher's details (about = { teacher, region,
+ * division, school, schoolId }, from About you) and the learners ([{ name, lrn, sex }], when known) filled in. With only an older Score Sheet Template in the folder, a copy of
+ * that (as before).
+ */
+export async function makeScoreSheetFor(handle, c, classes = [], { about = {}, learners = [] } = {}) {
   const path = scoreSheetPathFor(c, classes);
-  if (await fileExists(handle, path)) return path; // made before: it is the class's sheet
-  const meta = { gradeSection: gradeSection(c), subject: c.subject };
-  const bytes = (await copyOfTemplate(handle, meta)) || await buildScoreSheetWorkbook({ meta });
+  if (await fileExists(handle, path)) return path; // made before: it is the class's record
+  const meta = { ...about, gradeSection: gradeSection(c), subject: c.subject, weights: weightGroupFor(c.subject, c.grade) };
+  const bytes = (await copyOfClassRecordTemplate(handle, meta, learners))
+    || (await copyOfTemplate(handle, meta))
+    || await fillClassRecord(await buildClassRecordTemplate(), { meta, learners });
   return (await writeFileToDirectory(handle, path, bytes, XLSX, { overwrite: false })).path;
 }
 
-/** The teacher's template (as they changed it) with the class's details filled in, or null. */
+/** The teacher's Class Record Template (as they changed it) filled in for a class, or null when there is none. */
+async function copyOfClassRecordTemplate(handle, meta, learners) {
+  if (!(await fileExists(handle, CLASS_RECORD_TEMPLATE).catch(() => false))) return null;
+  try {
+    return await fillClassRecord(await readFileBytes(handle, CLASS_RECORD_TEMPLATE), { meta, learners });
+  } catch (e) {
+    if (/rows for \d+/.test(e.message || '')) throw e; // more learners than rows: the teacher is told
+    return null; // a template changed past reading: a fresh one instead
+  }
+}
+
+/** The teacher's older Score Sheet Template (as they changed it) with the class's details filled in, or null. */
 async function copyOfTemplate(handle, meta) {
   try {
     if (!(await fileExists(handle, SCORE_SHEET_TEMPLATE))) return null;

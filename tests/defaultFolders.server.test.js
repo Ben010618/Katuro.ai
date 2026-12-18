@@ -79,6 +79,21 @@ describe('KaTuro home folder', () => {
     expect(fs.readFileSync(path.join(home, '6. Score Sheets', 'Grade 7 - Rizal - Science.xlsx'), 'utf-8')).toBe('class record');
   });
 
+  it('puts the Class Record Template in its folder only when it is missing, and never over the teacher\'s', () => {
+    const env = fresh();
+    const home = folders.ensureHomeFolder(folders.chooseHome(env));
+    const tpl = path.join(home, ...folders.CLASS_RECORD_TEMPLATE.split('/'));
+    expect(folders.CLASS_RECORD_TEMPLATE).toBe('6. Score Sheets/Class Record Template/Class Record Template.xlsx');
+    // The shipped workbook (a zip: "PK").
+    expect(fs.readFileSync(tpl).subarray(0, 2).toString('latin1')).toBe('PK');
+    fs.writeFileSync(tpl, 'the teacher changed it');
+    folders.ensureHomeFolder(folders.chooseHome(env));
+    expect(fs.readFileSync(tpl, 'utf-8')).toBe('the teacher changed it');
+    fs.rmSync(tpl);
+    folders.ensureHomeFolder(folders.chooseHome(env));
+    expect(fs.existsSync(tpl)).toBe(true); // missing: made again
+  });
+
   // Every file under `dir` → its text, by its path inside.
   const allFiles = (dir) => {
     const out = {};
@@ -86,7 +101,7 @@ describe('KaTuro home folder', () => {
       for (const it of fs.readdirSync(d, { withFileTypes: true })) {
         const r = rel ? `${rel}/${it.name}` : it.name;
         if (it.isDirectory()) walk(path.join(d, it.name), r);
-        else if (r !== folders.MOVES_FILE) out[r] = fs.readFileSync(path.join(d, it.name), 'utf-8');
+        else if (r !== folders.MOVES_FILE && r !== folders.CLASS_RECORD_TEMPLATE) out[r] = fs.readFileSync(path.join(d, it.name), 'utf-8'); // the template: its own test
       }
     };
     walk(dir, '');

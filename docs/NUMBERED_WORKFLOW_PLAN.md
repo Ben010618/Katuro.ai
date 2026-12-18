@@ -50,13 +50,87 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    gates writing into every Excel file in 6. Score Sheets (fails closed) except the Class Record
    Template, lock files, KaTuro Outputs, attendance and the Test Encoder's older outputs. The lists of
    class records (phone Record Books, Tests, make_test) take the files right in it, ones named as a
-   class record, "… Record Sheet.xlsx" and files moved in from Records; phase 3's Grade & Section /
-   Learning Area cells replace that naming rule for the lists. The move log is written as the moves
+   class record, "… Record Sheet.xlsx" and files moved in from Records (the fast path); phase 3 adds the Grade & Section /
+   Learning Area cells for any other name. The move log is written as the moves
    happen; a folder left behind (open file, unreadable) is retried at its own merge level.
 3. **DepEd class record.** The Class Record Template follows the DepEd class record layout (written
    work, performance tasks, quarterly assessment, weights by learning area, transmuted grade — the
    current grading order is checked first). A class's record is found by its Grade & Section and
    Learning Area cells, not its file name.
+   *Built:* the current order is **DepEd Order No. 015, s. 2026** (June 4, 2026), "Revised Guidelines on
+   Classroom Assessment, Grading System, and Awards and Recognition for the K to 12 Basic Education
+   Program". It repeals DO 8 s.2015 and DO 36 s.2016 and takes effect in SY 2026-2027.
+   - Sources (official only):
+     - https://www.deped.gov.ph/2026/06/04/june-4-2026-do-015-s-2026-revised-guidelines-on-classroom-assessment-grading-system-and-awards-and-recognition-for-the-k-to-12-basic-education-program/
+     - its PDF https://www.deped.gov.ph/wp-content/uploads/DO_s2026_015r.pdf (a scan, read page by page)
+     - DO 009 s.2026 (the three-term school calendar)
+   - What the order sets (read from the PDF):
+     - There are three terms. The components are Written/Oral Works (WW), Performance Tasks (PT) and
+       Examinations (EX).
+     - EX = Summative Test 1 (30%) + Summative Test 2 (30%) + Term Exam (40%), combined before the EX
+       weight (Annex D par. 6).
+     - The Term Grade comes from the Initial Grade through the Adjusted Transmutation Table (Annex D
+       Table 4, 41 rows) in SY 2026-2027. From SY 2027-2028 grading is zero-based: the Term Grade is the
+       Initial Grade rounded.
+     - The Final Grade is the average of the three Term Grades, rounded to a whole number.
+     - The descriptors (Table 11) are: Advancing 90-100, Benchmarking 80-89, Connecting 75-79,
+       Developing 65-74, Emerging 0-64.
+   - Weights used (WW/PT/EX), `WEIGHT_GROUPS` in `src/services/desk/depedGrading.js`:
+     - Grades 2-10 English, Filipino, Mathematics, Science, AP, GMRC/VE and Makabansa: 20/50/30.
+     - Grades 4-10 EPP/TLE and MAPEH: 20/60/20 (Table 9).
+     - Grade 11 (Table 10):
+       - SHS Core and Academic electives: 20/50/30.
+       - Arts, Sports, Health and Wellness: 20/60/20.
+       - Field Exposure, Arts Apprenticeship, Creative Production and Innovation: 15/70/15 (EX is the
+         Term Exam only).
+       - Research, Design and Innovation: 40/60/0.
+       - TechPro: 15/65/20.
+       - Work Immersion: 20/80/0.
+     - Grade 12 in SY 2026-2027 keeps the DO 8 s.2015 SHS weights (par. 49), in one combined
+       examination: Core 25/50/25, Academic 25/45/30, Immersion 35/40/25, TVL 20/60/20.
+   - Conflict noted: several third-party blogs still list DO 8 weights, or say 25/50/25 for all of
+     junior high. They are not official, and the order was followed.
+   - Choices:
+     - **The template** (`src/services/desk/generators/classRecordTemplate.js`) is shipped as
+       `electron/assets/Class Record Template.xlsx`, made by `scripts/make-class-record-template.mjs`. A test
+       checks that the asset matches the generator.
+     - `ensureHomeFolder` puts the template in 6. Score Sheets › Class Record Template only when it is
+       missing (flag `wx`, never over a file). The web build does the same once per folder
+       (`ensureClassRecordTemplate`).
+     - **Sheets:** there are three term sheets (Term 1-3), plus Summary (the Term Grades, the Final Grade
+       and its descriptor) and Weights (the groups, the transmutation table and the sources).
+     - **Term sheet layout:**
+       - Header: Region, Division, School Name, School ID, School Year, Term, Grade & Section, Teacher,
+         Learning Area, Weights for (a dropdown) and Grading (adjusted, or zero-based).
+       - MALE and FEMALE rows, 40 each, with No., LRN and name.
+       - Columns WW 1-10 and PT 1-10, each with its Total, PS and WS. Then ST 1, ST 2 and TE with
+         their PS and WS, the Initial Grade and the Term Grade.
+       - An HPS row under the headers.
+     - All values come from Excel formulas. Text typed in a score cell ("Absent") counts as 0, and a
+       part with no HPS is left out of the EX average.
+     - Terms 2 and 3 take the header and learners from Term 1.
+     - **Current term:** the Summary's CURRENT TERM cell picks the term sheet that scores are recorded
+       into (`readClassRecord`).
+     - **Exam columns:** ST 1, ST 2 and TE are qa1-qa3. The lists show them as "Summative Test 1/2" and
+       "Term Exam". A DO 015 record has no single "Quarterly Assessment", so asking for one gets a
+       question back.
+     - The formulas were checked in Excel 16 against the order's own sample (Annex D Table 5:
+       IG 85.76 → TG 88). A small formula evaluator in `classRecordTemplate.test.js` re-checks this in
+       the tests.
+     - **A new class record** is a copy of the template, never the template itself. It covers
+       `setup_class_record` and the Test Encoder's "Make one". The copy gets the grade and section,
+       learning area, weights, the About you details and the learners filled in. When only an older
+       Score Sheet Template is there, it is still copied as before.
+     - **Telling a class record** (`src/services/desk/records/recordDetect.js`):
+       - Any workbook in 6. Score Sheets counts when its Grade & Section and Learning Area cells are
+         found in the first rows, together with the Written Work and Performance Task headings.
+       - It is read once and cached by path, date and size.
+       - This applies to the phone's Record Books, Tests, make_test and the Test Encoder's class lookup.
+       - The match uses the cells' grade, section and learning area (the file name when the cells are
+         blank).
+       - `isClassRecordPath` stays the fast path (no read), and `mustBeReadyToRecord` still fails
+         closed.
+     - The older DO 8 records still work, because the DO 8 functions and readers are kept.
 4. **Tests in two parts.** Test Questions (paper + table of specifications) and Test BubbleSheets
    (sheets printed with the learners' names from the class record + the answer key, together).
 5. **The phone is the scanner.** Only: pairing, PIN, Choose Record Book, scan, review. Choosing a

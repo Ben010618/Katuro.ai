@@ -294,7 +294,9 @@ describe('setup_class_record / check_class_record', () => {
     expect(res.content).toMatch(/3 learners \(2 male, 1 female\)/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(await readFileBytes(workspace.handle, made.path)));
-    const ws = wb.getWorksheet('Class Record');
+    // A copy of the Class Record Template (DO 015 s.2026): the class's header and learners on Term 1.
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Term 1', 'Term 2', 'Term 3', 'Summary', 'Weights']);
+    const ws = wb.getWorksheet('Term 1');
     const rows = [];
     ws.eachRow((row) => { if (/^\d{12}$/.test(String(row.getCell(2).value))) rows.push([row.getCell(2).value, row.getCell(3).value]); });
     expect(rows).toEqual([
@@ -302,8 +304,12 @@ describe('setup_class_record / check_class_record', () => {
       ['136512340002', 'Reyes, Pedro A.'],
       ['136512340003', 'Santos, Maria L.'],
     ]);
-    expect(ws.getCell('D8').value).toBe('WW 1');
-    expect(ws.getCell('M8').value).toBe('WW 10');
+    expect(ws.getCell('C5').value).toBe('Grade 7 - Rizal');
+    expect(ws.getCell('W5').value).toBe('Science');
+    expect(ws.getCell('C6').value).toMatch(/^Grades 2-10: English, Filipino, Mathematics, Science/);
+    expect(res.content).toMatch(/WW 20% \/ PT 50% \/ EX 30%/);
+    // The template itself is never changed.
+    expect(res.createdFiles.some((f) => /Class Record Template/.test(f.path))).toBe(false);
   });
 
   it('refuses a class list with a missing LRN, and says what to fix', async () => {

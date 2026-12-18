@@ -13,8 +13,9 @@
  */
 
 import { normalizeDocumentSpec } from '../docSpec.js';
-import { readClassRecord, columnLabelOf } from '../records/recordSheet.js';
-import { isClassRecordPath, classNameOfRecord, parseClassRecordFileName, checkClassList, readinessText } from '../records/classRecords.js';
+import { readClassRecord, columnLabelOf, findRecordColumn } from '../records/recordSheet.js';
+import { classNameOfRecord, checkClassList, readinessText } from '../records/classRecords.js';
+import { detectClassRecords, recordClassOf } from '../records/recordDetect.js';
 import { needsInfo, gatherSourceText, handedBudget, headerFor, teacherSignatures, baseMeta } from './tools.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
@@ -77,9 +78,15 @@ export function pickLearners(names, learners) {
 /** The skills a re-test is on: short, distinct, at most 8. */
 export const cleanSkills = (skills) => [...new Map((Array.isArray(skills) ? skills : []).map((x) => clean(x).slice(0, 120)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, 8);
 
-/** "ww3", "WW 3", "Written Work 3", "Written Works 3", "PT1", "Quarterly Assessment", "QA" → a column key. */
+/**
+ * "ww3", "WW 3", "Written Work 3", "Written Works 3", "PT1", "Quarterly Assessment", "QA" → a column key.
+ * The Examinations of DO 015 s.2026 (the Class Record Template): "ST 1"/"Summative Test 1" → qa1,
+ * "ST 2" → qa2, "TE"/"Term Exam" → qa3 (findRecordColumn finds them in a record by their headers).
+ */
 export function columnKeyFrom(text) {
   let t = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (/^(st|summativetests?)([12])$/.test(t)) return `qa${t.slice(-1)}`;
+  if (/^(te|termexam(ination)?)$/.test(t)) return 'qa3';
   t = t.replace(/^writtenworks?/, 'ww').replace(/^performancetasks?/, 'pt').replace(/^(quarterlyassessment|quarterlyexam(ination)?|periodicaltest|periodicalexam|quarterlytest)/, 'qa');
   if (t === 'qa') return 'qa1';
   return /^(ww|pt|qa)\d{1,2}$/.test(t) ? t : '';
@@ -152,8 +159,9 @@ export const TEST_TOOLS = {
       if (!clean(topic) && lesson) topic = lesson.title;
       let only = named;
       // 1. What the teacher must say (never guessed).
-      const records = ctx.allFiles().map((f) => f.path).filter(isClassRecordPath);
-      if (!isClassRecordPath(recordPath)) {
+      // The class records: named so, or told by their Grade & Section and Learning Area cells.
+      const records = await detectClassRecords(ctx.allFiles(), (p) => ctx.readParsed(p));
+      if (!recordPath || !records.includes(recordPath)) {
         throw needsInfo(records.length
           ? `Which class is this test for? Your class records: ${records.slice(0, 6).map(classNameOfRecord).join('; ')}.`
           : 'Which class is this test for? Set up the class record first (6. Score Sheets/Grade 7 - Rizal - Science.xlsx): tell me the grade, section and subject, and attach your class list.');
@@ -175,11 +183,13 @@ export const TEST_TOOLS = {
       const record = readClassRecord(await ctx.readParsed(recordPath));
       if (record.error) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} Tests are made for a class with a DepEd E-Class Record in 6. Score Sheets.`);
       if (!record.ready) throw needsInfo(readinessText(recordPath.split('/').pop(), checkClassList(record.learners)));
-      const choicesText = record.columns.filter((c) => c.component !== 'qa' || c.n === 1).slice(0, 25).map(columnLabelOf);
+      const exams = record.columns.filter((c) => c.examLabel).map(columnLabelOf);
+      const choicesText = record.columns.filter((c) => !c.examLabel && (c.component !== 'qa' || c.n === 1)).slice(0, 25).map(columnLabelOf);
+      // By the record's own headers first (ST 1, ST 2, TE), else by the usual names (Written Work 3, PT 1, QA).
       const key = columnKeyFrom(column);
-      const col = key ? record.columns.find((c) => c.key === key) : null;
+      const col = findRecordColumn(record, column) || (key && !exams.length ? record.columns.find((c) => c.key === key) : null);
       if (!col) {
-        throw needsInfo(`${column ? `I could not find "${column}" in ${recordPath.split('/').pop()}. ` : ''}Which column should this test's scores go to? For example: ${choicesText.filter((_, i) => i % 3 === 0).slice(0, 5).join(', ')}.`);
+        throw needsInfo(`${column ? `I could not find "${column}" in ${recordPath.split('/').pop()}. ` : ''}Which column should this test's scores go to? For example: ${[...choicesText.filter((_, i) => i % 3 === 0).slice(0, 5), ...exams].join(', ')}.`);
       }
       const columnLabel = columnLabelOf(col);
       // A re-test from the Intervention Teacher's plan: its skills (or the ones asked for) and the learners on them.
@@ -199,7 +209,7 @@ export const TEST_TOOLS = {
         sheetLearners = res.picked;
       }
       const className = classNameOfRecord(recordPath);
-      const cls = parseClassRecordFileName(recordPath) || {};
+      const cls = recordClassOf(recordPath) || {}; // its cells' Grade & Section and Learning Area, else its name
       const area = subject || cls.subject;
       const grade = gradeLevel || cls.gradeLevel;
 

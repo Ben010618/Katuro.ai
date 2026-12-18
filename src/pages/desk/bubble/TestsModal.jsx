@@ -6,6 +6,7 @@ import { flattenFileTree, readFileBytes, openInDefaultApp, revealInFolder } from
 import { listTests, keyOf, STATUS_LABEL } from '../../../services/desk/bubble/tests';
 import { bubbleQuizArtifact } from '../../../services/desk/bubble/quiz';
 import { isClassRecordPath, classNameOfRecord } from '../../../services/desk/records/classRecords';
+import { detectClassRecords } from '../../../services/desk/records/recordDetect';
 import { runChatTurn } from '../runChatTurn';
 
 const btn = 'inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-gray-300 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50';
@@ -18,7 +19,7 @@ const CHIP = {
   checked: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   recorded: 'border-emerald-600 bg-emerald-700 text-white',
 };
-const COLUMN_HINTS = ['Written Work 1', 'Written Work 2', 'Written Work 3', 'Written Work 4', 'Written Work 5', 'Performance Task 1', 'Performance Task 2', 'Performance Task 3', 'Quarterly Assessment'];
+const COLUMN_HINTS = ['Written Work 1', 'Written Work 2', 'Written Work 3', 'Written Work 4', 'Written Work 5', 'Performance Task 1', 'Performance Task 2', 'Performance Task 3', 'Summative Test 1', 'Summative Test 2', 'Term Exam', 'Quarterly Assessment'];
 
 /** "New test": the few details make_test needs; KaTuro writes the test in the chat. */
 function NewTest({ records, onStart, busy }) {
@@ -75,7 +76,23 @@ export default function TestsModal({ open, onClose, onOpenCanvas }) {
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState('');
   const files = useMemo(() => flattenFileTree(workspace?.files || []).filter((f) => f.kind !== 'directory' && !f.path.startsWith('KaTuro Backups/')), [workspace?.files]);
-  const records = useMemo(() => files.map((f) => f.path).filter(isClassRecordPath), [files]);
+  const named = useMemo(() => files.map((f) => f.path).filter(isClassRecordPath), [files]);
+  // Also the workbooks whose Grade & Section and Learning Area cells say they are class records (read once, cached).
+  const [found, setFound] = useState(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    let alive = true;
+    const handle = workspace?.handle;
+    const readParsed = async (p) => {
+      const { readDocument } = await import('../../../services/desk/readers/index.js');
+      return readDocument({ bytes: await readFileBytes(handle, p), name: p.split('/').pop() });
+    };
+    detectClassRecords(files, readParsed)
+      .then((x) => { if (alive) setFound(x); })
+      .catch(() => { if (alive) setFound(null); });
+    return () => { alive = false; };
+  }, [open, files, workspace?.handle]);
+  const records = found || named;
 
   useEffect(() => {
     if (!open) return undefined;

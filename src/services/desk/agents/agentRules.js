@@ -7,10 +7,10 @@
  * Pure code: rules in, task arguments out.
  */
 import { parseClassRecordFileName } from '../records/classRecords.js';
-import { MATERIALS_DIR, TEMPLATES_DIR } from '../katuroFolders.js';
+import { recordInfoOf } from '../records/recordDetect.js';
+import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
-import { SCORE_SHEET_TEMPLATE } from '../generators/scoreSheet.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
 const ownFolder = (id) => ({ key: 'folder', type: 'info', label: 'Its folder', text: `${robotFolder(agentById(id)).replace(/\//g, ' › ')} › the class` });
@@ -144,8 +144,11 @@ const SETUP = new Set(['switch', 'number', 'choice']);
 /** True when a robot has rules the teacher sets up once (else it is always "Ready"). */
 export const hasEditableRules = (agentId) => rulesOf(agentId).some((r) => SETUP.has(r.type));
 
-/** The ready Score Sheet Template (copied for a class, never written into). */
-export const isScoreSheetTemplate = (p) => String(p || '').replace(/\\/g, '/').toLowerCase() === SCORE_SHEET_TEMPLATE.toLowerCase();
+/**
+ * A ready template in 6. Score Sheets › Class Record Template (the Class Record Template, an older Score Sheet
+ * Template, any file the teacher keeps there): copied for a class, never written into.
+ */
+export const isScoreSheetTemplate = (p) => isUnder(String(p || '').replace(/\\/g, '/'), RECORD_TEMPLATE_DIR);
 
 /** A path in the KaTuro folder of the right kind ("2. Lesson Plans/Lessonplan templates/DLP.docx"), else ''. */
 function cleanPath(value, accept) {
@@ -350,12 +353,14 @@ export function applyAgentRules(tool, args = {}, env = {}) {
 }
 
 /**
- * "Grade 7 - Rizal - Science.xlsx" → { gradeLevel, section, subject } (a class record's file name), or null.
+ * A class record → { gradeLevel, section, subject }: from its Grade & Section and Learning Area cells when
+ * they were read (recordDetect.js), else from its file name ("Grade 7 - Rizal - Science.xlsx"), or null.
  * The first part must be a grade ("SF2 - October - 2026.xlsx" is not a class).
  */
 const GRADE_PART = /^(grade\s*\d{1,2}|kinder(garten)?)$/i;
 function recordClass(path) {
-  const rec = parseClassRecordFileName(String(path || '').split('/').pop().replace(/\.[a-z0-9]{2,5}$/i, ''));
+  const byCells = recordInfoOf(path);
+  const rec = byCells || parseClassRecordFileName(String(path || '').split('/').pop().replace(/\.[a-z0-9]{2,5}$/i, ''));
   return rec && GRADE_PART.test(rec.gradeLevel) ? rec : null;
 }
 

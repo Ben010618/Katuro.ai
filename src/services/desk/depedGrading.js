@@ -3,10 +3,18 @@
  * Numbers in official forms must come from code, never from the AI.
  *
  * Sources:
- *  - DepEd Order No. 8, s. 2015 — component weights, transmutation table, descriptors
+ *  - DepEd Order No. 015, s. 2026 (Revised Guidelines on Classroom Assessment, Grading System, and Awards
+ *    and Recognition for the K to 12 BEP; repeals DO 8 s.2015 from SY 2026-2027): three terms, components
+ *    WW / PT / EX (EX = ST1 30% + ST2 30% + TE 40%), weights (Tables 9, 10; Annex D Tables 1, 2), the
+ *    Adjusted Transmutation Table (Annex D Table 4, SY 2026-2027 only; zero-based from SY 2027-2028),
+ *    Final Grade = average of the three Term Grades, whole number; descriptors (Table 11).
+ *    https://www.deped.gov.ph/wp-content/uploads/DO_s2026_015r.pdf
+ *  - DepEd Order No. 8, s. 2015 — component weights, transmutation table, descriptors (records before
+ *    SY 2026-2027, and Grade 12 in SY 2026-2027 per DO 015 s.2026 par. 49)
  *  - DepEd Memorandum No. 160, s. 2012 — MPS mastery levels (NAT descriptors)
  *  - Standard item analysis: difficulty index (p) and discrimination index (D, upper/lower 27%)
  */
+import { descriptorFor } from './knowledge/gradingRules.js';
 
 // [lowInclusive, transmutedGrade] — DO 8 s.2015 transmutation table, highest first.
 const TRANSMUTATION = [
@@ -231,3 +239,106 @@ export function findConsecutiveAbsences(learners = [], minConsecutive = 3) {
     .filter((x) => x.longestConsecutive >= minConsecutive)
     .sort((a, b) => b.longestConsecutive - a.longestConsecutive);
 }
+
+// ---------------------------------------------------------------- DO 015, s. 2026
+
+/**
+ * DO 015 s.2026 Annex D Table 4, the Adjusted Transmutation Table (SY 2026-2027): [lowest Initial
+ * Grade, Term Grade], highest first. An IG of 70.00 is the passing 75.
+ */
+export const ADJUSTED_TRANSMUTATION = Object.freeze([
+  [99.5, 100], [98.32, 99], [97.14, 98], [95.96, 97], [94.78, 96], [93.6, 95], [92.42, 94], [91.24, 93],
+  [90.06, 92], [88.88, 91], [87.7, 90], [86.52, 89], [85.34, 88], [84.16, 87], [82.98, 86], [81.8, 85],
+  [80.62, 84], [79.44, 83], [78.26, 82], [77.08, 81], [75.9, 80], [74.72, 79], [73.54, 78], [72.36, 77],
+  [71.18, 76], [70, 75], [65.34, 74], [60.67, 73], [56.01, 72], [51.34, 71], [46.67, 70], [42.01, 69],
+  [37.34, 68], [32.68, 67], [28.01, 66], [23.35, 65], [18.68, 64], [14.01, 63], [9.35, 62], [4.68, 61], [0, 60],
+].map((x) => Object.freeze(x)));
+
+/** Initial Grade → Term Grade by the Adjusted Transmutation Table (SY 2026-2027). */
+export function transmuteAdjusted(initialGrade) {
+  const ig = round2(Math.max(0, Math.min(100, Number(initialGrade) || 0)));
+  for (const [low, grade] of ADJUSTED_TRANSMUTATION) if (ig >= low) return grade;
+  return 60;
+}
+
+/** How a Term Grade is had from the Initial Grade: the adjusted table (SY 2026-2027) or none (zero-based, SY 2027-2028 on). */
+export const GRADING_MODES = Object.freeze({ adjusted: 'Adjusted transmutation (SY 2026-2027)', zeroBased: 'Zero-based, no transmutation (SY 2027-2028 on)' });
+
+/**
+ * The component weights (fractions) by learning area, DO 015 s.2026 Tables 9 and 10 (Annex D Tables 1
+ * and 2; Grades 2 and 3 in SY 2026-2027 by par. 56), and DO 8 s.2015 for Grade 12 in SY 2026-2027
+ * (par. 49; its Quarterly Assessment goes in the Term Exam column). ex 0: no Examinations component.
+ */
+export const WEIGHT_GROUPS = Object.freeze({
+  core: { label: 'Grades 2-10: English, Filipino, Mathematics, Science, AP, GMRC/VE, Makabansa', ww: 0.2, pt: 0.5, ex: 0.3 },
+  eppMapeh: { label: 'Grades 4-10: EPP/TLE, MAPEH', ww: 0.2, pt: 0.6, ex: 0.2 },
+  shsCore: { label: 'SHS: Core subjects, other Academic electives', ww: 0.2, pt: 0.5, ex: 0.3 },
+  shsArts: { label: 'SHS: Arts, Sports, Health and Wellness electives', ww: 0.2, pt: 0.6, ex: 0.2 },
+  shsField: { label: 'SHS: Field Exposure, Arts Apprenticeship, Creative Production and Innovation', ww: 0.15, pt: 0.7, ex: 0.15 },
+  shsResearch: { label: 'SHS: Research electives, Design and Innovation', ww: 0.4, pt: 0.6, ex: 0 },
+  shsTechPro: { label: 'SHS: TechPro electives', ww: 0.15, pt: 0.65, ex: 0.2 },
+  shsImmersion: { label: 'SHS: Work Immersion', ww: 0.2, pt: 0.8, ex: 0 },
+  g12Core: { label: 'Grade 12 (DO 8 s.2015): Core subjects', ww: 0.25, pt: 0.5, ex: 0.25 },
+  g12Academic: { label: 'Grade 12 (DO 8 s.2015): Academic track, other subjects', ww: 0.25, pt: 0.45, ex: 0.3 },
+  g12Immersion: { label: 'Grade 12 (DO 8 s.2015): Work Immersion, Research, Business Enterprise, Exhibit/Performance', ww: 0.35, pt: 0.4, ex: 0.25 },
+  g12Tvl: { label: 'Grade 12 (DO 8 s.2015): TVL, Sports, Arts and Design', ww: 0.2, pt: 0.6, ex: 0.2 },
+});
+
+/** The weight group of a learning area and grade level (a best guess the teacher can change in the record). */
+export function weightGroupFor(subject = '', gradeLevel = '') {
+  const s = String(subject).toLowerCase();
+  const g = String(gradeLevel).toLowerCase();
+  if (/\b12\b/.test(g)) {
+    const old = weightPresetFor(subject, gradeLevel);
+    return { shsCore: 'g12Core', shsImmersion: 'g12Immersion', shsTvl: 'g12Tvl' }[old] || 'g12Academic';
+  }
+  if (/\b11\b|senior high|shs/.test(g)) {
+    if (/immersion/.test(s)) return 'shsImmersion';
+    if (/field exposure|apprenticeship|creative production/.test(s)) return 'shsField';
+    if (/research|design and innovation/.test(s)) return 'shsResearch';
+    if (/techpro|tvl|ict|cookery|smaw|eim|electrical|automotive|bread|caregiving/.test(s)) return 'shsTechPro';
+    if (/\barts?\b|sports|health|wellness|dance|music/.test(s)) return 'shsArts';
+    return 'shsCore';
+  }
+  if (/mapeh|music|\barts?\b|physical education|\bpe\b|health|epp|tle|technology and livelihood|edukasyong pantahanan/.test(s)) return 'eppMapeh';
+  return 'core';
+}
+
+/** DO 015 s.2026 Table 11: the descriptor of a numerical grade (knowledge/gradingRules.js has the table). */
+export const termDescriptor = (grade) => descriptorFor(Number(grade))?.descriptor || '';
+
+// A component's Percentage Score: (total score / total HPS) × 100; none without an HPS.
+const pctOf = (scores = [], hps = []) => {
+  const h = sum(hps);
+  return h > 0 ? (sum(scores) / h) * 100 : null;
+};
+
+/**
+ * One learner's Term Grade, DO 015 s.2026 Annex D (Steps 1 to 5, par. 6, Table 5).
+ *   components: { ww: { scores, hps }, pt: { scores, hps }, ex: { st1, st2, te } } with st1/st2/te = { score, hps }
+ *   weights: a WEIGHT_GROUPS entry; mode: 'adjusted' | 'zeroBased'
+ * The EXs' PS weighs ST1 30%, ST2 30% and TE 40% of those given (TE alone: its own percentage).
+ * PS, WS and the IG are kept to 2 decimals (the table's steps); the Term Grade is a whole number.
+ */
+export function computeTermGrade(components = {}, weights = WEIGHT_GROUPS.core, { mode = 'adjusted' } = {}) {
+  const res = { components: {}, initialGrade: 0, termGrade: 60, descriptor: '' };
+  const ps = {
+    ww: pctOf(components.ww?.scores, components.ww?.hps),
+    pt: pctOf(components.pt?.scores, components.pt?.hps),
+  };
+  const parts = [['st1', 30], ['st2', 30], ['te', 40]].filter(([k]) => Number(components.ex?.[k]?.hps) > 0);
+  const share = parts.reduce((a, [, w]) => a + w, 0);
+  ps.ex = share ? parts.reduce((a, [k, w]) => a + ((Number(components.ex[k].score) || 0) / Number(components.ex[k].hps)) * w, 0) / share * 100 : null;
+  let ig = 0;
+  for (const k of ['ww', 'pt', 'ex']) {
+    const p = ps[k] === null ? 0 : round2(ps[k]);
+    const ws = round2(p * (weights[k] ?? 0));
+    ig += ws;
+    res.components[k] = { ps: p, ws };
+  }
+  res.initialGrade = round2(ig);
+  res.termGrade = mode === 'zeroBased' ? Math.round(res.initialGrade) : transmuteAdjusted(res.initialGrade);
+  res.descriptor = termDescriptor(res.termGrade);
+  return res;
+}
+

@@ -46,10 +46,10 @@ export const classNameOfRecord = (pathOrName) => String(pathOrName || '').split(
  * came from the older Records folder (by the move log; not the Test Encoder's older outputs). Not the
  * robots' other work in a class's folder (a consolidation, an item analysis). Never
  * the Class Record Template, an Excel lock file, KaTuro's own outputs or an attendance file.
- * For the lists only (the phone's Record Books, Tests, make_test); writing into one is gated by
- * mustBeReadyToRecord, which checks more.
- * TODO (phase 3): the Grade & Section / Learning Area cells tell a class record; that replaces this
- * naming rule for the lists.
+ * The fast path of the lists (the phone's Record Books, Tests, make_test, the Test Encoder): a file named
+ * so is listed without reading it. Any other workbook there is a class record when its cells say so (its
+ * Grade & Section and Learning Area: recordDetect.js). Writing into one is gated by mustBeReadyToRecord,
+ * which checks more.
  */
 export function isClassRecordPath(path) {
   const p = String(path || '').replace(/\\/g, '/');

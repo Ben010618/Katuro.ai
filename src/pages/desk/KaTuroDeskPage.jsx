@@ -234,7 +234,7 @@ export default function KaTuroDeskPage() {
       .catch(() => null)
       .then(() => useDeskStore.getState().moveSavedPaths(workspaceIdOf(useDeskStore.getState().workspace)));
     import('../../services/desk/records/scoreSheets')
-      .then(({ ensureScoreSheetTemplate }) => ensureScoreSheetTemplate(handle, { rootPath }))
+      .then(({ ensureClassRecordTemplate }) => ensureClassRecordTemplate(handle, { rootPath }))
       .then((made) => { if (made) useDeskStore.getState().refreshFiles(); })
       .catch(() => { /* tried again next start */ });
   }, [workspace?.handle, workspace?.rootPath]);

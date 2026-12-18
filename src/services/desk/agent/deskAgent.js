@@ -45,6 +45,7 @@ import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
+import { detectClassRecords } from '../records/recordDetect.js';
 import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
 import { applyAgentRules, chosenTemplateIn, classFolderOf, isLessonJob, isLessonTemplate, latestLessonPath, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
@@ -535,7 +536,8 @@ export async function runDeskAgentTurn({
   // The front door first: one class and the attached references for every maker (kept in an approved plan too).
   for (const t of tasks) if (t.tool === 'use_template' && isLessonJob(t.tool, t.args || {}, ruleEnv.stored)) t.args = { ...t.args, asLesson: true };
   wireMakers(tasks, attachedPaths, prompt);
-  const records = flat.map((f) => f.path).filter(isClassRecordPath);
+  // The class records: named so, or told by their Grade & Section and Learning Area cells (read once, cached).
+  const records = await detectClassRecords(flat, (p) => ctx.readParsed(p)).catch(() => flat.map((f) => f.path).filter(isClassRecordPath));
   const decision = decideAction({ tasks, check, prompt, history, teacher, records, confirmed: Boolean(confirmedPlan), autoApprove });
   if (decision.action === 'ask' && decision.gap) {
     const content = `**Needs your input** — ${decision.gap.question}`; // the plan's "doing it now" reply is dropped: nothing runs yet

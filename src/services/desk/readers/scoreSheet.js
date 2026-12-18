@@ -3,7 +3,7 @@
  * teacher spreadsheets (rows from readDocument's `sheets[].rows`).
  *
  * Handles title rows, merged/two-row headers, MALE/FEMALE dividers, HPS and
- * answer-key rows, summary rows, and DepEd e-Class Record (WW/PT/QA) layouts.
+ * answer-key rows, summary rows, and DepEd e-Class Record (WW/PT/QA, or WW/PT/ST 1, ST 2, TE) layouts.
  * Everything here is pure and synchronous.
  */
 
@@ -293,6 +293,9 @@ function componentOf(info) {
   if (/^(ww|written\s*works?|w)\s*#?\s*\d+$/i.test(sub)) return 'ww';
   if (/^(pt|performance\s*tasks?|p)\s*#?\s*\d+$/i.test(sub)) return 'pt';
   if (/^(qa|qe|quarterly(\s*(assessment|exam(ination)?|test))?|exam|periodical(\s*(test|exam))?)\s*#?\s*\d*$/i.test(sub)) return 'qa';
+  // DO 015 s.2026: the Examinations are Summative Tests 1 and 2 and the Term Exam (they take the
+  // Quarterly Assessment's place, in that order).
+  if (/^(st|summative\s*tests?)\s*#?\s*\d$|^(te|term\s*exam(ination)?)$/i.test(sub)) return 'qa';
   if (!group || EXCLUDE_SUB_RE.test(group)) return null;
   const isNum = intLabel(info.raw) !== null && intLabel(info.raw) >= 1 && intLabel(info.raw) <= 20;
   let g = null;

@@ -14,6 +14,10 @@ import { indexToCol } from '../docmap/addr.js';
 import { checkClassList, cleanLrn } from './classRecords.js';
 
 const COMPONENTS = [['ww', 'Written Work'], ['pt', 'Performance Task'], ['qa', 'Quarterly Assessment']];
+// DO 015 s.2026: the Examinations (Summative Tests 1 and 2, the Term Exam) in the Quarterly Assessment's place.
+const EXAMS = [[/^(st|summative\s*tests?)\s*#?\s*1$/i, 'Summative Test 1'], [/^(st|summative\s*tests?)\s*#?\s*2$/i, 'Summative Test 2'], [/^(te|term\s*exam(ination)?)$/i, 'Term Exam']];
+const examLabelOf = (header) => EXAMS.find(([re]) => re.test(String(header || '').trim()))?.[1] || '';
+const TERM_LABEL = /^current\s+term:?$/i;
 const LRN_HEADER = /^\s*(lrn|learner'?s?\s+reference\s+(no\.?|number))\s*$/i;
 const HEADER_SCAN_ROWS = 15;
 
@@ -41,8 +45,41 @@ function findLrnColumn(rows, table) {
   return null;
 }
 
-/** "Written Work 3", "Quarterly Assessment": a record column in words. */
-export const columnLabelOf = (c) => (c.component === 'qa' ? c.componentLabel : `${c.componentLabel} ${c.n}`);
+/** "Written Work 3", "Quarterly Assessment", "Summative Test 1", "Term Exam": a record column in words. */
+export const columnLabelOf = (c) => c.examLabel || (c.component === 'qa' ? c.componentLabel : `${c.componentLabel} ${c.n}`);
+
+/**
+ * The record's column a teacher names: "ww3", "Written Work 3", "PT 1", "Quarterly Assessment", "ST 1",
+ * "Summative Test 2", "TE", "Term Exam". → the column, or null.
+ */
+export function findRecordColumn(record, text) {
+  const t = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (!t || !record?.columns) return null;
+  const exam = /^(st|summativetests?)1$/.test(t) ? 'Summative Test 1' : /^(st|summativetests?)2$/.test(t) ? 'Summative Test 2' : /^(te|termexam(ination)?)$/.test(t) ? 'Term Exam' : '';
+  if (exam) return record.columns.find((c) => c.examLabel === exam) || null;
+  let k = t.replace(/^writtenworks?/, 'ww').replace(/^performancetasks?/, 'pt').replace(/^(quarterlyassessment|quarterlyexam(ination)?|periodicaltest|periodicalexam|quarterlytest)/, 'qa');
+  if (k === 'qa') k = 'qa1';
+  // A record with Examinations (ST 1, ST 2, TE) has no one Quarterly Assessment: those go by their names.
+  if (k.startsWith('qa') && record.columns.some((c) => c.examLabel)) return null;
+  return /^(ww|pt|qa)\d{1,2}$/.test(k) ? record.columns.find((c) => c.key === k) || null : null;
+}
+
+/**
+ * The term whose sheet scores go into: the workbook's CURRENT TERM (the Class Record Template's
+ * Summary sheet), or 0 when it has none. parsed = readDocument(...) of an .xlsx.
+ */
+export function currentTermOf(parsed) {
+  for (const sheet of parsed?.sheets || []) {
+    for (const row of (sheet.rows || []).slice(0, 8)) {
+      const i = (row || []).findIndex((v) => TERM_LABEL.test(String(v ?? '').trim()));
+      if (i < 0) continue;
+      const v = row.slice(i + 1).find((x) => x !== null && x !== undefined && String(x).trim() !== '');
+      const n = Number(v);
+      if ([1, 2, 3].includes(n)) return n;
+    }
+  }
+  return 0;
+}
 
 /**
  * parsed = readDocument(...) of an .xlsx
@@ -51,8 +88,12 @@ export const columnLabelOf = (c) => (c.component === 'qa' ? c.componentLabel : `
  *   or { error } when no E-Class Record table is found.
  * Rows are Excel row numbers (1-based).
  */
-export function readClassRecord(parsed) {
-  for (const sheet of parsed?.sheets || []) {
+export function readClassRecord(parsed, { term = currentTermOf(parsed) } = {}) {
+  // A record with a sheet per term (the Class Record Template): the current term's sheet first.
+  const sheets = [...(parsed?.sheets || [])];
+  const termSheet = term ? sheets.find((s) => new RegExp(`^term\\s*${term}$`, 'i').test(String(s.name || '').trim())) : null;
+  if (termSheet) sheets.sort((a, b) => (a === termSheet ? -1 : b === termSheet ? 1 : 0));
+  for (const sheet of sheets) {
     const rows = sheet.rows || [];
     const table = detectScoreTable(rows);
     if (!table || table.mode !== 'components') continue;
@@ -81,12 +122,15 @@ export function readClassRecord(parsed) {
           if (v !== undefined && learners[li].lrn) values[learners[li].lrn] = v;
         });
         scores[key] = values;
+        const label = String(header[col] ?? '').trim() || `${k.toUpperCase()} ${i + 1}`;
+        const examLabel = k === 'qa' ? examLabelOf(label) : '';
         columns.push({
           key,
           component: k,
-          componentLabel,
+          componentLabel: examLabel ? 'Examination' : componentLabel,
+          ...(examLabel ? { examLabel } : {}),
           n: i + 1,
-          label: String(header[col] ?? '').trim() || `${k.toUpperCase()} ${i + 1}`,
+          label,
           cell: letter,
           hps: num(comp.hps[i]),
           hpsCell: hpsRow === null ? null : `${letter}${hpsRow + 1}`,
@@ -94,9 +138,9 @@ export function readClassRecord(parsed) {
         });
       });
     }
-    return { sheet: sheet.name, learners, columns, scores, ready: check.ready, problems: check.problems, lrnColumn: lrnCol === null ? null : indexToCol(lrnCol) };
+    return { sheet: sheet.name, ...(termSheet === sheet ? { term } : {}), learners, columns, scores, ready: check.ready, problems: check.problems, lrnColumn: lrnCol === null ? null : indexToCol(lrnCol) };
   }
-  return { error: 'No E-Class Record table (Written Work, Performance Task, Quarterly Assessment) was found in this file.' };
+  return { error: 'No E-Class Record table (Written Work, Performance Task, and Quarterly Assessment or Examinations) was found in this file.' };
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;

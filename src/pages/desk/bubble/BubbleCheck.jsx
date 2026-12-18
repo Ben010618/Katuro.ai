@@ -8,6 +8,8 @@ import { CHECK_FILE, QUIZ_FILE, PHOTOS_DIR, PHOTO_FILE, isTestFolderPath, fileTi
 import { parseCheck, mergeCheck, liveSheets, withCheckFile } from '../../../services/desk/bubble/tests';
 import { runChatTurn } from '../runChatTurn';
 import { classOfTestPath, resolveRules, isScoreSheetTemplate } from '../../../services/desk/agents/agentRules';
+import { parseClassRecordFileName } from '../../../services/desk/records/classRecords';
+import { detectClassRecords, recordClassOf, sameClass } from '../../../services/desk/records/recordDetect';
 
 const label = 'text-[10.5px] font-semibold uppercase tracking-wide text-gray-500';
 const btn = 'rounded-lg px-3 py-1.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-40';
@@ -44,11 +46,30 @@ export default function BubbleCheck({ quiz, folder }) {
   // The class's own score sheet (Test Encoder → Each class's score sheet) is chosen first.
   const classes = useDeskStore((s) => s.myClasses);
   const agentRules = useDeskStore((s) => s.agentRules);
+  // Else the class record whose Grade & Section and Learning Area cells are the test's class (its folder,
+  // "4. Tests/Grade 7 - Rizal - Science/…"), when exactly one is.
+  const [byCells, setByCells] = useState('');
+  useEffect(() => {
+    const cls = parseClassRecordFileName(String(folder || '').split('/')[1] || '');
+    if (!cls || !workspace?.handle) return undefined;
+    let alive = true;
+    const readParsed = async (p) => {
+      const { readDocument } = await import('../../../services/desk/readers/index.js');
+      return readDocument({ bytes: await readFileBytes(workspace.handle, p), name: p.split('/').pop() });
+    };
+    detectClassRecords(files.filter((f) => recordTargets.includes(f.path)), readParsed)
+      .then((paths) => {
+        const same = paths.filter((p) => sameClass(recordClassOf(p), cls));
+        if (alive) setByCells(same.length === 1 ? same[0] : '');
+      })
+      .catch(() => { if (alive) setByCells(''); });
+    return () => { alive = false; };
+  }, [folder, files, recordTargets, workspace?.handle]);
   const chosenSheet = useMemo(() => {
     const cls = classOfTestPath(`${folder}/${QUIZ_FILE}`, classes);
     const p = cls?.id ? resolveRules('test-encoder', agentRules).sheets[cls.id] : '';
-    return p && recordTargets.includes(p) ? p : '';
-  }, [folder, classes, agentRules, recordTargets]);
+    return p && recordTargets.includes(p) ? p : byCells;
+  }, [folder, classes, agentRules, recordTargets, byCells]);
   const recordInto = target ?? chosenSheet; // the teacher's pick, else the class's own score sheet
 
   // The saved check (what was read, the teacher's decisions) is the record of truth. The phone
