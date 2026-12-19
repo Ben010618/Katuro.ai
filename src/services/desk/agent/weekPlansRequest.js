@@ -16,7 +16,7 @@ const F_PLANS = '(?:lesson ?plans?|banghay[ -]?aralin)';
 const F_ALL = '(?:lahat ng|bawat)(?: mga)?(?: aking)? (?:klase|section|seksyon)(?: ko)?';
 const F_WHEN = '(?:(?:para )?(?:sa |ngayong |for )?(?:susunod na linggo|sunod na linggo|darating na linggo|linggong ito|linggo|this week|next week))';
 const FILIPINO = [
-  new RegExp(`^${F_VERB}(?: ng| ang)?(?: mga)? ${F_PLANS}(?: ko)?(?: ${F_WHEN})?(?: (?:ng|para sa|sa|for))? ${F_ALL}(?: ${F_WHEN})?$`),
+  new RegExp(`^${F_VERB}(?: ng| ang)?(?: mga)? ${F_PLANS}(?: ko)?(?: ${F_WHEN})?(?: (?:ng|ang|para sa|sa|for))? ${F_ALL}(?: ${F_WHEN})?$`),
   new RegExp(`^${F_VERB}(?: ng| ang)? lahat ng(?: mga)?(?: aking)? ${F_PLANS}(?: ko)?(?: ${F_WHEN})?$`),
 ];
 const POLITE = /\b(?:please|pls|po|opo|kindly|naman|nga|thanks?|thank you|salamat|can you|could you|will you|would you)\b/g;

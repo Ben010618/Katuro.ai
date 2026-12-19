@@ -101,7 +101,7 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
       !(subject && (subjectInText(text) || words.includes(` ${subject} `))) && 'learning area',
       !(a.gradeLevel && (gradeInText(text) ?? gradeNearSubject(text)) !== null) && 'grade level',
       !(term && (periodsIn(text).includes(term) || answer)) && 'term',
-      !(week && (weeksAsked(text).includes(week) || (answer && new RegExp(`\\b${week}\\b`).test(prompt)))) && 'week',
+      !(week && ([...weeksAsked(text), ...weeksIn(text)].includes(week) || (answer && new RegExp(`\\b${week}\\b`).test(prompt)))) && 'week',
     ].filter(Boolean);
     if (!missing.length) return null;
     const asked = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0];

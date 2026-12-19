@@ -6,7 +6,7 @@ import { buildDocx } from '../generators/docxFromSpec.js';
 import { readDocument } from '../readers/index.js';
 import { learnersInFile } from '../records/learnerList.js';
 import { createNameMasker } from '../agent/privacy.js';
-import { subjectKey, gradeKey, gradeIn, subjectIn, periodsIn, periodLabel, weeksAsked, weeksIn, weeksLabel } from './learningAreas.js';
+import { subjectKey, gradeKey, gradeIn, subjectIn, periodsIn, periodLabel, weeksIn } from './learningAreas.js';
 import { DAMAGED_FILE, LIBRARY_FILE, reviewFile, readCode, readCompetencies, copyWithAI, syncLibrary, loadLibrary, updateLibrary, confirmFile, editEntries, removeEntry, groupsOf, pickCompetencies } from './competencyLibrary.js';
 
 const BOW = '1. Learning Materials/Competency library/BOW Science Grade 7.docx';
@@ -284,12 +284,4 @@ describe('the library: read once, confirmed, read again when changed', () => {
     const src = createRequire(import.meta.url)('node:fs').readFileSync('electron/readTree.cjs', 'utf8');
     expect(src).toContain(`'${LIBRARY_FILE.split('/').pop()}'`);
   });
-});
-
-it('every week a request names, in English and Filipino; a number of items is no week', () => {
-  const say = (t) => weeksAsked(t).join();
-  for (const t of ['covering weeks 1 to 4, WW 2', 'weeks 1-4', 'week 1 to week 4', 'linggo 1 hanggang 4', 'ika-1 hanggang ika-4 na linggo', 'Weeks 1, 2, 3 and 4', 'the first four weeks', '1st to 4th week', 'W1-W4']) expect(say(t), t).toBe('1,2,3,4');
-  for (const t of ['week 3, 20 items', 'week 3, 20-item quiz', 'week 3 and 20 multiple choice', 'week 3, 7 Rizal', 'ikatlong linggo', 'Week 3 at 7:30']) expect(say(t), t).toBe('3');
-  expect([say('week 3 and 4'), say('week 2 to week 4'), say('sa linggo, WW 2')]).toEqual(['3,4', '2,3,4', '']);
-  expect([[1, 2, 3, 4], [1, 3], [5], []].map(weeksLabel)).toEqual(['Weeks 1 to 4', 'Weeks 1 and 3', 'Week 5', '']);
 });

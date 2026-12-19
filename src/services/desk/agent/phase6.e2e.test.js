@@ -349,4 +349,38 @@ describe('a test or slides over several weeks', () => {
     const res = await turn(await home(await plans()), [1, 2].map((n) => ({ id: `t${n}`, tool: 'make_test', label: `Test ${n}`, args: { recordPath: RECORD, column: `Written Work ${n}`, topic: `Week ${n}`, title: `Quiz ${n}`, items: 2 } })), 'A quiz on week 1 and a quiz on week 2');
     expect(res.content).not.toContain('2 lesson plans');
   });
+  it('an item type after the weeks takes none of them away', async () => {
+    answer([...all, ...all].slice(0, 5));
+    const res = await test(await home(await plans()), { topic: 'Summative', items: 5 }, 'Make a test for Science 7 Rizal, weeks 1 to 4 multiple choice, 5 items, WW 2');
+    expect(res.content).toContain('following 3 lesson plans');
+    expect(res.content).not.toContain('if you meant more');
+  });
+  it('several weeks in words KaTuro cannot read: it says which plan it used, for a test and for slides', async () => {
+    answer([all[0], all[1]]);
+    const one = await test(await home(await plans()), { topic: 'Week 1', items: 2 }, 'A test on weeks uno to kwatro');
+    expect(one.content).toContain('I used Week 1 only; tell me the weeks if you meant more');
+    callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Review', slides: [{ title: 'Atoms', bullets: ['x'] }] }), finishReason: 'STOP' });
+    const slides = (prompt, topic = 'Review') => plans().then(home).then((ws) => turn(ws, [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic, subject: 'Science', gradeLevel: 'Grade 7' } }], prompt));
+    expect((await slides('Slides for weeks uno to kwatro')).content).toMatch(/I used "Lesson Plan - [^"]+" only; tell me the weeks/);
+    expect((await slides('Slides for week 2')).content).not.toContain('if you meant more');
+  });
+  it('weeks of two terms: asked, nothing made', async () => {
+    const res = await test(await home(await plans()), { topic: 'Atoms', items: 2 }, 'A test on Term 1 week 3 to Term 2 week 2');
+    expect(res.content).toMatch(/Needs your input[^]*one term at a time[^]*Which term and weeks/);
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+  });
+  it('a re-test on named skills does not read the newest lesson plan; the skills\' own words are asked for', async () => {
+    answer(['Cells', 'Cells']);
+    const res = await test(await home(await plans()), { topic: 'Cells', skills: ['Cells'], items: 2 });
+    expect(res.content).not.toContain('following');
+    expect(sent()).not.toContain('Separate sand and water');
+    expect(sent()).toContain('word for word as given above');
+    expect(sent()).not.toContain('at most 10 words');
+  });
+  it('two jobs, and a week of the request that no job has: told', async () => {
+    answer([all[0], all[1]]);
+    const jobs = async (prompt) => (await turn(await home(await plans()), [1, 2].map((n) => ({ id: `t${n}`, tool: 'make_test', label: `Test ${n}`, args: { recordPath: RECORD, column: `Written Work ${n}`, topic: `Week ${n}`, title: `Quiz ${n}`, items: 2 } })), prompt)).content;
+    expect(await jobs('Two quizzes, for weeks 1 and 2')).not.toContain('if you meant more');
+    expect(await jobs('Two quizzes, for weeks 1 to 4')).toContain('I used Week 1 only');
+  });
 });

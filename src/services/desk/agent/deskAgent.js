@@ -51,7 +51,7 @@ import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
 import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, latestLessonPath, lessonAsked, lessonPathsFor, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps, lessonsOf } from '../agents/lessonHandoff.js';
-import { weeksAsked, weeksIn, weeksLabel } from '../teaching/learningAreas.js';
+import { severalTerms, weeksAsked, weeksIn, weeksLabel, weeksUnsure } from '../teaching/learningAreas.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
@@ -595,9 +595,24 @@ export async function runDeskAgentTurn({
     // A plan saved earlier in this turn counts too (a template DLL hands no lesson over).
     // With several weeks asked ("weeks 1 to 4"), every week's plan; one that was handed over or named has its own weeks.
     const about = [args.topic, task.args?.instructions].filter(Boolean).join(' . ');
-    const asked = ruled.findLessonIn ? lessonAsked([about, tasks.length > 1 && weeksAsked(about).length ? '' : prompt].filter(Boolean).join(' . '), args, ruleEnv.classes) : null;
+    const ownWeeks = tasks.length > 1 && weeksAsked(about).length > 0; // "a quiz on week 1 and a quiz on week 2": two jobs
+    const said = ownWeeks ? about : [about, prompt].filter(Boolean).join(' . ');
+    // A re-test on skills named is made from those, not from the newest lesson plan.
+    const reTest = task.tool === 'make_test' && (args.fromPlan || args.skills?.length) && !weeksAsked(said).length;
+    let asked = ruled.findLessonIn && !reTest ? lessonAsked(said, args, ruleEnv.classes) : null;
+    if (asked && !handed && severalTerms(said) && (asked.weeks.length || !hasTopic(args.topic, args, ruleEnv.classes))) {
+      if (!attachedPaths.length) throw needsInfo('I can follow the lesson plans of one term at a time, and this names more than one. Which term and weeks should I use (for example "Term 1, weeks 3 to 10")? Or attach the lesson plans you want me to use.');
+      asked = null; // the attached ones
+    }
+    // Several weeks in the teacher's words, and fewer understood: never in silence.
+    let unsure = asked && weeksUnsure(said, asked.weeks);
+    if (asked && ownWeeks) {
+      const jobs = tasks.flatMap(({ args: x = {} }) => [...weeksAsked([x.topic, x.title, x.instructions].filter(Boolean).join(' . ')), Number(x.week) || 0]);
+      unsure = weeksAsked(prompt).some((w) => !jobs.includes(w)) || (weeksUnsure(prompt) && new Set(jobs.filter(Boolean)).size < 2);
+    }
     const has = handed ? lessonsOf(handed).map((l) => l.title) : [args.lessonPath].filter(Boolean).map((p) => p.split('/').pop());
     const hasWeeks = has.flatMap((x) => weeksIn(x.replace(/_+/g, ' ')));
+    const usedWeeks = asked ? [...new Set([...hasWeeks, ...asked.weeks])].sort((a, b) => a - b) : [];
     if (has.length && asked) asked.weeks = asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
     if (asked && (!has.length || asked.weeks.length)) {
       const made = createdFiles.map((f, i) => ({ path: f.path, lastModified: Date.now() + i }));
@@ -616,6 +631,9 @@ export async function runDeskAgentTurn({
         if (!hasTopic(args.topic, args, ruleEnv.classes)) throw needsInfo(`I found no lesson plan for ${when} in ${dir}. The newest one there is "${newest.split('/').pop()}". Make the lesson plan for ${when} first, or tell me the topic or the file to use.`);
         warning = `I found no lesson plan for ${when} in ${dir}, so I did not use one: this follows the topic only.`;
       }
+    }
+    if (unsure && (args.lessonPath || handed)) {
+      warning = [warning, `I used ${usedWeeks.length ? weeksLabel(usedWeeks) : `"${(has[0] || args.lessonPath).split('/').pop().replace(/\.docx$/i, '')}"`} only; tell me the weeks if you meant more (for example "weeks 1 to 4").`].filter(Boolean).join(' ');
     }
     if (ruled.materials) {
       try {
