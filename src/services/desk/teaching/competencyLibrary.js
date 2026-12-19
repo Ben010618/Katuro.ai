@@ -17,13 +17,15 @@
  *   readId: this reading of the file. status: 'review' (read, not confirmed) | 'confirmed' | 'failed'
  *   retry, tries, retryAt: a failed one the AI is asked about again (backoff.js); part: what it already copied
  *   note: something the teacher must know (the library file was damaged)
- *   entry:  { id, subject, grade ('7' | 'K'), term ('Term 1' | 'Quarter 1' | ''), weeks: [3], code, text }
+ *   entry:  { id, subject, grade ('7' | 'K'), term ('Term 1' | 'Quarter 1' | ''), weeks: [3], code, text, topic? }
+ *   topic: the guide's heading over it (in TLE its strand: "Industrial Arts")
  */
 import { COMPETENCY_DIR, isUnder } from '../katuroFolders.js';
 import { extractCodes as codesIn } from '../agent/grounding.js';
 import { createNameMasker } from '../agent/privacy.js';
 import { MAX_TRIES, isDue, retryAfter } from '../backoff.js';
 import { learnersInFile } from '../records/learnerList.js';
+import { readBudgetOfWork, readCodedGuide, readNumberedGuide } from './budgetOfWork.js';
 import { subjectKey, subjectIn, gradeKey, gradeIn, gradeLabel, periodsIn, weeksIn } from './learningAreas.js';
 
 export const LIBRARY_FILE = `${COMPETENCY_DIR}/.katuro-competencies.json`;
@@ -170,12 +172,19 @@ const placeOf = (name, base = {}) => {
   return { subject: subjectIn(name) || base.subject || '', grade: gradeIn(name) || base.grade || '', term: p.length === 1 ? p[0] : base.term || '' };
 };
 
+/** What a code says, without what it does not. */
+const told = (code) => Object.fromEntries(Object.entries(code || {}).filter(([, v]) => v && v.length !== 0));
+
 /**
  * A parsed file's competencies, by code. → { entries, unclear } (entries empty: code cannot read this file)
  * unclear: table rows whose columns could not be told apart (left out; the teacher is told).
  */
 export function readCompetencies(parsed, name = '') {
   const base = placeOf(String(name).replace(/\.[^.]+$/, ''));
+  // DepEd's own PDFs (readDocument with `positions`).
+  const pages = parsed?.pages?.some((p) => p.items) ? parsed.pages : null;
+  const official = pages && (readBudgetOfWork(pages, base) || readCodedGuide(pages)?.map((e) => ({ ...base, weeks: [], ...told(readCode(e.code)), ...e })) || readNumberedGuide(pages, base));
+  if (official) return { entries: unique(official.map((e) => (!e.code && codesIn(e.text).length === 1 ? { ...e, code: codesIn(e.text)[0], text: withoutCode(e.text, codesIn(e.text)[0]) } : e))), unclear: 0 };
   const tables = [
     ...(parsed?.tables || []).map((t) => readTable(Array.isArray(t) ? t : t?.rows || [], base)),
     ...(parsed?.sheets || []).map((s) => readTable(s.rows || [], placeOf(s.name, base), { pad: true })),
@@ -420,7 +429,7 @@ export const competencyLine = (c) => `${c.text}${c.code ? ` (${c.code})` : ''}`;
  * The confirmed competencies for a week. files: the folder's files now (a guide changed since it was confirmed is
  * not used). chosen: what the teacher picked from the list they were asked about (codes, texts or its numbers).
  *   → { status: 'ok', items }
- *     { status: 'ask', why: 'no_weeks' | 'no_week' | 'not_found', options }   options: the term's, in order
+ *     { status: 'ask', why: 'no_weeks' | 'no_week' | 'strands' | 'not_found', options }   options: the term's, in order
  *     { status: 'no_term', terms }        confirmed for this class, but not for that term
  *     { status: 'none', waiting: [path] } nothing confirmed (waiting: its guides to confirm, or to read)
  */
@@ -449,6 +458,8 @@ export function pickCompetencies(lib, { subject, grade, term, week, chosen = [] 
     return found.every((x) => x.length) ? { status: 'ok', items: options.filter((o) => found.some((x) => x.includes(o))) } : { status: 'ask', why: 'not_found', options };
   }
   const items = options.filter((e) => e.weeks.includes(Number(week)));
+  // Each TLE strand has its own weeks: two in one week are not one lesson plan.
+  if (subjectKey(subject) === 'tle' && new Set(items.map((e) => e.topic || '')).size > 1) return { status: 'ask', why: 'strands', options };
   if (items.length && inTerm.length) return { status: 'ok', items };
   return { status: 'ask', why: options.some((e) => e.weeks.length) ? 'no_week' : 'no_weeks', options };
 }

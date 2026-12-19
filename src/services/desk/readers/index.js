@@ -61,10 +61,11 @@ const LEGACY_WARNINGS = {
 export const SUPPORTED_EXTENSIONS = Object.keys(KIND_BY_EXT);
 
 /**
- * @param {{ bytes: Uint8Array, name?: string, mimeType?: string }} input
+ * @param {{ bytes: Uint8Array, name?: string, mimeType?: string, positions?: boolean }} input
+ *   positions: a PDF's pages also have `items`, each word's place: [{ str, x, y, w }] in the file's order (curriculum guides)
  * @returns {Promise<object>} ParsedDocument
  */
-export async function readDocument({ bytes, name = '', mimeType = '' } = {}) {
+export async function readDocument({ bytes, name = '', mimeType = '', positions = false } = {}) {
   let extension = extOf(name);
   if (!KIND_BY_EXT[extension] && !LEGACY_WARNINGS[extension]) {
     const fromMime = MIME_TO_EXT[String(mimeType || '').split(';')[0].trim().toLowerCase()];
@@ -96,7 +97,7 @@ export async function readDocument({ bytes, name = '', mimeType = '' } = {}) {
 
   const readers = { docx: readDocx, xlsx: readSheets, csv: readSheets, pptx: readPptx, pdf: readPdf, image: readImage, text: readText };
   try {
-    const out = await readers[kind](data, extension, base);
+    const out = await readers[kind](data, extension, base, { positions });
     out.meta.wordCount = countWords(out.text);
     return out;
   } catch (err) {
@@ -549,7 +550,7 @@ export function loadPdfjs() {
   return pdfjsPromise;
 }
 
-async function readPdf(u8, extension, base) {
+async function readPdf(u8, extension, base, { positions = false } = {}) {
   const out = { ...base, kind: 'pdf', pages: [] };
   const pdfjs = await loadPdfjs();
   // pdfjs transfers (detaches) the buffer it is given, so hand it a copy.
@@ -567,7 +568,11 @@ async function readPdf(u8, extension, base) {
       try {
         const page = await doc.getPage(i);
         const content = await page.getTextContent();
-        out.pages.push({ number: i, text: textItemsToString(content.items) });
+        out.pages.push({
+          number: i,
+          text: textItemsToString(content.items),
+          ...(positions ? { items: content.items.filter((t) => t.str?.trim()).map((t) => ({ str: t.str, x: t.transform[4], y: t.transform[5], w: t.width })) } : {}),
+        });
         page.cleanup?.();
       } catch (err) {
         out.pages.push({ number: i, text: '' });

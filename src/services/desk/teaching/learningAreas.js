@@ -82,7 +82,7 @@ export function subjectIn(text) {
 const ORDINAL = { first: 1, second: 2, third: 3, fourth: 4, unang: 1, una: 1, ikalawang: 2, ikalawa: 2, pangalawang: 2, ikatlong: 3, ikatlo: 3, ikaapat: 4, 'ika-apat': 4, i: 1, ii: 2, iii: 3, iv: 4, one: 1, two: 2, three: 3, four: 4 };
 const NUM = '([1-4]|iv|i{1,3}|one|two|three|four)';
 const ORD = '([1-4](?:st|nd|rd|th)|first|second|third|fourth|unang|ikalawang|pangalawang|ikatlong|ika-?apat)';
-const UNIT = '(term|quarter|markahan|grading)';
+const UNIT = '(term(?:ino)?|quarter|markahan|grading)';
 const numberOf = (s) => ORDINAL[String(s).toLowerCase()] || ORDINAL[String(s).toLowerCase().replace('ikaapat', 'ika-apat')] || Number(String(s).replace(/\D/g, '')) || 0;
 const labelOf = (unit, n) => {
   const term = /^t/i.test(unit);
@@ -105,7 +105,7 @@ export function periodsIn(text, unit = '') {
     if (/^[iv]+$/i.test(m[2]) && (m[2] !== m[2].toUpperCase() || /^\s+[a-z]/.test(t.slice(m.index + m[0].length)))) continue;
     found.push([m.index, labelOf(m[1], numberOf(m[2]))]);
   }
-  for (const m of t.matchAll(new RegExp(`\\b${ORD}\\s+${UNIT}\\b`, 'gi'))) found.push([m.index, labelOf(m[2], numberOf(m[1]))]);
+  for (const m of t.matchAll(new RegExp(`\\b${ORD}\\s+(?:na\\s+)?${UNIT}\\b`, 'gi'))) found.push([m.index, labelOf(m[2], numberOf(m[1]))]);
   for (const m of t.matchAll(/\b([qt])\s?([1-4])\b/gi)) found.push([m.index, labelOf(m[1], Number(m[2]))]);
   return [...new Set(found.sort((a, b) => a[0] - b[0]).map(([, l]) => l).filter(Boolean))];
 }

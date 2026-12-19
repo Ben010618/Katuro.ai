@@ -49,7 +49,7 @@ function useCompetencyLibrary() {
       force,
       prune: true,
       masker: createNameMasker({ enabled: useDeskStore.getState().privacyMode !== false }),
-      readParsed: async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: nameOf(p) }),
+      readParsed: async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: nameOf(p), positions: true }),
       llm: (opts) => callDeskLLM({ kind: 'task', ...opts }),
       onRead: (p) => setBusy(nameOf(p)),
     });
@@ -206,11 +206,11 @@ function LessonPlanForm({ library, onStart }) {
           {found?.status === 'ok' && <ul className="space-y-0.5 kt-team-body">{found.items.map((c) => <li key={competencyLine(c)} className="flex gap-1.5"><Check size={13} className="kt-team-accent flex-none mt-0.5" /> {competencyLine(c)}</li>)}</ul>}
           {found?.status === 'ask' && (
             <fieldset>
-              <legend className="kt-rules-warn mb-1">{found.why === 'no_week' ? `Your guide has no competency for Week ${week}.` : 'Your guide does not say the week of these.'} Choose the ones to teach:</legend>
+              <legend className="kt-rules-warn mb-1">{found.why === 'strands' ? `Week ${week} has more than one strand.` : found.why === 'no_week' ? `Your guide has no competency for Week ${week}.` : 'Your guide does not say the week of these.'} Choose the ones to teach:</legend>
               <div className="max-h-48 overflow-y-auto space-y-1">
                 {found.options.map((c) => {
                   const line = competencyLine(c);
-                  return <label key={line} className="flex gap-1.5 kt-team-body"><input type="checkbox" checked={chosen.includes(line)} onChange={() => toggle(line)} /> <span>{line}{c.weeks.length ? ` · week ${c.weeks.join(', ')}` : ''}</span></label>;
+                  return <label key={line} className="flex gap-1.5 kt-team-body"><input type="checkbox" checked={chosen.includes(line)} onChange={() => toggle(line)} /> <span>{line}{c.topic ? ` · ${c.topic}` : ''}{c.weeks.length ? ` · week ${c.weeks.join(', ')}` : ''}</span></label>;
                 })}
               </div>
             </fieldset>
@@ -252,7 +252,7 @@ function Entry({ entry, options, onSave, onRemove }) {
     <li className="kt-comp">
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] leading-snug kt-team-strong">{entry.text}</span>
-        <span className="block text-[11px] kt-team-muted">{[entry.term || 'no term', entry.weeks.length ? `week ${entry.weeks.join(', ')}` : 'no week', entry.code || 'no code'].join(' · ')}</span>
+        <span className="block text-[11px] kt-team-muted">{[entry.topic, entry.term || 'no term', entry.weeks.length ? `week ${entry.weeks.join(', ')}` : 'no week', entry.code || 'no code'].filter(Boolean).join(' · ')}</span>
         {gaps.length > 0 && <span className="block text-[11px] kt-rules-warn">Needs its {gaps.join(' and ')}.</span>}
       </span>
       <button type="button" className="kt-rules-ghost" aria-label={`Edit: ${entry.text}`} onClick={() => setDraft({ ...entry, weeks: entry.weeks.join(', ') })}><Pencil size={13} /></button>
@@ -315,7 +315,7 @@ function Guide({ path, rec, options, onChange, onReadAgain }) {
               <span className="block text-[11.5px] font-bold kt-team-body">{g.title}</span>
               <ul className="space-y-1">
                 {g.entries.map((e) => (rec.status === 'confirmed'
-                  ? <li key={e.id} className="kt-comp"><span className="min-w-0"><span className="block text-[12px] leading-snug kt-team-strong">{competencyLine(e)}</span><span className="block text-[11px] kt-team-muted">{[e.term || 'no term', e.weeks.length ? `week ${e.weeks.join(', ')}` : 'no week'].join(' · ')}</span></span></li>
+                  ? <li key={e.id} className="kt-comp"><span className="min-w-0"><span className="block text-[12px] leading-snug kt-team-strong">{competencyLine(e)}</span><span className="block text-[11px] kt-team-muted">{[e.topic, e.term || 'no term', e.weeks.length ? `week ${e.weeks.join(', ')}` : 'no week'].filter(Boolean).join(' · ')}</span></span></li>
                   : <Entry key={e.id} entry={e} options={options} onSave={(patch) => onChange((lib) => editEntries(lib, path, [e.id], patch))} onRemove={() => onChange((lib) => removeEntry(lib, path, e.id))} />))}
               </ul>
             </div>

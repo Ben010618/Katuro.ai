@@ -46,7 +46,7 @@ async function competenciesFor(want, ctx, report) {
     const { lib } = await syncLibrary({
       io,
       files,
-      readParsed: async (p) => readDocument({ bytes: await ctx.readBytes(p), name: fileNameOf(p) }),
+      readParsed: async (p) => readDocument({ bytes: await ctx.readBytes(p), name: fileNameOf(p), positions: true }),
       llm: ctx.llm,
       masker: createNameMasker({ enabled: ctx.masker.enabled }),
       onRead: (p) => report(`Reading ${fileNameOf(p)}…`),
@@ -64,9 +64,10 @@ async function competenciesFor(want, ctx, report) {
   const why = {
     no_weeks: `Your guide for ${cls} does not say which competencies are for Week ${want.week}.`,
     no_week: `Your guide for ${cls}, ${want.term}, has no competency for Week ${want.week}.`,
+    strands: `Your guide for ${cls}, ${want.term}, has more than one strand in Week ${want.week}.`,
     not_found: `That competency is not in your confirmed list for ${cls}, ${want.term}.`,
   }[picked.why];
-  throw needsInfo(`${why} Which should I use? Answer with the numbers:\n${picked.options.map((c, i) => `${i + 1}. ${competencyLine(c)}${c.weeks.length ? ` (week ${c.weeks.join(', ')})` : ''}`).join('\n')}`);
+  throw needsInfo(`${why} Which should I use? Answer with the numbers:\n${picked.options.map((c, i) => `${i + 1}. ${competencyLine(c)}${c.weeks.length ? ` (${picked.why === 'strands' && c.topic ? `${c.topic}, ` : ''}week ${c.weeks.join(', ')})` : ''}`).join('\n')}`);
 }
 
 /** ctx whose files are named and signed as they are saved. state: { signed: places signed, bytes: the Word file's } */
