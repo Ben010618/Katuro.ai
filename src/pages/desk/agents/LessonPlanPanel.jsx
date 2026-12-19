@@ -6,7 +6,7 @@ import { fileExists, flattenFileTree, readFileBytes, writeFileToDirectory } from
 import { resolveRules } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { GRADES, PERIODS, SHS_SUBJECTS, SUBJECTS, gradeKey, gradeLabel, subjectKey, weeksIn } from '../../../services/desk/teaching/learningAreas';
-import { LIBRARY_FILE, competencyLine, confirmFile, editEntries, entryGaps, groupsOf, libraryFiles, pickCompetencies, removeEntry, reopenFile, syncLibrary, updateLibrary } from '../../../services/desk/teaching/competencyLibrary';
+import { LIBRARY_FILE, competencyLine, confirmFile, editEntries, entryGaps, groupsOf, libraryFiles, pickCompetencies, removeEntry, reopenFile, reviewFile, syncLibrary } from '../../../services/desk/teaching/competencyLibrary';
 import { COMPETENCY_DIR, TEMPLATES_DIR, isUnder } from '../../../services/desk/katuroFolders';
 import { runChatTurn } from '../runChatTurn';
 import { FilePicker } from './RobotExtras';
@@ -25,7 +25,7 @@ const libraryIo = (handle) => ({
 
 /**
  * The Competency library of the open KaTuro folder: its new and changed guides are read once when the panel opens.
- * → { lib, files, home, busy (the guide being read), error, change(fn), addFile(path), readAgain(path) }
+ * → { lib, files, home, busy (the guide being read), error, change(path, shown, fn), addFile(path), readAgain(path) }
  */
 function useCompetencyLibrary() {
   const handle = useDeskStore((s) => s.workspace?.handle);
@@ -42,10 +42,13 @@ function useCompetencyLibrary() {
     setError('');
     const { readDocument } = await import('../../../services/desk/readers/index');
     const { callDeskLLM } = await import('../../../services/desk/agent/llm');
+    const { createNameMasker } = await import('../../../services/desk/agent/privacy');
     const { lib: next } = await syncLibrary({
       io: libraryIo(handle),
       files,
       force,
+      prune: true,
+      masker: createNameMasker({ enabled: useDeskStore.getState().privacyMode !== false }),
       readParsed: async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: nameOf(p) }),
       llm: (opts) => callDeskLLM({ kind: 'task', ...opts }),
       onRead: (p) => setBusy(nameOf(p)),
@@ -65,7 +68,12 @@ function useCompetencyLibrary() {
 
   return {
     lib, files, home, busy, error,
-    change: (fn) => guarded(async () => setLib(await updateLibrary(libraryIo(handle), fn))),
+    // Only what was on the screen is changed or confirmed: a guide read again meanwhile is shown again first.
+    change: (path, shown, fn) => guarded(async () => {
+      const { lib: next, changed } = await reviewFile(libraryIo(handle), path, shown, fn);
+      setLib(next);
+      setError(changed ? `${nameOf(path)} changed while you were checking it, so nothing was done. Please check its new list.` : '');
+    }),
     readAgain: (path) => guarded(() => sync(path)),
     // A copy goes in the library folder; the teacher's own file stays where it is.
     addFile: (path) => guarded(async () => {
@@ -139,7 +147,10 @@ function LessonPlanForm({ library, onStart }) {
 
   const week = Number(f.week);
   const ready = Boolean(f.subject.trim() && f.grade && f.term && Number.isInteger(week) && week >= 1 && week <= 45);
-  const found = ready && lib ? pickCompetencies(lib, { subject: f.subject, grade: f.grade, term: f.term, week }, files) : null;
+  const found = useMemo(
+    () => (ready && lib ? pickCompetencies(lib, { subject: f.subject, grade: f.grade, term: f.term, week }, files) : null),
+    [ready, lib, files, f.subject, f.grade, f.term, week],
+  );
   const cls = `${f.subject} ${f.grade.replace('Grade ', '')}`;
   const toggle = (line) => setChosen((c) => (c.includes(line) ? c.filter((x) => x !== line) : [...c, line]));
   const can = home && !working && found && (found.status === 'ok' || (found.status === 'ask' && chosen.length > 0));
@@ -272,7 +283,7 @@ const STATUS = { review: ['Please check', 'kt-rules-warn'], confirmed: ['Confirm
 function Guide({ path, rec, options, onChange, onReadAgain }) {
   const [open, setOpen] = useState(false);
   const [label, tone] = STATUS[rec.status] || STATUS.failed;
-  const groups = groupsOf(rec.entries);
+  const groups = useMemo(() => groupsOf(rec.entries), [rec.entries]);
   const gaps = rec.entries.filter((e) => entryGaps(e).length).length;
   return (
     <li className="kt-rule-row is-stacked">
@@ -321,7 +332,7 @@ function CompetencyLibrary({ library }) {
   const classes = useDeskStore((s) => s.myClasses);
   const [picking, setPicking] = useState(false);
   const guides = Object.entries(lib?.files || {});
-  const options = subjectOptions(classes, lib, '11');
+  const options = useMemo(() => subjectOptions(classes, lib, '11'), [classes, lib]);
   const choices = files.map((f) => f.path).filter((p) => GUIDE.test(p) && !isUnder(p, COMPETENCY_DIR) && !/^KaTuro (Backups|Outputs)\//i.test(p) && !nameOf(p).startsWith('~$') && p !== LIBRARY_FILE);
   if (!home) return null;
   return (
@@ -329,11 +340,12 @@ function CompetencyLibrary({ library }) {
       <h3 className={head}><BookOpenCheck size={13} /> Competency library</h3>
       <p className="text-[11.5px] leading-snug kt-team-muted mb-2">Your curriculum guides and Budgets of Work in 1. Learning Materials › Competency library. Each is read once; check the list and confirm it. Lesson plans use only what you confirmed. A file you change is read again and needs a new Confirm.</p>
       <ul className="kt-rule-list">
-        {guides.map(([path, rec]) => <Guide key={`${path}|${rec.mtime}|${rec.size}`} path={path} rec={rec} options={options} onChange={change} onReadAgain={() => readAgain(path)} />)}
+        {guides.map(([path, rec]) => <Guide key={`${path}|${rec.mtime}|${rec.size}|${rec.readId}`} path={path} rec={rec} options={options} onChange={(fn) => change(path, rec, fn)} onReadAgain={() => readAgain(path)} />)}
       </ul>
       {lib && !guides.length && !busy && <p className="text-[12px] kt-rules-warn">No guide yet. Put your curriculum guide or Budget of Work in that folder, or read one from your KaTuro folder.</p>}
       {busy && <p className="text-[12px] kt-team-accent" role="status">Reading {busy}…</p>}
       {error && <p className="text-[12px] kt-rules-warn" role="alert">{error}</p>}
+      {lib?.note && <p className="text-[12px] kt-rules-warn" role="alert">{lib.note}</p>}
       <button type="button" className="kt-rules-ghost mt-1" disabled={Boolean(busy)} onClick={() => setPicking(true)}><FilePlus2 size={13} /> Read a file</button>
       {picking && <FilePicker title="Choose a curriculum guide or Budget of Work (a copy goes in the library)" files={choices} onClose={() => setPicking(false)} onPick={(p) => { setPicking(false); addFile(p); }} />}
     </section>

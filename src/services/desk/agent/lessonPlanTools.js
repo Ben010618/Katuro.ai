@@ -7,6 +7,7 @@
  * lesson around them. No confirmed competency → it stops and says what to add; nothing is invented.
  */
 import { needsInfo } from './needsInfo.js';
+import { createNameMasker } from './privacy.js';
 import { GROUNDING_RULES, extractCodes, verifySpec } from './grounding.js';
 import { documentArtifact, gatherSourceText, headerFor, saveDocumentOutputs, teacherSignatures } from './tools.js';
 import { UNDERSTAND_TOOLS } from './understandTools.js';
@@ -46,8 +47,7 @@ async function competenciesFor(want, ctx, report) {
       files,
       readParsed: async (p) => readDocument({ bytes: await ctx.readBytes(p), name: fileNameOf(p) }),
       llm: ctx.llm,
-      mask: (x) => ctx.masker.mask(x),
-      unmask: (x) => ctx.masker.unmask(x),
+      masker: createNameMasker({ enabled: ctx.masker.enabled }),
       onRead: (p) => report(`Reading ${fileNameOf(p)}…`),
     });
     picked = pickCompetencies(lib, want, files);

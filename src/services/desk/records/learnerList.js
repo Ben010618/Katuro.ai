@@ -1,0 +1,28 @@
+/**
+ * learnerList.js — does a parsed file hold learners' names? A class list or class record must never be sent to
+ * the AI as if it were a curriculum guide.
+ */
+import { learnersFromRows } from '../generators/privacyCopy.js';
+import { classRecordOfParsed } from './recordDetect.js';
+
+// An LRN (12 digits, its school ID first), also written "1234 5678 9012" or "123456-789012"; not a phone number.
+const LRN = /(?<![\d+.-])[1-5](?:\d{11}|\d{5}[ -]\d{6}|\d{3}[ -]\d{4}[ -]\d{4})(?![\d-])/;
+const TITLE = /\b(?:class\s*(?:list|record)|master\s*list|school\s+register|list\s+of\s+(?:learners|students|pupils)|SF\s?[1259]\b|LRN)\b/i;
+const WORD = "(?:\\p{Lu}[\\p{L}.'’-]*|de|del|dela|delos|la|las|los|ng|y)";
+// "12. DELA CRUZ, Juan P. M 123…": a line or a cell that is a name and nothing else (but its number, sex and scores).
+const NAME_LINE = new RegExp(`^(?:\\d{1,3}[.)]?\\s+)?(${WORD}(?: ${WORD}){0,3}, ?\\p{Lu}[\\p{L}.'’-]*(?: ${WORD}){0,4})(?:\\s+(?:M|F|Male|Female))?[\\s\\d./%-]*$`, 'u');
+const isPerson = (s) => NAME_LINE.test(s) || new RegExp(`^${WORD}(?: ${WORD}){1,5}$`, 'u').test(s);
+
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+/** → { isList: a class list, class record or anything with learners' LRNs, names: ["Dela Cruz, Juan", …] (to mask) } */
+export function learnersInFile(parsed, name = '') {
+  const tables = [...(parsed?.tables || []).map((t) => (Array.isArray(t) ? t : t?.rows || [])), ...(parsed?.sheets || []).map((s) => s?.rows || [])];
+  const lines = [...tables.flat().flatMap((r) => (Array.isArray(r) ? r : [])), ...String(parsed?.text || '').split(/\n+/)].map(clean).filter(Boolean);
+  const names = new Set(lines.map((l) => l.match(NAME_LINE)?.[1]).filter(Boolean));
+  const rosters = tables.map((rows) => learnersFromRows(rows).learners.filter((l) => l.lrn || isPerson(l.name))).filter((l) => l.length >= 2);
+  rosters.flat().forEach((l) => names.add(l.name));
+  const isList = Boolean(rosters.length || names.size >= 5 || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
+    || TITLE.test(name.replace(/_+/g, ' ')) || TITLE.test(lines.slice(0, 12).join('\n')));
+  return { isList, names: [...names] };
+}

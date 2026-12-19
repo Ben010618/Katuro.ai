@@ -4,8 +4,9 @@ import { createRequire } from 'node:module';
 import * as XLSX from 'xlsx';
 import { buildDocx } from '../generators/docxFromSpec.js';
 import { readDocument } from '../readers/index.js';
+import { createNameMasker } from '../agent/privacy.js';
 import { subjectKey, gradeKey, gradeIn, subjectIn, periodsIn, periodLabel, weeksIn } from './learningAreas.js';
-import { LIBRARY_FILE, readCode, readCompetencies, copyWithAI, syncLibrary, loadLibrary, updateLibrary, confirmFile, editEntries, removeEntry, groupsOf, pickCompetencies } from './competencyLibrary.js';
+import { DAMAGED_FILE, LIBRARY_FILE, reviewFile, readCode, readCompetencies, copyWithAI, syncLibrary, loadLibrary, updateLibrary, confirmFile, editEntries, removeEntry, groupsOf, pickCompetencies } from './competencyLibrary.js';
 
 const BOW = '1. Learning Materials/Competency library/BOW Science Grade 7.docx';
 const bowDocx = () => buildDocx({
@@ -137,8 +138,50 @@ describe('the library: read once, confirmed, read again when changed', () => {
     expect(pickCompetencies(lib, want, changed).status).toBe('none'); // not used even before it is read again
     const again = await syncLibrary({ io, files: changed, readParsed });
     expect(again.lib.files[BOW].status).toBe('review');
-    // Taken out of the folder: gone from the library.
-    expect((await syncLibrary({ io, files: [], readParsed })).lib.files).toEqual({});
+  });
+
+  it('a stale or partial file list takes nothing out; only a guide that is really gone, and only for the panel', async () => {
+    const { io, text, readParsed } = await setup();
+    text.set(BOW, 'the file');
+    await syncLibrary({ io, files: [file(BOW, 100, 1)], readParsed });
+    await updateLibrary(io, (l) => confirmFile(l, BOW));
+    expect((await syncLibrary({ io, files: [], readParsed, prune: true })).lib.files[BOW].status).toBe('confirmed');
+    text.delete(BOW);
+    expect((await syncLibrary({ io, files: [], readParsed })).lib.files[BOW].status).toBe('confirmed');
+    expect((await syncLibrary({ io, files: [], readParsed, prune: true })).lib.files).toEqual({});
+  });
+
+  it('Confirm is only for the reading that was shown', async () => {
+    const { io, readParsed } = await setup();
+    const files = [file(BOW, 100, 1)];
+    const shown = (await syncLibrary({ io, files, readParsed })).lib.files[BOW];
+    await syncLibrary({ io, files, readParsed, force: BOW }); // read again elsewhere, same date and size
+    const no = await reviewFile(io, BOW, shown, (l) => confirmFile(l, BOW));
+    expect([no.changed, no.lib.files[BOW].status]).toEqual([true, 'review']);
+    const yes = await reviewFile(io, BOW, no.lib.files[BOW], (l) => confirmFile(l, BOW));
+    expect([yes.changed, yes.lib.files[BOW].status]).toEqual([false, 'confirmed']);
+    expect((await reviewFile(io, 'gone.docx', shown, (l) => confirmFile(l, BOW))).changed).toBe(true);
+  });
+
+  it('Read again that fails keeps what was confirmed', async () => {
+    const { io, readParsed } = await setup();
+    const files = [file(BOW, 100, 1)];
+    await syncLibrary({ io, files, readParsed });
+    await updateLibrary(io, (l) => confirmFile(l, BOW));
+    const { lib } = await syncLibrary({ io, files, force: BOW, readParsed: async () => { throw new Error('open in Word'); } });
+    expect(lib.files[BOW]).toMatchObject({ status: 'confirmed', error: expect.stringMatching(/open in Word.*is kept/) });
+    expect(pickCompetencies(lib, want, files).status).toBe('ok');
+  });
+
+  it('a damaged library file: a copy is kept and the teacher is told; a record with no entries is fine', async () => {
+    const { io, text, readParsed } = await setup();
+    text.set(LIBRARY_FILE, '{"kind":"katuro-comp');
+    const { lib } = await syncLibrary({ io, files: [file(BOW, 100, 1)], readParsed });
+    expect(text.get(DAMAGED_FILE)).toBe('{"kind":"katuro-comp');
+    expect((await loadLibrary(io)).note).toMatch(/damaged.*confirm them again/);
+    expect(lib.files[BOW].status).toBe('review');
+    text.set(LIBRARY_FILE, JSON.stringify({ kind: lib.kind, version: 1, files: { [BOW]: { status: 'confirmed', mtime: 1, size: 100 } } }));
+    expect(pickCompetencies(await loadLibrary(io), want).status).toBe('none');
   });
 
   it('the teacher edits and removes; a competency with no grade cannot be confirmed', async () => {
@@ -164,6 +207,46 @@ describe('the library: read once, confirmed, read again when changed', () => {
     const llm = async () => ({ items: [{ text: 'use compound sentences to show cause and effect' }] });
     const second = await syncLibrary({ io, files, readParsed, llm });
     expect(second.lib.files[files[0].path]).toMatchObject({ status: 'review', how: 'ai' });
+  });
+
+  it('the AI stops halfway: the parts it copied are kept, and it is not asked again on every opening', async () => {
+    const { io } = folder();
+    const path = '1. Learning Materials/Competency library/English Grade 5.txt';
+    const files = [file(path, 9, 1)];
+    const long = `The learners use compound sentences to show cause and effect.\n${'About teaching.\n'.repeat(1400)}The learners infer the meaning of unfamiliar words using context clues.`;
+    const readParsed = async () => ({ kind: 'text', text: long });
+    const say = (text) => ({ items: [{ text }] });
+    const llm = vi.fn().mockResolvedValueOnce(say('use compound sentences to show cause and effect')).mockRejectedValueOnce(new Error('busy')).mockResolvedValue(say('infer the meaning of unfamiliar words using context clues'));
+    const first = await syncLibrary({ io, files, readParsed, llm });
+    expect(first.lib.files[path]).toMatchObject({ status: 'failed', tries: 1, entries: [], part: { done: 1 }, error: expect.stringMatching(/after 1 of its 2 parts \(busy\)/) });
+    expect((await syncLibrary({ io, files, readParsed, llm })).read).toEqual([]);
+    expect(llm).toHaveBeenCalledTimes(2);
+    const { lib } = await syncLibrary({ io, files, readParsed, llm, force: path });
+    expect(llm).toHaveBeenCalledTimes(3);
+    expect(lib.files[path]).toMatchObject({ status: 'review', how: 'ai' });
+    expect(lib.files[path].entries).toHaveLength(2);
+    expect(lib.files[path].part).toBeUndefined();
+  });
+
+  it('a class list or class record is never sent to the AI; names in a guide are masked', async () => {
+    const { io } = folder();
+    const path = '1. Learning Materials/Competency library/Grade 7 Rizal.pdf';
+    const read = async (parsed, llm, masker, n = 1) => (await syncLibrary({ io, files: [file(path, n, n)], readParsed: async () => parsed, llm, masker })).lib.files[path];
+    const llm = vi.fn(async () => ({ items: [{ text: 'Explain why mixtures can be separated' }] }));
+    const pad = 'The learners of this section are listed here for the teacher.\n';
+    const lists = [
+      { kind: 'pdf', text: `${pad}1 DELA CRUZ, JUAN P. M 136501120034` },
+      { kind: 'pdf', text: `${pad}${['DELA CRUZ, JUAN P.', 'REYES, ANA M.', 'SANTOS, MARIA L.', 'RAMOS, PEDRO', 'GARCIA, JOSE'].map((x, i) => `${i + 1}. ${x} 45`).join('\n')}` },
+      { kind: 'xlsx', text: pad, sheets: [{ name: 'Sheet1', rows: [['No', 'Name of Learner'], [1, 'Juan Dela Cruz'], [2, 'Ana Reyes']] }] },
+      { kind: 'docx', text: `Class List\n${pad}` },
+    ];
+    for (const [i, parsed] of lists.entries()) expect(await read(parsed, llm, undefined, i + 1)).toMatchObject({ status: 'failed', error: expect.stringMatching(/class list or class record/) });
+    expect(llm).not.toHaveBeenCalled();
+    const guide = { kind: 'pdf', text: 'Budget of Work\nReyes, Ana M.\nExplain why mixtures can be separated\nFor any question call 09171234567 or +639171234567.' };
+    expect(await read(guide, llm, undefined, 9)).toMatchObject({ status: 'review' });
+    expect(llm.mock.calls[0][0].prompt).not.toContain('Reyes');
+    await read(guide, llm, createNameMasker({ enabled: false }), 10);
+    expect(llm.mock.calls[1][0].prompt).toContain('Reyes');
   });
 
   it('no weeks in the guide: the term\'s competencies in order, to choose from; another term is never used', () => {
