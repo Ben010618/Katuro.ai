@@ -114,27 +114,42 @@ describe('the teacher\'s own template', () => {
     const ws = await home();
     const before = await readFileBytes(ws.handle, TEMPLATE);
     callGeminiProxy
-      .mockResolvedValueOnce(answer({ title: 'x', ops: [{ id: 't0.r1.c1', text: 'Study solutions (S7MT-Ib-7)' }] })) // no place marked: asked again
-      .mockResolvedValueOnce(answer({ title: 'x', ops: [{ id: 't0.r1.c1', text: '{{COMPETENCIES}}' }, { id: 't0.r2.c1', text: 'Explain saturation (S7MT-Ib-7)' }, { id: 't0.r3.c1', text: 'Stir salt in water' }, ...['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id) => ({ id, text: 'Ana Reyes' }))] }));
+      .mockResolvedValueOnce(answer({ title: 'x', ops: [{ id: 't0.r1.c1', text: 'Study solutions (S7MT-Ib-7) {{COMPETENCIES}}' }, { id: 't0.r2.c1', text: 'Explain saturation (S7MT-Ib-7)' }, { id: 't0.r3.c1', text: 'Stir salt in water' }, ...['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id) => ({ id, text: 'Ana Reyes' }))] }));
     const out = await run(ws, { ...ARGS, templatePath: TEMPLATE });
     expect(out.createdFiles.map((f) => f.path)).toEqual([ILAW]);
-    expect(callGeminiProxy).toHaveBeenCalledTimes(2);
+    expect(callGeminiProxy).toHaveBeenCalledTimes(1);
     expect(promptOf(callGeminiProxy.mock.calls[0])).toContain('Rizal NHS');
     const doc = await read(ws, ILAW);
     expect(doc.text).toContain(`${SATURATED} (S7MT-Ic-2)`);
     expect(doc.text).toContain(`${EXPRESS} (S7MT-Id-3)`);
     expect(doc.text).toContain('Learning Competency');
-    expect(doc.text).not.toMatch(/S7MT-Ib-7|S8ES-IIa-15/);
+    expect(doc.text).not.toMatch(/Study solutions|S7MT-Ib-7|Old competency|S8ES-IIa-15/);
     expect(lessonSkills(lessonFromParsed(doc))).toEqual([SATURATED, EXPRESS]);
     expect(await readFileBytes(ws.handle, TEMPLATE)).toEqual(before);
   });
 
-  it('when the AI never says where the competency goes, nothing is saved', async () => {
+  it('the competency row is the app\'s: an invented one and the template\'s old text never stay', async () => {
     const ws = await home();
+    ws.handle.saveVirtualFile(TEMPLATE, await buildDocx({ title: 'DAILY LESSON LOG', blocks: [{ type: 'table', columns: ['', 'Day 1', 'Day 2', 'Day 3', 'Day 4'], rows: [
+      ['C. Learning Competencies', 'Old one', 'Old two', 'Old three', 'Old four'], ['Procedures', 'p', 'p', 'p', 'p'],
+    ] }] }));
+    ws.files = ws.handle.getFiles();
+    callGeminiProxy.mockResolvedValue(answer({ ops: [{ id: 't0.r1.c1', text: '{{C2}}' }, { id: 't0.r1.c2', text: 'Compare acids and bases in the kitchen' }, { id: 't0.r2.c1', text: 'Stir' }] }));
+    await run(ws, { ...ARGS, sessions: 3, templatePath: TEMPLATE });
+    const row = (await read(ws, ILAW)).tables[0].rows ?? (await read(ws, ILAW)).tables[0];
+    expect(row[1]).toEqual(['C. Learning Competencies', `${EXPRESS} (S7MT-Id-3)`, `${SATURATED} (S7MT-Ic-2)`, `${EXPRESS} (S7MT-Id-3)`, '']);
+    expect(callGeminiProxy).toHaveBeenCalledTimes(1);
+  });
+
+  it('a template with no such label, and the AI never says where the competency goes: asked once more, then nothing is saved', async () => {
+    const ws = await home();
+    ws.handle.saveVirtualFile(TEMPLATE, await buildDocx({ title: 'PLAN', blocks: [{ type: 'table', columns: ['Part', 'Content'], rows: [['Target', 'Old'], ['Objectives', 'Old objective']] }] }));
+    ws.files = ws.handle.getFiles();
     callGeminiProxy.mockResolvedValue(answer({ ops: [{ id: 't0.r1.c1', text: 'Study solutions' }] }));
     const out = await run(ws, { ...ARGS, templatePath: TEMPLATE });
     expect(out.createdFiles).toEqual([]);
-    expect(out.content).toMatch(/could not find where the learning competency goes in School format\.docx, so I saved nothing/);
+    expect(out.content).toMatch(/could not put the learning competency in its place in School format\.docx, so I saved nothing/);
+    expect(callGeminiProxy).toHaveBeenCalledTimes(2);
   });
 
   it('the robot\'s chosen template, its PDF switch and My classes fill what is left out; ILAW by name wins', () => {
