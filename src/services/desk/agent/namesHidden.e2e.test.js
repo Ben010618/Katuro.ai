@@ -133,15 +133,15 @@ describe('no learner name or LRN in any prompt', () => {
     callGeminiProxy.mockImplementation(async ({ contents }) => {
       n += 1;
       const text = JSON.stringify(contents);
-      if (n > 1) return { text: `${/LearnerZ\d{3} (?:and|was)/.exec(text)?.[0].slice(0, 11)} was absent.` };
+      if (n > 1) return { text: `${/(LearnerZ\d{3}[a-z]?) (?:and|was)/.exec(text)?.[1]} was absent.` };
       const path = /2\. Lesson Plans\/Science 7\/[^"\\(]*?\.docx/.exec(text)[0];
-      expect(path).toMatch(/Lesson Plan for LearnerZ\d{3} - Term 1 Week 3\.docx/);
-      return { text: JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [path], question: `About ${/for (LearnerZ\d{3})/.exec(path)[1]}` } }] }) };
+      expect(path).toMatch(/Lesson Plan for LearnerZ\d{3}[a-z]? - Term 1 Week 3\.docx/);
+      return { text: JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [path], question: `About ${/for (LearnerZ\d{3}[a-z]?)/.exec(path)[1]}` } }] }) };
     });
     const res = await run(await home(), null, { prompt: 'What does the plan say about Juan Dela Cruz?' });
     expect(everything()).not.toMatch(LEAK);
     expect(everything()).toContain('need help'); // the plan was really read
-    expect(res.content).toContain('Juan Dela Cruz was absent.');
+    expect(res.content).toContain('Dela Cruz, Juan P. was absent.'); // as the plan has it
     expect(res.content).not.toContain("couldn't find");
   });
 
@@ -187,6 +187,17 @@ describe('no learner name or LRN in any prompt', () => {
     expect(await slides({})).toContain('did not send your files');
     expect(await slides({ section: 'Mabini' })).toContain('did not send your files');
     expect(await slides({ section: 'Luna' })).not.toContain('did not send your files');
+  });
+
+  it('a test for a class whose own record cannot be read: the reason, and what to do', async () => {
+    for (const bytes of [new Uint8Array([80, 75, 3, 4, 9, 9, 9]), new TextEncoder().encode('not a workbook')]) {
+      for (const privacyMode of [true, false]) {
+        const { recordPath, column, items } = JOBS.make_test;
+        const res = await run(await home({ [RECORD]: bytes }), { tool: 'make_test', args: { recordPath, column, items, topic: 'Atoms' } }, { privacyMode });
+        expect(res.content).toMatch(/Needs your input[^]*could not read Grade 7 - Rizal - Science\.xlsx \(it may be open in Excel, locked or damaged\)\. Close or fix it, or move it out of 6\. Score Sheets/);
+        expect(res.content).not.toContain('No E-Class Record table');
+      }
+    }
   });
 
   it('a record that cannot be read, in a chat without files: said once, until KaTuroDesk is opened again', async () => {
@@ -241,21 +252,24 @@ describe('the masker', () => {
 
   it('every order and case is the same learner, with one code; a surname, a first name and a place are not names', () => {
     const m = masker(['Dela Cruz, Juan P.', 'Santos, Maria L.', 'Rizal, Ana', 'Reyes, Jose Mari D. Jr.']);
-    for (const s of ['Dela Cruz, Juan P.', 'Juan P. Dela Cruz', 'Juan Dela Cruz', 'DELA CRUZ, JUAN', 'Dela Cruz Juan P.', 'juan  dela cruz', 'Juan_Dela_Cruz', 'Juan Perez Dela Cruz', 'Dela Cruz,\nJuan']) expect(m.mask(`x ${s} y`).replace(/\s+/g, ' '), s).toBe('x LearnerZ001 y');
-    expect(m.mask('Reyes, Jose Mari / Jose Mari D. Reyes Jr. / Jose Reyes')).toBe('LearnerZ002 / LearnerZ002 / LearnerZ002');
+    for (const s of ['Dela Cruz, Juan P.', 'Juan P. Dela Cruz', 'Juan Dela Cruz', 'DELA CRUZ, JUAN', 'Dela Cruz Juan P.', 'juan  dela cruz', 'Juan_Dela_Cruz', 'Juan Perez Dela Cruz', 'Dela Cruz,\nJuan']) {
+      expect(m.mask(`x ${s} y`), s).toMatch(/^x LearnerZ001[a-z]?(?:\s+LearnerZ001[a-z]?)? y$/);
+      expect(m.unmask(m.mask(`x ${s} y`)), s).toBe(`x ${s} y`);
+    }
+    expect(m.mask('Reyes, Jose Mari / Jose Mari D. Reyes Jr. / Jose Reyes')).toBe('LearnerZ002 / LearnerZ002a / LearnerZ002b');
     const plain = 'Grade 7 Rizal, Barangay Santos, Dr. Jose Rizal, Juan and Maria; Reyes; Cruz';
     expect(m.mask(plain)).toBe(plain);
-    expect(m.mask('{"text":"Group:\\nJuan Dela Cruz\\nMaria Santos"}')).toBe('{"text":"Group:\\nLearnerZ001\\nLearnerZ003"}');
-    expect(m.mask('Dela Cruz | Juan | 88')).toBe('LearnerZ001 |  | 88');
-    expect(m.mask('Absent: Maria Santos, Dela Cruz, Ju…')).toBe('Absent: LearnerZ003, LearnerZ001…');
+    expect(m.mask('{"text":"Group:\\nJuan Dela Cruz\\nMaria Santos"}')).toMatch(/^\{"text":"Group:\\nLearnerZ001[a-z]?\\nLearnerZ003"\}$/);
+    expect(m.mask('Dela Cruz | Juan | 88')).toMatch(/^LearnerZ001[a-z] \| LearnerZ001[a-z] \| 88$/);
+    expect(m.mask('Absent: Maria Santos, Dela Cruz, Ju…')).toMatch(/^Absent: LearnerZ003, LearnerZ001[a-z]…$/);
   });
 
   it('two learners of nearly one name keep their own codes; a name from a table is turned back as the table has it', () => {
     const m = createNameMasker();
     m.addNames(['Cruz, Ana', 'Cruz, Ana M.', 'Cruz, Ana Marie']);
-    expect(m.mask('Ana Cruz; Cruz, Ana M.; Ana Marie Cruz')).toBe('LearnerZ001; LearnerZ002; LearnerZ003');
+    expect(m.mask('Ana Cruz; Cruz, Ana M.; Ana Marie Cruz')).toBe('LearnerZ001a; LearnerZ002; LearnerZ003a');
     const k = masker(['DELA CRUZ, JUAN P.']);
-    expect(k.unmask(k.mask('write to juan dela cruz'))).toBe('write to Juan Dela Cruz');
+    expect(k.unmask(k.mask('write to juan dela cruz'))).toBe('write to juan dela cruz');
     k.addNames(['Dela Cruz, Juan P.']);
     expect(k.unmask('LearnerZ001')).toBe('Dela Cruz, Juan P.');
   });

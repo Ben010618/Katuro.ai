@@ -154,7 +154,7 @@ function matchAt(text, words, i, form, file) {
   if (o) {
     // Run together, all in small letters or capitals.
     const whole = form.first.length + form.then.length;
-    if (whole < JOINED_MIN && !(whole >= 6 && (file || FILE.test(text.slice(words[j].end).match(/^[^\s"'|,;:/\\]*/)[0])))) return null;
+    if (whole < JOINED_MIN && !(whole >= 6 && (file || text[words[i].at - 1] === '@' || /\.(?:docx?|xlsx?|xlsm|pptx?|pdf|jpe?g|png|heic|txt|csv|rtf)\b|^\d|@/i.test(text.slice(words[j].end).match(/^[^\s"'|,;:/\\]*/)[0])))) return null;
     if (!eat(form.then)) return null;
   } else {
     const at = [j, free];

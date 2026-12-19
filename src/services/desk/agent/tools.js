@@ -281,7 +281,7 @@ function allowedTextFor(ctx, ...parts) {
 }
 
 /** A value the AI filled in is really in the teacher's words or files (a learner's name in any order). allowed: lower case, single spaces. */
-const statedIn = (v, allowed, ctx) => allowed.includes(v.toLowerCase().replace(/\s+/g, ' ')) || ctx.masker.mask(allowed).toLowerCase().includes(ctx.masker.mask(v).toLowerCase().replace(/\s+/g, ' '));
+const statedIn = (v, allowed, ctx) => allowed.includes(v.toLowerCase().replace(/\s+/g, ' ')) || ctx.masker.plain(allowed).toLowerCase().includes(ctx.masker.plain(v).toLowerCase().replace(/\s+/g, ' '));
 
 export { needsInfo };
 

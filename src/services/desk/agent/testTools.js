@@ -187,7 +187,8 @@ export const TEST_TOOLS = {
 
       // 2. The class record: its learners (for the sheets) and the column the scores go to.
       report(`Reading ${recordPath.split('/').pop()}…`);
-      const parsedRecord = await ctx.readParsed(recordPath);
+      const parsedRecord = await ctx.readParsed(recordPath).catch(() => null);
+      if (!parsedRecord?.sheets?.length || parsedRecord.notWorkbook) throw needsInfo(`I could not read ${recordPath.split('/').pop()} (it may be open in Excel, locked or damaged). Close or fix it, or move it out of 6. Score Sheets, then ask me again.`);
       let record = readClassRecord(parsedRecord);
       // The sheets carry the record's learners, in its order (boys, then girls, as the record has them): never
       // invented. A record with none yet is asked back; blank sheets (no names) only when the teacher says so.

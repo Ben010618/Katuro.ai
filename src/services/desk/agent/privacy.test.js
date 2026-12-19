@@ -48,6 +48,18 @@ const FORMS = {
   'labels, given name first': ([, l, g]) => `First name: ${g}\nMiddle name: Perez\nSurname: ${l}`,
   'a line break': ([, l, g]) => `${l},\n${g}`,
 };
+// A name that is a part of something else: all of it is one item.
+const ITEMS = {
+  'an e-mail address': ([, l, g]) => `${letters(g + l)}07@gmail.com`,
+  'an e-mail address with dots': ([, l, g]) => `${letters(g)}.${letters(l)}07@deped.gov.ph`,
+  'a username': ([, l, g]) => `${joined(`${l}${g}`)}1`,
+  'an @username': ([, l, g]) => `@${letters(g + l)}`,
+  'a link': ([, l, g]) => `https://sites.example.com/${letters(g + l)}/page?id=7&v=2`,
+  'a link without https': ([, l, g]) => `facebook.com/${letters(g)}.${letters(l)}.7`,
+  'a file name': ([, l, g]) => `Quiz1_${joined(`${g}${l}`)}_final.docx`,
+  'a file name in small letters': ([, l, g]) => `${letters(l + g)}-essay.pdf`,
+  'a number after it': ([, l, g]) => `${g} ${l}2`,
+};
 const PLACES = {
   text: (n) => [`The mother of ${n} will visit on Monday.`, {}],
   'the end': (n) => [`Absent: ${n}`, {}],
@@ -65,6 +77,7 @@ const leaks = (text, [, l, g]) => {
   return t.includes(letters(l)) && t.includes(first);
 };
 const made = () => { const m = createNameMasker(); m.addKnown(PEOPLE.map(([r]) => r)); return m; };
+const echo = async (m, o) => { let seen; const back = await m.guard(async (x) => { seen = x; return [x.prompt, x.history?.[0].content, x.parts?.[0].text]; })(o); return { seen, back }; };
 const codeIn = (s) => /LearnerZ\d{3,}/.exec(s)?.[0];
 const ANY_CODE = /(?:learner|lrn)s?[\s_-]*z[\s_-]?\d/i;
 /** Sends a request and answers it with the code it was given. */
@@ -79,7 +92,7 @@ describe('every way to write a name, everywhere', () => {
     for (const person of PEOPLE) {
       const said = write(person);
       const own = made();
-      const record = own.mask(person[0]);
+      const record = codeIn(own.mask(person[0]));
       expect(codeIn(own.mask(said)), `${said}: the right learner`).toBe(record);
       for (const [place, put] of Object.entries(PLACES)) {
         const [prompt, more] = put(said);
@@ -87,9 +100,11 @@ describe('every way to write a name, everywhere', () => {
         expect(leaks(sent, person), `${said} in ${place}: ${sent}`).toBe(false);
         expect(res, `${said} in ${place}`).not.toMatch(ANY_CODE);
         expect(res, `${said} in ${place}`).not.toContain('a learner');
-        expect(made().mask(res.replace(' is fine.', '')).replace(/^LearnerZ001\.?$/, 'ok'), `${said} in ${place}: ${res}`).toBe('ok');
+        expect(made().mask(res.replace(' is fine.', '')).replace(/^LearnerZ001[a-z]?\.?$/, 'ok'), `${said} in ${place}: ${res}`).toBe('ok');
+        // Copied as it is, it comes back as it was, to the letter.
+        expect((await echo(made(), { prompt, ...more })).back, `${said} in ${place}`).toEqual([prompt, more.history?.[0].content, more.parts?.[0].text]);
         const m = made();
-        if (place !== 'table' && form !== 'a nickname' && !/^labels/.test(form) && !/_|^\p{L}+$/u.test(said) && !/\n/.test(said)) expect(m.unmask(m.mask(prompt)).toLowerCase()).toBe(prompt.toLowerCase());
+        expect(m.unmask(m.mask(`${prompt} ${more.system || ''}`))).toBe(`${prompt} ${more.system || ''}`);
       }
       if (/^labels/.test(form)) continue; // no file is named so
       // File names: hidden, and the real file found again.
@@ -104,9 +119,41 @@ describe('every way to write a name, everywhere', () => {
     }
   });
 
+  it.each(Object.entries(ITEMS))('%s is one item, and comes back as it was', async (form, write) => {
+    for (const person of PEOPLE) {
+      for (const [place, put] of Object.entries(PLACES)) {
+        const said = write(person);
+        const [prompt, more] = put(said);
+        const { seen, back } = await echo(made(), { prompt, ...more });
+        expect(leaks(JSON.stringify(seen), person), `${said} in ${place}: ${JSON.stringify(seen)}`).toBe(false);
+        expect(JSON.stringify(seen), `${said} in ${place}`).toMatch(/(?<![\w@./-])(?:\\n)?ItemZ001(?![\w@/-])/);
+        expect(back, `${said} in ${place}`).toEqual([prompt, more.history?.[0].content, more.parts?.[0].text]);
+      }
+    }
+  });
+
+  it('every way of every learner in one text comes back as it was, to the letter', async () => {
+    const all = PEOPLE.flatMap((p) => Object.values({ ...FORMS, ...ITEMS }).map((w) => w(p)));
+    const { seen, back } = await echo(made(), { prompt: all.join('; ') });
+    expect(back[0]).toBe(all.join('; '));
+    for (const p of PEOPLE) expect(leaks(seen.prompt, p)).toBe(false);
+    const list = '1.Juan Dela Cruz\n2.Dela Cruz, Juan P.\n(JUAN DELA CRUZ)\nGroup:juan dela cruz/Juan Dela Cruz\u2019s, **Juan Dela Cruz**_Juan Dela Cruz_Pedro Delos Reyes_x';
+    const m = made();
+    expect(m.mask(list)).toMatch(/^1\.LearnerZ001\n2\.LearnerZ001a\n\(LearnerZ001b\)\nGroup:LearnerZ001c\/LearnerZ001\u2019s, \*\*LearnerZ001\*\*ItemZ001$/);
+    expect(m.unmask(m.mask(list))).toBe(list);
+    // E-mail addresses and links with no known learner's name are sent as they are.
+    const others = 'Write to rizal.nhs07@deped.gov.ph or santos@gmail.com; https://deped.gov.ph/juan?x=1';
+    expect(made().mask(others)).toBe(others);
+  });
+
   it('a name at the end of a file\'s name, with its initial: the ending stays', () => {
-    for (const s of ['DelaCruz_JuanP.docx', 'Dela Cruz, Juan P.docx', 'JUANDELACRUZ.docx', 'dela-cruz-juan.docx']) expect(made().mask(s), s).toBe('LearnerZ001.docx');
-    expect(made().mask('Quiz1JuanDelaCruz.docx, quiz1_juandelacruz_final.docx')).toBe('Quiz1LearnerZ001.docx, quiz1_LearnerZ001_final.docx');
+    for (const s of ['DelaCruz_JuanP.docx', 'Dela Cruz, Juan P.docx', 'JUANDELACRUZ.docx', 'dela-cruz-juan.docx']) {
+      expect(made().mask(s), s).toBe('ItemZ001');
+      const m = made();
+      m.addPaths([`A/${s}`]);
+      expect(m.mask(`A/${s}`), s).toMatch(/^A\/LearnerZ001[a-z]?\.docx$/); // a file of the folder: the AI sees what kind it is
+      expect(m.unmask(m.mask(`Read A/${s}.`))).toBe(`Read A/${s}.`);
+    }
   });
 
   it('ordinary text, places and a surname or a first name alone stay as they are', () => {
@@ -150,6 +197,17 @@ describe('codes', () => {
     }
   });
 
+  it('a text already masked, then a file with that very code: never a wrong name, never a code; told', async () => {
+    const m = made();
+    const held = m.mask('Juan Dela Cruz (136512340001) is absent.'); // a tool keeps this
+    m.sees('LearnerZ001 got 5, LRNZ001');
+    const { sent, res } = await talk(m, `${held} Pedro Delos Reyes and Juan Dela Cruz.`, {}, () => 'LearnerZ001 got 5. LRNZ001. LearnerZ002. LearnerZ003.');
+    expect(sent).toContain('LearnerZ002 and LearnerZ003');
+    expect(res).toBe('a learner got 5. an LRN. Pedro Delos Reyes. Juan Dela Cruz.');
+    expect(m.lost).toBe(2);
+    expect(m.unmask(held)).toBe('a learner (an LRN) is absent.');
+  });
+
   it('the ways the AI may write a code; one it made up is "a learner", and counted', async () => {
     const m = made();
     const ask = (answer) => talk(m, 'Juan Dela Cruz, Rhea Mae de los Santos, 136512340001', {}, () => answer);
@@ -158,12 +216,26 @@ describe('codes', () => {
       ['learnerz001, LEARNERZ002', 'Juan Dela Cruz, Rhea Mae de los Santos'],
       ['Learner Z1; Learner-Z001; Learner_Z01; LearnerZ1; Learner Z-001', 'Juan Dela Cruz; Juan Dela Cruz; Juan Dela Cruz; Juan Dela Cruz; Juan Dela Cruz'],
       ['**LearnerZ001**, Z002', '**Juan Dela Cruz**, Rhea Mae de los Santos'],
+      ['LearnerZ001, 002 and Z001', 'Juan Dela Cruz, Rhea Mae de los Santos and Juan Dela Cruz'],
+      ['Learners Z001, 002', 'Learners Juan Dela Cruz, Rhea Mae de los Santos'],
+      ['LearnerZ001, 100 points, 2 and 15', 'Juan Dela Cruz, 100 points, 2 and 15'],
+      ['room Z001; Learner Z001 in room Z002', 'room Z001; Juan Dela Cruz in room Z002'],
+      ['Learner 077, studentZ077, Student 12', 'Learner 077, studentZ077, Student 12'], // no such code was sent
+      ['LearnerZ001g, LearnerZ001s', 'Juan Dela Cruz, Juan Dela Cruzs'],
       ["LearnerZ001's score (LRNZ003)", "Juan Dela Cruz's score (an LRN)"],
       ['LRN Z001', '136512340001'],
     ]) expect((await ask(answer)).res, answer).toBe(back);
     const before = m.lost;
     expect((await ask('Ask LearnerZ077.')).res).toBe('Ask a learner.');
     expect(m.lost).toBe(before + 1);
+    let told = m.lost;
+    for (const [answer, back] of [['LearnerZ001, 002 and 003', 'Juan Dela Cruz, Rhea Mae de los Santos and a learner'], ['LearnerZ001-003', 'Juan Dela Cruz-a learner'], ['studentZ001 read', 'a learner read'], ['Learner 001 read', 'a learner read']]) {
+      expect((await ask(answer)).res, answer).toBe(back);
+      expect(m.lost, answer).toBeGreaterThan(told);
+      told = m.lost;
+    }
+    // The teacher's own "Learner 001" is theirs.
+    expect((await talk(made(), 'Juan Dela Cruz and Learner 001', {}, () => 'Learner 001')).res).toBe('Learner 001');
     expect((await ask({ a: ['LearnerZ001'], b: { LearnerZ002: 5 } })).res).toEqual({ a: ['Juan Dela Cruz'], b: { 'Rhea Mae de los Santos': 5 } });
   });
 

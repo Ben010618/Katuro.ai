@@ -484,7 +484,7 @@ export async function runDeskAgentTurn({
   // The learners of the class records, before anything is sent: in the request, the files, their names and paths.
   const { unread } = await hideKnownLearners(masker, ctx.allFiles(), (p) => ctx.readParsed(p));
   [prompt, ...history.map((m) => m.content), activeArtifact?.spec && JSON.stringify(activeArtifact.spec)].forEach((t) => masker.sees(t));
-  masker.mask(prompt); // first, so the replies write a name as the teacher did
+  masker.mask(prompt, { hold: false }); // first, so the replies write a name as the teacher did
   let sentUnread = false;
   let askedAi = false;
 
@@ -809,7 +809,7 @@ export async function runDeskAgentTurn({
   if (template.missing && tasks.some((t) => isLessonJob(t.tool, t.args || {}, saved.agentRules || {}))) {
     lines.push(`**Please check:** your lesson plan template (${template.missing}) is not in your KaTuro folder now, so it was not used. Choose it again in KaturoBot Automation → Lesson Plan Maker.`);
   }
-  if (masker.lost) lines.push('**Please check:** the AI wrote a learner I could not match to a name, so it says "a learner" (or "an LRN") there. Please put in the right one.');
+  if (masker.lost) lines.push('**Please check:** the AI wrote a learner I could not match to a name, so it says "a learner" (or "an LRN", or only a number) there. Please put in the right one.');
   // With files in the job: every time. A plain chat: once, until KaTuroDesk is opened again.
   if (sentUnread || (askedAi && unread.some((p) => !toldUnread.has(p)))) {
     unreadLine = `**Please check:** I could not read ${unread.map((p) => p.split('/').pop()).join(', ')}, so the name of a learner who is only there ${sentUnread ? 'was' : 'is'} not hidden from the AI. Close or fix it, or move it out of 6. Score Sheets.`;
