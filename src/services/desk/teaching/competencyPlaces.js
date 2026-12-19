@@ -38,7 +38,7 @@ const MARKER = /^(?:([•▪●◦*·-])|(\d{1,2})([.)]))\s+/;
 const bare = (t) => t.replace(MARKER, '').replace(/^(?:lc|melc|c)\s?\d{1,2}\s*[:.)]\s*/i, '');
 /** It has a code, or reads as a competency. */
 const readsSo = (t) => VERB.test(bare(t)) || FILIPINO.test(bare(t));
-export const isCompetency = (t) => hasCode(t) || (readsSo(t) && !CLASSROOM.test(t) && t.split(' ').length >= 3);
+export const isCompetency = (t) => hasCode(t) || (readsSo(t) && !/^\p{L}+ of\b/iu.test(bare(t)) && !CLASSROOM.test(t) && t.split(' ').length >= 3);
 const linesOf = (p) => String(p.text ?? '').split('\n').map(clean).filter(Boolean);
 const sure = (p) => linesOf(p).every(isCompetency);
 const VALUE_LINE = /^[^:]{1,40}:\s*\S/; // "Guro: Magandang umaga"
@@ -149,7 +149,7 @@ function inTable(table) {
     const under = table.rows[r + 1];
     const below = under?.[under.findIndex((c, i) => colOf(under, i) === colOf(row, ci))];
     const header = row.length > 1 && row.some((c, i) => i !== ci && clean(c.text))
-      && (row.every((c) => !clean(c.text) || isHead(c.text)) || Boolean(clean(below?.text) && sure(below) && !right.some((c) => clean(c.text) && sure(c))));
+      && (row.every((c) => !clean(c.text) || isHead(c.text)) || Boolean((row.length > 2 || clean(right[0]?.text).split(' ').length <= 3) && clean(below?.text) && sure(below) && !right.some((c) => clean(c.text) && sure(c))));
     let found = [];
     if (right.length && !header) {
       const values = right.filter((c) => c.vMerge !== 'continue');
@@ -211,13 +211,13 @@ const PART = /^(?:motivation|balik-aral|review|preparation|panimula|presentation
 /** A template's headings and field names, without their number and value: "A. Content Standard: …" → "Content Standard". */
 function headingsOf(blocks) {
   const out = new Set();
-  const look = (p, firstColumn) => linesOf(p).forEach((t) => {
+  const look = (p, where) => linesOf(p).forEach((t) => {
     const name = t.replace(new RegExp(MARK, 'i'), '');
     const label = name.split(':')[0].trim();
-    const named = HEADING.test(t) || /^[^:]{1,60}:$/.test(t) || (PART.test(name) && name.length <= 40) || /^heading/i.test(p.style || '') || ((firstColumn || p.bold) && /^(?:[A-Z]|[IVX]+)\.\s/.test(t));
-    if (named && (t.includes(':') ? label.length <= 60 : name.length <= 90) && !/\d|_{2}/.test(label) && /\p{L}{2}/u.test(label) && (t.includes(':') || !HEADING.test(t) || name.length <= 40)) out.add(label);
+    const named = HEADING.test(t) || /^[^:]{1,60}:$/.test(t) || (PART.test(name) && name.length <= 40) || /^heading/i.test(p.style || '') || ((where === 'first' || p.bold) && /^(?:[A-Z]|[IVX]+)\.\s/.test(t));
+    if (named && (t.includes(':') || where !== 'cell' || p.bold) && (t.includes(':') ? label.length <= 60 : name.length <= 90) && !/\d|_{2}/.test(label) && /\p{L}{2}/u.test(label) && (t.includes(':') || !HEADING.test(t) || name.length <= 40)) out.add(label);
   });
-  blocks.forEach((b) => (b.type === 'table' ? b.rows.forEach((r) => r.forEach((c, i) => { c.paragraphs.forEach((p) => look(p, i === 0)); headingsOf(c.tables || []).forEach((h) => out.add(h)); })) : look(b)));
+  blocks.forEach((b) => (b.type === 'table' ? b.rows.forEach((r) => r.forEach((c, i) => { c.paragraphs.forEach((p) => look(p, i === 0 ? 'first' : 'cell')); headingsOf(c.tables || []).forEach((h) => out.add(h)); })) : look(b, 'line')));
   return [...out];
 }
 const allLines = (blocks) => blocks.flatMap((b) => (b.type === 'table' ? b.rows.flat().flatMap((c) => linesOf(c)) : linesOf(b)));

@@ -220,7 +220,7 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
   const strict = async (opts) => {
     let best = await ask(opts);
     if (best.gone.length) { // once more, told which
-      const next = await ask({ ...opts, prompt: `${opts.prompt}\n\nYour last answer took out or renamed these headings or labels of the template: ${best.gone.map((h) => `"${h}"`).join(', ')}. Answer again with all of them exactly as the template has them.` }).catch(() => null);
+      const next = await ask({ ...opts, prompt: `${opts.prompt}\n\nYour last answer took out or renamed these headings or labels of the template: ${ctx.masker.mask(best.gone.map((h) => `"${h}"`).join(', '))}. Answer again with all of them exactly as the template has them.` }).catch(() => null);
       if (next?.raw?.ops?.length && next.gone.length < best.gone.length) best = next;
     }
     gone = best.gone;

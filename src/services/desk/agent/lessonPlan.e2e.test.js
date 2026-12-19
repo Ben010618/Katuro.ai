@@ -169,6 +169,21 @@ describe('the teacher\'s own template', () => {
     expect(bad.content).toMatch(/headings of your template are missing or worded differently in the new file: "Objectives"/);
   });
 
+  it('a learner named in a heading the AI took out is never sent, also when it is asked once more', async () => {
+    const ws = await home();
+    ws.handle.saveVirtualFile(TEMPLATE, await buildDocx({ title: 'PLAN', blocks: [
+      { type: 'table', columns: ['Part', 'Content'], rows: [['Learning Competency', 'Old one'], ['Follow-up of Dela Cruz, Juan Miguel:', 'Reading']] },
+      { type: 'table', columns: ['No.', 'Name of Learner', 'LRN', 'Score'], rows: [['1', 'Dela Cruz, Juan Miguel', '123456789012', '9'], ['2', 'Santos, Maria Clara', '123456789013', '7'], ['3', 'Reyes, Pedro Jose', '123456789014', '8']] },
+    ] }));
+    ws.files = ws.handle.getFiles();
+    callGeminiProxy.mockResolvedValue(answer({ ops: [{ id: 't0.r2', remove: true }] }));
+    await run(ws, { ...ARGS, templatePath: TEMPLATE });
+    expect(callGeminiProxy).toHaveBeenCalledTimes(2);
+    const again = promptOf(callGeminiProxy.mock.calls[1]);
+    expect(again).toMatch(/took out or renamed these headings[^.]*Follow-up of Learner \d\d/);
+    expect(again).not.toMatch(/Juan Miguel/);
+  });
+
   it('a line that may be an old competency stays as it is, and the teacher is told', async () => {
     const ws = await home();
     const maybe = 'Explain how salt dissolves';

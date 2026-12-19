@@ -342,7 +342,7 @@ async function readGuide({ path, readParsed, llm, masker, before, asked }) {
     if (byCode.entries.length) return { status: 'review', how: 'code', unclear: byCode.unclear, ...told(byCode.missing), entries: byCode.entries };
     if (parsed?.needsVision || clean(parsed?.text).length < 40) return { status: 'failed', error: 'It has no text to read (a scan or pictures). Use the Word, Excel or text PDF version.' };
     const learners = learnersInFile(parsed, name);
-    if (learners.isList) return { status: 'failed', error: "It looks like a class list or class record (it has learners' names or LRNs), so it was not sent to the AI. Keep only curriculum guides and Budgets of Work here." };
+    if (learners.isList) return { status: 'failed', error: "It looks like a class list or class record (it has learners' names or LRNs, or lines that look like remarks about learners), so it was not sent to the AI. Keep only curriculum guides and Budgets of Work here." };
     if (!GUIDE_WORDS.test(parsed.text) && !codesIn(parsed.text).length) return { status: 'failed', error: 'This does not look like a curriculum guide or Budget of Work, so it was not sent to the AI. Keep only those here.' };
     if (!llm) return { status: 'failed', retry: true, error: 'It has no table or codes KaTuroDesk can read by itself, and the AI is not available now.' };
     masker.addNames(learners.names);

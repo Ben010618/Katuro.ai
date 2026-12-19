@@ -150,4 +150,17 @@ describe('nothing but an old competency is ever taken out of the template', () =
     expect(missingHeadings(plan, lines('I. Objectives', 'Motivation: Show salt', 'Materials: sand', 'Prepared by:'))).toEqual([]);
     expect(missingHeadings(plan, lines('Objectives', 'Show salt', 'The materials are ready', 'Prepared by: Ana'))).toEqual(['Motivation', 'Materials']);
   });
+  it('in a table, a line with no colon is a heading in the first column or when bold', async () => {
+    const [t] = (await blocksOf([table(['Part', 'Content'], [['Motivation', 'Review'], ['Activity', 'Materials: salt']])])).filter((b) => b.type === 'table');
+    const body = { ...t, rows: t.rows.slice(1) };
+    expect(missingHeadings([body], [])).toEqual(['Motivation', 'Activity', 'Materials']);
+    const bold = { ...body, rows: body.rows.map((r) => r.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, bold: true })) }))) };
+    expect(missingHeadings([bold], [])).toContain('Review');
+  });
+  it('a two-column row under the competency is no header row: its label is not the competency', async () => {
+    for (const label of ['List of materials', 'Use of time', 'Use of the time left']) {
+      const places = placesIn(await blocksOf([table(['Subject', 'Science'], [['Learning Competency', 'Solutions of salt in water (last year)'], [label, 'Salt, water and a glass for each group of learners']])]));
+      expect(texts(places)).toEqual(['Solutions of salt in water (last year)']);
+    }
+  });
 });
