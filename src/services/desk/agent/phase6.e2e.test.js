@@ -425,6 +425,11 @@ describe('a test or slides over several weeks', () => {
     expect(one).toContain('Weeks covered: 1 and 2.');
     expect(sent()).not.toContain('Measure');
     expect(await attach('Make a test on weeks 1 and 2', [T2(2)])).toContain('following 2 lesson plans: Lesson Plan - Grade 7 - Science - Term 2 Week 1; ');
+    // Term 2 asked, a Term 1 plan attached: its Week 2 is not Term 2's.
+    const other = await attach('Make a test on Term 2 weeks 1 and 4', [`${W}/${nameOf(4)}.docx`]);
+    expect(other).toContain('I found no lesson plan for Term 2 Week 4');
+    expect(other).toContain('From the attached lesson plan: Term 1 Week 4.');
+    expect(sent()).toContain('Measure speed');
     const two = await attach('Make a test on weeks 1, 2 and 4', [`${W}/${nameOf(2)}.docx`, T2(1)]);
     expect(two).toMatch(/Your lesson plans are of Term 1 and Term 2, so I did not choose one for Week 4: that week is not covered/);
     expect(two).toContain('Weeks covered: Term 1 Week 2; Term 2 Week 1.');

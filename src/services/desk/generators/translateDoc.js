@@ -156,12 +156,14 @@ export function buildOffice({ zip, ns, parts, items }, translations) {
 /**
  * Asks the AI in batches; only checked translations are kept.
  *   translateBatch(strings) → strings (same length), via the caller's AI
- * → { map: Map(source → translated), failed: [source] }
+ * → { map: Map(source → translated), failed: [source], error: the last one, if any }
+ * The AI cannot be reached, or the job may not be done: thrown at once when nothing is translated yet, else the rest is left.
  */
 export async function translateAll(sources, translateBatch, { maxItems = 40, maxChars = 4000, onProgress } = {}) {
   const unique = [...new Set(sources)];
   const map = new Map();
   const failed = [];
+  let error = null;
   const batches = [];
   let cur = [];
   let chars = 0;
@@ -172,14 +174,20 @@ export async function translateAll(sources, translateBatch, { maxItems = 40, max
   }
   if (cur.length) batches.push(cur);
   for (const [b, batch] of batches.entries()) {
+    if (error?.stop) { failed.push(...batch); continue; }
     onProgress?.(b + 1, batches.length);
     let pending = batch;
     for (let attempt = 0; attempt < 2 && pending.length; attempt += 1) {
       let out = [];
       try {
         out = await translateBatch(pending);
-      } catch {
-        out = [];
+      } catch (err) {
+        error = err;
+        if (err?.code === 'NEEDS_INFO' || err?.code === 'AI_UNAVAILABLE' || err?.dailyLimit) {
+          if (!map.size) throw err;
+          error = { message: err.message, stop: true };
+          break;
+        }
       }
       const retry = [];
       pending.forEach((src, i) => {
@@ -191,5 +199,5 @@ export async function translateAll(sources, translateBatch, { maxItems = 40, max
     }
     failed.push(...pending);
   }
-  return { map, failed };
+  return { map, failed, error: failed.length ? error : null };
 }

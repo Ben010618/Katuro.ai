@@ -153,7 +153,7 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
           tasks: [{ id: 't1', tool: 'analyze_scores', label: 'Item analysis – Rizal', args: { path: 'scores/quiz1_rizal.xlsx', testTitle: 'Quiz 1' } }],
         }),
       })
-      .mockResolvedValueOnce({ text: JSON.stringify({ remarks: ['Item 5 needs reteaching for Learner 01.'], interventions: ['Small-group drill.'] }) });
+      .mockResolvedValueOnce({ text: JSON.stringify({ remarks: ['Item 5 needs reteaching for LearnerZ001.'], interventions: ['Small-group drill.'] }) });
 
     const steps = [];
     const res = await runDeskAgentTurn({
@@ -176,7 +176,9 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
     expect(String.fromCharCode(bytes[0], bytes[1])).toBe('PK');
     const parsed = await readDocument({ bytes, name: docx.name });
     expect(parsed.text).toContain('Dela Cruz'); // real name restored locally
-    expect(parsed.text).toMatch(/Item 5 needs reteaching for (Dela Cruz|Juan)/);
+    // A learner the AI was never told of is nobody's name, and it is said.
+    expect(parsed.text).toMatch(/Item 5 needs reteaching for a learner\./);
+    expect(res.content).toMatch(/Please check:\*\* the AI wrote a learner I could not match/);
 
     // The remarks prompt must not contain real learner names.
     const remarksPrompt = sentText(1);
@@ -429,8 +431,8 @@ describe('privacy masker', () => {
     m.addNames(['Dela Cruz, Juan P.', 'Santos, Maria']);
     const masked = m.mask('Juan Dela Cruz and DELA CRUZ, JUAN P. scored low; Maria Santos too.');
     expect(masked).not.toMatch(/Juan|Maria/);
-    expect(masked).toContain('Learner 01');
-    expect(m.unmask({ a: ['Learner 02 improved'] })).toEqual({ a: ['Santos, Maria improved'] });
+    expect(masked).toContain('LearnerZ001');
+    expect(m.unmask({ a: ['LearnerZ002 improved'] })).toEqual({ a: ['Santos, Maria improved'] });
   });
 
   it('does nothing when disabled', () => {

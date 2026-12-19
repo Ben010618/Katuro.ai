@@ -127,5 +127,15 @@ describe('translate a document, keeping its layout', () => {
     const flaky = async (strings) => { calls += 1; return calls === 1 ? ['wrong length'] : upper(strings); };
     const { map, failed } = await translateAll(['Good morning', 'Thank you'], flaky);
     expect([map.get('Good morning'), failed.length, calls]).toEqual(['GOOD MORNING', 0, 2]);
+    // The real reason is told: at once when nothing can be done, with the last one when nothing came back.
+    const stop = vi.fn(async () => { throw Object.assign(new Error('I could not read Grade 7.xlsx.'), { code: 'NEEDS_INFO' }); });
+    await expect(translateAll(['a b', 'c d'], stop)).rejects.toThrow('I could not read Grade 7.xlsx.');
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect((await translateAll(['a b'], async () => { throw new Error('The AI reply was cut off.'); })).error.message).toBe('The AI reply was cut off.');
+    // The daily limit in the middle: what is done is kept, the rest is not asked.
+    let n = 0;
+    const half = async (xs) => { n += 1; if (n > 1) throw Object.assign(new Error('limit'), { code: 'AI_UNAVAILABLE' }); return upper(xs); };
+    const part = await translateAll(['a b', 'c d', 'e f'], half, { maxItems: 1 });
+    expect([part.map.size, part.failed, part.error.message, n]).toEqual([1, ['c d', 'e f'], 'limit', 2]);
   });
 });

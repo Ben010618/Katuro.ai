@@ -26,7 +26,9 @@ export async function knownLearners(files = [], readParsed) {
       try {
         const parsed = await readParsed(f.path);
         if (!parsed?.sheets?.length) throw new Error('no sheets');
-        lists[i] = rosterNames(parsed);
+        const names = rosterNames(parsed);
+        if (parsed.notWorkbook && !names.length) throw new Error('not a workbook');
+        lists[i] = names;
         cache.set(f.path, { stamp, names: lists[i] });
       } catch {
         if (had) lists[i] = had.names;

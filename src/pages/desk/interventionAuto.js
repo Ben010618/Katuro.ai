@@ -37,6 +37,8 @@ export function interventionNote(r) {
   if (r.reteach.length) parts.push(`Re-teach: ${list(r.reteach)}.`);
   if (r.aiPending) parts.push('The strategies and learning materials will be written when the AI is available.');
   parts.push(`Saved in **${r.folder}**: ${r.files.map((p) => p.split('/').pop()).join(', ')}.`);
+  if (r.unread?.length) parts.push(`**Please check:** I could not read ${list(r.unread.map((p) => p.split('/').pop()))}, so the name of a learner who is only there was not hidden from the AI. Close or fix it, or move it out of 6. Score Sheets.`);
+  if (r.lost) parts.push('**Please check:** the AI wrote a learner I could not match to a name, so the plan says "a learner" there.');
   return { title: `Intervention Teacher: ${r.testName}`, content: parts.join(' ') };
 }
 

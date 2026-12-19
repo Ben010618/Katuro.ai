@@ -335,6 +335,8 @@ async function readSheets(u8, extension, base) {
     if (extension === 'tsv' || (!/,/.test(text.split('\n')[0]) && /\t/.test(text.split('\n')[0]))) opts.FS = '\t';
     wb = XLSX.read(text, opts);
   } else {
+    // Other bytes (a damaged or a wrongly named file) are read as if they were text: never a list of anything.
+    if (!((u8[0] === 0x50 && u8[1] === 0x4b) || (u8[0] === 0xd0 && u8[1] === 0xcf))) out.notWorkbook = true;
     wb = XLSX.read(u8, { type: 'array', cellDates: true });
   }
   const parts = [];

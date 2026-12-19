@@ -371,7 +371,7 @@ describe('reading a class record made from the template', () => {
     const TARGET = 'Other/Grade 6 - Rizal - Science.xlsx'; // outside 6. Score Sheets: no records gate here
     let saved = null;
     const ctx = {
-      masker: { addNames() {}, mask: (x) => x },
+      masker: { addNames() {}, sees() {}, mask: (x) => x },
       readBytes: async () => target,
       readParsed: async (p) => (p === SRC
         ? { sheets: [{ name: 'Quiz', rows: [['Name', 'Score'], ['Dela Cruz, Juan P.', 18], ['Reyes, Pedro A.', 15], ['Santos, Maria L.', 19]] }] }
@@ -393,7 +393,7 @@ describe('reading a class record made from the template', () => {
     const SRC = 'Scores/Exam.xlsx';
     let saved = null;
     const ctx = {
-      masker: { addNames() {}, mask: (x) => x },
+      masker: { addNames() {}, sees() {}, mask: (x) => x },
       readBytes: async () => target,
       readParsed: async (p) => (p === SRC
         ? { sheets: [{ name: 'Exam', rows: [['Name', 'Score'], ['Dela Cruz, Juan P.', 35], ['Reyes, Pedro A.', 30], ['Santos, Maria L.', 38]] }] }
@@ -430,7 +430,7 @@ describe('reading a class record made from the template', () => {
     const files = { 'Other/Quiz.xlsx': new Uint8Array(await src.xlsx.writeBuffer()), 'Other/Rec.xlsx': target };
     const ctx = () => ({
       memory: new Map(),
-      masker: { addNames() {}, mask: (x) => x, unmask: (x) => x },
+      masker: { addNames() {}, sees() {}, mask: (x) => x, unmask: (x) => x },
       templateMemory: { find: () => null, touch() {}, remember() {} },
       readBytes: async (p) => files[p],
       llm: async () => ({ mapping: { t1: 'ww3' } }),

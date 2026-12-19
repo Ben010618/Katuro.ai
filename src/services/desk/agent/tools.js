@@ -1180,6 +1180,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       if (fixTypos || String(instructions).trim()) {
         const office = await T.collectOffice(bytes, 'pptx');
         if (!office.items.length) throw needsInfo(`I found no text in ${fileName} to edit.`);
+        ctx.masker.sees(office.items.map((it) => it.source).join('\n'));
         const tokenOf = new Map();
         const written = [];
         const hide = (s) => ctx.masker.replaceNames(s, (m) => { if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); } return `⟪${tokenOf.get(m)}⟫`; });
@@ -1477,6 +1478,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       // Each learner name, exactly as written, → a ⟪n⟫ token the AI must keep; back word for word afterwards.
       const tokenOf = new Map();
       const written = [];
+      ctx.masker.sees(sources.join('\n'));
       const hide = (s) => ctx.masker.replaceNames(s, (m) => {
         if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); }
         return `⟪${tokenOf.get(m)}⟫`;
@@ -1493,10 +1495,10 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
         return Array.isArray(res?.t) ? res.t : [];
       };
       const hidden = sources.map(hide);
-      const { map } = await T.translateAll(hidden, translateBatch, { onProgress: (b, n) => report(`Translating part ${b} of ${n}…`) });
+      const { map, error } = await T.translateAll(hidden, translateBatch, { onProgress: (b, n) => report(`Translating part ${b} of ${n}…`) });
       const translations = new Map();
       sources.forEach((s, i) => { if (map.has(hidden[i])) translations.set(s, show(map.get(hidden[i]))); });
-      if (!translations.size) throw new Error('The translation did not come back correctly. Please try again in a moment.');
+      if (!translations.size) throw new Error(`The translation did not come back correctly${error ? ` (${String(error.message).replace(/\.$/, '')})` : ''}. Please try again in a moment.`);
 
       let out;
       let richFlattened = 0;
@@ -1515,7 +1517,7 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       const total = new Set(sources).size;
       const notDone = [...new Set(sources.filter((s) => !translations.has(s)))];
       return {
-        summary: `Translated ${fileName} into ${lang}: ${total - notDone.length} of ${total} text part(s); the layout, tables, pictures and formatting are the same.${notDone.length ? ` ${notDone.length} part(s) were left in the original language because the translation did not keep its numbers or markers: ${notDone.slice(0, 3).map((s) => `"${s.replace(/⟦\d+⟧/g, '').slice(0, 40)}"`).join(', ')}${notDone.length > 3 ? ', …' : ''}.` : ''}${richFlattened ? ` ${richFlattened} Excel cell(s) with mixed formatting now use one style.` : ''} This is an AI translation: please have it read by a fluent ${lang} speaker before you use it in class. Your original file was not changed.`,
+        summary: `Translated ${fileName} into ${lang}: ${total - notDone.length} of ${total} text part(s); the layout, tables, pictures and formatting are the same.${notDone.length ? ` ${notDone.length} part(s) were left in the original language because ${error ? `the AI stopped (${String(error.message).replace(/\.$/, '')})` : 'the translation did not keep its numbers or markers'}: ${notDone.slice(0, 3).map((s) => `"${s.replace(/⟦\d+⟧/g, '').slice(0, 40)}"`).join(', ')}${notDone.length > 3 ? ', …' : ''}.` : ''}${richFlattened ? ` ${richFlattened} Excel cell(s) with mixed formatting now use one style.` : ''} This is an AI translation: please have it read by a fluent ${lang} speaker before you use it in class. Your original file was not changed.`,
         artifacts: [{ type: 'files', title: `Translated to ${lang}`, subtitle: file.name, files: [file] }],
       };
     },

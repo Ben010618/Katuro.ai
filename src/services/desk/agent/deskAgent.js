@@ -53,7 +53,7 @@ import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
 import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, isLessonFile, isLessonName, lessonClassOf, lessonFileLabel, latestLessonPath, lessonAsked, lessonPathsFor, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps, lessonFromParsed, lessonSkills, lessonsOf } from '../agents/lessonHandoff.js';
-import { gradeKey, periodsIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
+import { gradeIn, gradeKey, periodsIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { readRequest, weeksAsked, weeksLabel, weeksList } from '../teaching/requestWeeks.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
@@ -200,6 +200,7 @@ function curriculumHint(subject, gradeLevel, text = '') {
 const ANSWER_TTL_MS = 30 * 60 * 1000;
 const ANSWER_MAX = 50;
 const answerMemory = new Map();
+const toldUnread = new Set(); // class records that could not be read, said in a chat without files
 
 function hashString(str) {
   let h = 2166136261;
@@ -260,6 +261,7 @@ function answerKey({ prompt, personaId, workspace, tree, attachedPaths, activePa
 }
 
 export function clearAnswerMemory() {
+  toldUnread.clear();
   answerMemory.clear();
 }
 
@@ -357,7 +359,7 @@ export async function runDeskAgentTurn({
     async readParsed(path, options) {
       const parsed = await ctx.readFile(path, options);
       // A class list or a score sheet: its learners are hidden before any of it goes to the AI.
-      if (masker.enabled) masker.addKnown(rosterNames(parsed));
+      if (masker.enabled) { masker.addKnown(rosterNames(parsed)); masker.sees(parsed?.text); }
       return parsed;
     },
     async readFile(path, { full = true } = {}) {
@@ -481,8 +483,10 @@ export async function runDeskAgentTurn({
 
   // The learners of the class records, before anything is sent: in the request, the files, their names and paths.
   const { unread } = await hideKnownLearners(masker, ctx.allFiles(), (p) => ctx.readParsed(p));
+  [prompt, ...history.map((m) => m.content), activeArtifact?.spec && JSON.stringify(activeArtifact.spec)].forEach((t) => masker.sees(t));
   masker.mask(prompt); // first, so the replies write a name as the teacher did
   let sentUnread = false;
+  let askedAi = false;
 
   let streamed = ''; // planner text as it streams in (used if the plan JSON can't be read)
   let check = null; // the planner's self-check (understanding, confidence, missing, choices)
@@ -495,6 +499,7 @@ export async function runDeskAgentTurn({
   } else try {
     const fileIndex = buildFileIndex(tree, { attachedPaths, activePath, describe: folderIndex ? (p) => folderIndex.describe(p) : undefined });
     const cards = ruleCards ?? await loadRuleCards();
+    askedAi = true;
     const plan = await masker.guard(callDeskLLM)({
       kind: 'plan',
       system: `${buildPlannerSystem({ persona, teacherName: teacher.salutation, today: today.toDateString(), focus: [prompt, ...history.slice(-2).map((m) => m.content)].join('\n') })}${voice ? `\n\n${VOICE_RULE}` : ''}\n\n${teacher.facts}`,
@@ -627,13 +632,16 @@ export async function runDeskAgentTurn({
     const lessonFiles = new Set(named ? await lessonFilesIn(args.sourcePaths) : []);
     const attached = !named || handed || reTest ? [] : (args.sourcePaths || []).filter((p) => p !== args.lessonPath && attachedPaths.includes(p) && lessonFiles.has(p));
     const has = handed ? lessonsOf(handed).map((l) => l.title) : [args.lessonPath, ...attached].filter(Boolean).map((p) => p.split('/').pop());
-    const hasWeeks = has.flatMap((x) => weeksIn(x.replace(/_+/g, ' ')));
     // No term said: the other weeks are of the term of the plans it has. Of two terms: never guessed.
     const hasTerms = termsOf(has);
     if (asked && !asked.term && hasTerms.length === 1) [asked.term] = hasTerms;
+    // A plan of another term than the one asked has none of its weeks.
+    const ofTerm = has.filter((x) => !asked?.term || !termsOf([x]).length || termsOf([x]).includes(asked.term));
+    const otherTerm = has.length > 0 && !ofTerm.length;
+    const hasWeeks = ofTerm.flatMap((x) => weeksIn(x.replace(/_+/g, ' ')));
     // The weeks the work covers: those of the plans it has, and of the plans found below.
-    let covered = attached.length ? hasWeeks.filter((w) => asked?.weeks.includes(w)) : hasWeeks.length || !asked ? hasWeeks : has.length ? asked.weeks : [];
-    if (has.length && asked) asked.weeks = attached.length || asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
+    let covered = attached.length ? hasWeeks.filter((w) => asked?.weeks.includes(w)) : hasWeeks.length || !asked ? hasWeeks : ofTerm.length ? asked.weeks : [];
+    if (has.length && asked) asked.weeks = attached.length || otherTerm || asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
     if (asked?.weeks.length && !asked.term && hasTerms.length > 1) {
       warning = `Your lesson plans are of ${hasTerms.join(' and ')}, so I did not choose one for ${weeksLabel(asked.weeks)}: ${asked.weeks.length > 1 ? 'those weeks are' : 'that week is'} not covered. Tell me the term, or attach ${asked.weeks.length > 1 ? 'their plans' : 'its plan'} too.`;
     } else if (asked && (!has.length || asked.weeks.length)) {
@@ -708,19 +716,21 @@ export async function runDeskAgentTurn({
 
   /**
    * A class record that cannot be read: its learners' names are not known, so they cannot be hidden. The words of the
-   * teacher's files are then not sent when the record may be the job's own class; else it is said.
+   * teacher's files are then not sent when the record is the job's own class: its record, or the same grade (and
+   * section, when both say one). Any other job is done, and it is said.
    */
   function checkUnread(args) {
     const files = [args.lessonPath, args.path, args.templatePath, args.rubricPath, ...[args.sourcePaths, args.lessonPaths, args.paths].flatMap((x) => (Array.isArray(x) ? x : []))].filter((p) => /\.(docx?|pdf|pptx?|txt|rtf|md)$/i.test(String(p || '')));
     if (!unread.length || !files.length) return;
     const own = recordClassOf(args.recordPath) || args;
-    const may = unread.find((p) => {
-      if (p === args.recordPath) return true;
-      if (args.recordPath) return false;
-      const grade = gradeKey(parseClassRecordFileName(p)?.gradeLevel);
-      return !grade || !gradeKey(own.gradeLevel) || gradeKey(own.gradeLevel).split('+').includes(grade);
+    const grades = gradeKey(own.gradeLevel).split('+').filter(Boolean);
+    const section = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const its = unread.find((p) => {
+      if (args.recordPath) return p === args.recordPath;
+      const of = parseClassRecordFileName(p);
+      return grades.includes(gradeKey(of?.gradeLevel) || String(gradeIn(p.split('/').pop()) || '')) && (!section(own.section) || !section(of?.section) || section(own.section) === section(of.section));
     });
-    if (may) throw needsInfo(`I could not read ${may.split('/').pop()} (it may be open in Excel, locked or damaged), so I cannot hide its learners' names. I did not send your files to the AI. Close or fix it, or move it out of 6. Score Sheets, then ask me again.`);
+    if (its) throw needsInfo(`I could not read ${its.split('/').pop()} (it may be open in Excel, locked or damaged), so I cannot hide its learners' names. I did not send your files to the AI. Close or fix it, or move it out of 6. Score Sheets, then ask me again.`);
     sentUnread = true;
   }
 
@@ -748,7 +758,7 @@ export async function runDeskAgentTurn({
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         // Each robot's AI power: lite and fast, more power for the Presentation Maker (roster.aiTierOf).
-        const taskCtx = { ...ctx, weeksLine, llm: async (opts) => { checkUnread(args); return ctx.llm(robotLLMOptions(task.tool, opts)); } };
+        const taskCtx = { ...ctx, weeksLine, llm: async (opts) => { checkUnread(args); askedAi = true; return ctx.llm(robotLLMOptions(task.tool, opts)); } };
         if (folder) {
           Object.assign(taskCtx, {
             saveOutput: (n, b, f, own) => { if (!savedIn.has(task.id)) savedIn.set(task.id, own || folder); return ctx.saveOutput(n, b, f, own || folder); },
@@ -792,13 +802,20 @@ export async function runDeskAgentTurn({
 
   // ── 3. Compose reply ──────────────────────────────────────
   const parts = [];
+  let unreadLine = '';
   if (reply) parts.push(reply);
   if (problems.length) parts.push(problems.join(' '));
   if (extraReplies.length) parts.push(extraReplies.join('\n\n'));
   if (template.missing && tasks.some((t) => isLessonJob(t.tool, t.args || {}, saved.agentRules || {}))) {
     lines.push(`**Please check:** your lesson plan template (${template.missing}) is not in your KaTuro folder now, so it was not used. Choose it again in KaturoBot Automation → Lesson Plan Maker.`);
   }
-  if (sentUnread) lines.push(`**Please check:** I could not read ${unread.map((p) => p.split('/').pop()).join(', ')}, so the name of a learner who is only there was not hidden from the AI. Close or fix it, or move it out of 6. Score Sheets.`);
+  if (masker.lost) lines.push('**Please check:** the AI wrote a learner I could not match to a name, so it says "a learner" (or "an LRN") there. Please put in the right one.');
+  // With files in the job: every time. A plain chat: once, until KaTuroDesk is opened again.
+  if (sentUnread || (askedAi && unread.some((p) => !toldUnread.has(p)))) {
+    unreadLine = `**Please check:** I could not read ${unread.map((p) => p.split('/').pop()).join(', ')}, so the name of a learner who is only there ${sentUnread ? 'was' : 'is'} not hidden from the AI. Close or fix it, or move it out of 6. Score Sheets.`;
+    unread.forEach((p) => toldUnread.add(p));
+  }
+  if (unreadLine && lines.length) lines.push(unreadLine);
   if (lines.length) parts.push(lines.join('\n'));
   if (createdFiles.length) {
     const folders = [...new Set(createdFiles.map((f) => f.path.split('/').slice(0, -1).join('/')))];
@@ -807,12 +824,12 @@ export async function runDeskAgentTurn({
   const content = parts.join('\n\n') || `Sorry ${teacher.salutation}, I wasn't able to do that. Could you rephrase it?`;
 
   // Remember plain answers (no files produced, nothing failed) for instant repeats.
-  if (!fast && !aiOffline && !tasks.length && !problems.length && reply) {
+  if (!fast && !aiOffline && !tasks.length && !problems.length && !masker.lost && reply) {
     if (answerMemory.size >= ANSWER_MAX) answerMemory.delete(answerMemory.keys().next().value);
     answerMemory.set(memoKey, { content, at: Date.now() });
   }
 
-  return { content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
+  return { content: unreadLine && !lines.length ? `${content}\n\n${unreadLine}` : content, steps, artifacts, createdFiles, changedFiles, aiOffline, facts, tools: [...new Set(tasks.map((t) => t.tool))], ...(check?.choices?.length && !tasks.length ? { choices: check.choices } : {}) };
 }
 
 /** True when the assistant's last message asked the teacher something. */

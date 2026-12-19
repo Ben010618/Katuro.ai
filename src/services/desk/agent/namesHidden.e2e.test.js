@@ -110,7 +110,7 @@ describe('no learner name or LRN in any prompt', () => {
     await run(await home(), { tool, args }, { prompt: `${name} for Juan Dela Cruz` });
     expect(callGeminiProxy).toHaveBeenCalled();
     expect(everything()).not.toMatch(LEAK);
-    expect(everything()).toMatch(/Learner \d\d|⟪1⟫/); // the translator and the slide editor use their own marks
+    expect(everything()).toMatch(/LearnerZ\d{3}|⟪1⟫/); // the translator and the slide editor use their own marks
   });
 
   it('revise_document, the chat and the planner (history, file list, attached and open files)', async () => {
@@ -118,14 +118,14 @@ describe('no learner name or LRN in any prompt', () => {
     await run(await home(), { tool: 'revise_document', args: { instructions: ASK } }, { activeArtifact: { type: 'document', title: spec.title, spec, files: [] } });
     expect(everything()).not.toMatch(LEAK);
     callGeminiProxy.mockReset();
-    reply({ reply: 'Learner 01 is fine.', tasks: [] });
+    reply({ reply: 'LearnerZ001 is fine.', tasks: [] });
     const res = await run(await home(), null, {
       prompt: 'How is Juan Dela Cruz doing in the plan?', attachedPaths: [PLAN], activeFile: { kind: 'file', path: DECK }, activeArtifact: { type: 'document', title: spec.title, spec },
       history: [{ role: 'user', content: 'Who is absent?' }, { role: 'assistant', content: 'DELA CRUZ, JUAN P. (136512340001)' }],
     });
     expect(everything()).not.toMatch(LEAK);
     expect(res.content).toMatch(/is fine\./);
-    expect(res.content).not.toContain('Learner 01');
+    expect(res.content).not.toContain('LearnerZ001');
   });
 
   it('a path with a name is hidden and the real file still opened; a name is turned back as the teacher wrote it', async () => {
@@ -133,10 +133,10 @@ describe('no learner name or LRN in any prompt', () => {
     callGeminiProxy.mockImplementation(async ({ contents }) => {
       n += 1;
       const text = JSON.stringify(contents);
-      if (n > 1) return { text: `${/Learner \d\d (?:and|was)/.exec(text)?.[0].slice(0, 10)} was absent.` };
+      if (n > 1) return { text: `${/LearnerZ\d{3} (?:and|was)/.exec(text)?.[0].slice(0, 11)} was absent.` };
       const path = /2\. Lesson Plans\/Science 7\/[^"\\(]*?\.docx/.exec(text)[0];
-      expect(path).toMatch(/Lesson Plan for Learner \d\d - Term 1 Week 3\.docx/);
-      return { text: JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [path], question: `About ${/for (Learner \d\d)/.exec(path)[1]}` } }] }) };
+      expect(path).toMatch(/Lesson Plan for LearnerZ\d{3} - Term 1 Week 3\.docx/);
+      return { text: JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [path], question: `About ${/for (LearnerZ\d{3})/.exec(path)[1]}` } }] }) };
     });
     const res = await run(await home(), null, { prompt: 'What does the plan say about Juan Dela Cruz?' });
     expect(everything()).not.toMatch(LEAK);
@@ -147,7 +147,7 @@ describe('no learner name or LRN in any prompt', () => {
 
   it('a skill that comes back with its name in another order is still that skill', async () => {
     callGeminiProxy.mockImplementation(async ({ contents }) => {
-      const code = /Help (Learner \d\d) describe atoms/.exec(JSON.stringify(contents))[1];
+      const code = /Help (LearnerZ\d{3}) describe atoms/.exec(JSON.stringify(contents))[1];
       return { text: JSON.stringify({ title: 'Quiz', items: [`help ${code} describe atoms`, 'Explain how salt dissolves'].map((skill) => ({ question: `${skill}?`, choices: ['a', 'b', 'c', 'd'], answer: 'A', skill })) }) };
     });
     const res = await run(await home(), { tool: 'make_test', args: { ...JOBS.make_test, title: 'Quiz', topic: 'Dela Cruz, Juan P.: atoms', instructions: '' } });
@@ -167,6 +167,51 @@ describe('no learner name or LRN in any prompt', () => {
     // Names not protected: the teacher chose it, nothing is held.
     const off = await run(await home(broken), { tool: 'make_slides', args: JOBS.make_slides }, { privacyMode: false });
     expect(off.content).not.toContain('could not read Grade 7');
+  });
+
+  it('another class\'s damaged record stops no other job; the job\'s own section does', async () => {
+    const DAMAGED = '6. Score Sheets/Grade 9 - Mabini - English.xlsx';
+    const broken = { [DAMAGED]: new Uint8Array([80, 75, 3, 4, 9, 9, 9]) };
+    for (const [name, args] of Object.entries({ read_memo: JOBS.read_memo, answer_from_files: { ...JOBS.answer_from_files, paths: [LETTER] }, 'write_document (letter)': JOBS['write_document (letter)'], translate_document: JOBS.translate_document, make_slides: JOBS.make_slides, 'make_slides, its topic': JOBS['make_slides, its topic'], make_test: JOBS.make_test })) {
+      callGeminiProxy.mockReset();
+      clearAnswerMemory();
+      reply({ title: 'T', slides: [{ title: 'S', bullets: ['x'] }], blocks: [{ type: 'paragraph', text: 'x' }], t: [], items: [] });
+      const { tool = name, ...rest } = args;
+      const res = await run(await home(broken), { tool, args: rest });
+      expect(callGeminiProxy, name).toHaveBeenCalled();
+      expect(res.content, name).not.toContain('did not send your files');
+      expect(res.content, name).toContain('Please check:** I could not read Grade 9 - Mabini - English.xlsx');
+      expect(everything(), name).not.toMatch(LEAK);
+    }
+    const slides = async (args) => (await run(await home(broken), { tool: 'make_slides', args: { ...JOBS.make_slides, gradeLevel: 'Grade 9', ...args } })).content;
+    expect(await slides({})).toContain('did not send your files');
+    expect(await slides({ section: 'Mabini' })).toContain('did not send your files');
+    expect(await slides({ section: 'Luna' })).not.toContain('did not send your files');
+  });
+
+  it('a record that cannot be read, in a chat without files: said once, until KaTuroDesk is opened again', async () => {
+    const broken = { '6. Score Sheets/Grade 9 - Mabini - English.xlsx': new TextEncoder().encode('this is not a workbook') };
+    reply({ reply: 'Good morning.', tasks: [] });
+    const ws = await home(broken);
+    const say = async (prompt) => (await run(ws, null, { prompt })).content;
+    expect(await say('Any tips for a good day of teaching?')).toMatch(/^Good morning\.\n\n\*\*Please check:\*\* I could not read Grade 9 - Mabini - English\.xlsx[^]*is not hidden from the AI/);
+    expect(await say('And another tip for the afternoon?')).toBe('Good morning.');
+    expect(await say('Any tips for a good day of teaching?')).toBe('Good morning.');
+  });
+
+  it('an anonymous file keeps its own "Learner 12"; a learner the AI made up is said; no code is ever saved', async () => {
+    const many = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`5. Checked Papers/Rosales${'abcdefghijklmno'[i]}, Ana.docx`, new Uint8Array([1])]));
+    many['6. Score Sheets/Grade 10 - Silang - Filipino.xlsx'] = await record('Filipino', Object.keys(many).map((p, i) => ({ name: p.split('/')[1].replace('.docx', ''), lrn: String(136512350000 + i), gender: 'F' })));
+    const anon = '1. Learning Materials/Anonymous results.docx';
+    many[anon] = await buildDocx(normalizeDocumentSpec({ title: 'Results', blocks: [{ type: 'paragraph', text: 'Learner 12 got 5 and LearnerZ012 got 7.' }] }));
+    callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Summary', blocks: [{ type: 'paragraph', text: 'Learner 12 got 5, LearnerZ012 got 7, LearnerZ088 was absent.' }] }) }));
+    const ws = await home(many);
+    const res = await run(ws, { tool: 'write_document', args: { docType: 'summary', title: 'Summary', sourcePaths: [anon] } }, { prompt: 'Summarize' });
+    const file = res.createdFiles.find((f) => f.format === 'docx');
+    const { text } = await readDocument({ bytes: await readFileBytes(ws.handle, file.path), name: file.name });
+    expect(text).toContain('Learner 12 got 5, LearnerZ012 got 7, a learner was absent.');
+    expect(text).not.toContain('Rosales');
+    expect(res.content).toContain('Please check:** the AI wrote a learner I could not match to a name');
   });
 
   it('records are read once, again only when they change; one that cannot be read later keeps its names', async () => {
@@ -196,30 +241,30 @@ describe('the masker', () => {
 
   it('every order and case is the same learner, with one code; a surname, a first name and a place are not names', () => {
     const m = masker(['Dela Cruz, Juan P.', 'Santos, Maria L.', 'Rizal, Ana', 'Reyes, Jose Mari D. Jr.']);
-    for (const s of ['Dela Cruz, Juan P.', 'Juan P. Dela Cruz', 'Juan Dela Cruz', 'DELA CRUZ, JUAN', 'Dela Cruz Juan P.', 'juan  dela cruz', 'Juan_Dela_Cruz', 'Juan Perez Dela Cruz', 'Dela Cruz,\nJuan']) expect(m.mask(`x ${s} y`).replace(/\s+/g, ' '), s).toBe('x Learner 01 y');
-    expect(m.mask('Reyes, Jose Mari / Jose Mari D. Reyes Jr. / Jose Reyes')).toBe('Learner 02 / Learner 02 / Learner 02');
+    for (const s of ['Dela Cruz, Juan P.', 'Juan P. Dela Cruz', 'Juan Dela Cruz', 'DELA CRUZ, JUAN', 'Dela Cruz Juan P.', 'juan  dela cruz', 'Juan_Dela_Cruz', 'Juan Perez Dela Cruz', 'Dela Cruz,\nJuan']) expect(m.mask(`x ${s} y`).replace(/\s+/g, ' '), s).toBe('x LearnerZ001 y');
+    expect(m.mask('Reyes, Jose Mari / Jose Mari D. Reyes Jr. / Jose Reyes')).toBe('LearnerZ002 / LearnerZ002 / LearnerZ002');
     const plain = 'Grade 7 Rizal, Barangay Santos, Dr. Jose Rizal, Juan and Maria; Reyes; Cruz';
     expect(m.mask(plain)).toBe(plain);
-    expect(m.mask('{"text":"Group:\\nJuan Dela Cruz\\nMaria Santos"}')).toBe('{"text":"Group:\\nLearner 01\\nLearner 03"}');
-    expect(m.mask('Dela Cruz | Juan | 88')).toBe('Learner 01 |  | 88');
-    expect(m.mask('Absent: Maria Santos, Dela Cruz, Ju…')).toBe('Absent: Learner 03, Learner 01…');
+    expect(m.mask('{"text":"Group:\\nJuan Dela Cruz\\nMaria Santos"}')).toBe('{"text":"Group:\\nLearnerZ001\\nLearnerZ003"}');
+    expect(m.mask('Dela Cruz | Juan | 88')).toBe('LearnerZ001 |  | 88');
+    expect(m.mask('Absent: Maria Santos, Dela Cruz, Ju…')).toBe('Absent: LearnerZ003, LearnerZ001…');
   });
 
   it('two learners of nearly one name keep their own codes; a name from a table is turned back as the table has it', () => {
     const m = createNameMasker();
     m.addNames(['Cruz, Ana', 'Cruz, Ana M.', 'Cruz, Ana Marie']);
-    expect(m.mask('Ana Cruz; Cruz, Ana M.; Ana Marie Cruz')).toBe('Learner 01; Learner 02; Learner 03');
+    expect(m.mask('Ana Cruz; Cruz, Ana M.; Ana Marie Cruz')).toBe('LearnerZ001; LearnerZ002; LearnerZ003');
     const k = masker(['DELA CRUZ, JUAN P.']);
     expect(k.unmask(k.mask('write to juan dela cruz'))).toBe('write to Juan Dela Cruz');
     k.addNames(['Dela Cruz, Juan P.']);
-    expect(k.unmask('Learner 01')).toBe('Dela Cruz, Juan P.');
+    expect(k.unmask('LearnerZ001')).toBe('Dela Cruz, Juan P.');
   });
 
-  it('LRNs are hidden and come back; a "Learner 01" already in a file is nobody\'s code; more than 999 learners', () => {
+  it('LRNs are hidden and come back; a "LearnerZ001" already in a file is nobody\'s code; more than 999 learners', () => {
     const m = masker(['Dela Cruz, Juan P.']);
-    const s = 'Learner 01 is the example. Juan Dela Cruz 136512340001 and 1365 1234 0001, total 1250';
+    const s = 'LearnerZ001 is the example. Juan Dela Cruz 136512340001 and 1365 1234 0001, total 1250';
     const hidden = m.mask(s);
-    expect(hidden).toBe('Learner 01 is the example. Learner 02 [LRN 01] and [LRN 02], total 1250');
+    expect(hidden).toBe('LearnerZ001 is the example. LearnerZ002 LRNZ001 and LRNZ002, total 1250');
     expect(m.unmask(hidden)).toBe(s);
     const letters = (n) => [...String(n).padStart(4, '0')].map((d) => 'abcdefghij'[d]).join('');
     const big = createNameMasker();

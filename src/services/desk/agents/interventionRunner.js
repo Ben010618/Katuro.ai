@@ -137,15 +137,19 @@ export function createInterventionRunner({
     return out;
   }
 
+  let unread = []; // the class records the last AI part could not read (the note says it)
+  let lost = 0; // learners it wrote that nobody is
   /** The AI part, masked like the chat's tools. → the cleaned Map, or null (no answer, or no competency answered) */
   async function askAi({ quiz, result, lessons, weak }) {
     const [{ createNameMasker }, { hideKnownLearners }, { readDocument }] = await Promise.all([import('../agent/privacy.js'), import('../records/knownLearners.js'), import('../readers/index.js')]);
+    lost = 0;
     const masker = createNameMasker({ enabled: privacy() });
     // The learners of the test and of every class record (the test's own names are enough when a record cannot be read).
     masker.addNames((quiz.learners || []).map((l) => l.name));
-    await hideKnownLearners(masker, listed, async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: p.split('/').pop() }));
+    ({ unread } = await hideKnownLearners(masker, listed, async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: p.split('/').pop() })));
     try {
       const reply = masker.respell(await masker.guard(llm)(aiRequest({ quiz, result, lessons, threshold, mask: masker.mask })), weak.map((g) => g.skill));
+      lost = masker.lost;
       const ai = cleanAiPlan(reply, weak.map((g) => g.skill));
       return ai.size ? ai : null;
     } catch (err) {
@@ -184,12 +188,13 @@ export function createInterventionRunner({
     const lessons = weak.length ? lessonsFor(weak, await lessonPlans(paths, quiz)) : new Map();
     // Written before the files stopped: used again, the AI is not asked twice.
     const ai = redo && state.ai ? new Map(state.ai) : weak.length ? await askAi({ quiz, result, lessons, weak }) : null;
+    const notHidden = !redo && weak.length ? { unread, lost } : {};
     const aiPending = Boolean(weak.length && !ai);
     const before = same && !force ? state.tries || 0 : 0;
     const tries = aiPending ? before + 1 : 0;
     const retryAt = aiPending ? retryAfter(tries, now()) : null;
     const gaveUp = aiPending && !retryAt;
-    const base = { testPath, testName, className: quiz.className || '', folder, needHelp: result.help.length, checked: result.checked, reteach: weak.map((g) => g.skill), aiPending, gaveUp };
+    const base = { testPath, testName, className: quiz.className || '', folder, needHelp: result.help.length, checked: result.checked, reteach: weak.map((g) => g.skill), aiPending, gaveUp, ...notHidden };
     if (sameResults && aiPending) {
       // A retry that changed nothing: only when to try next (no files, no note, unless it is given up now).
       await writeFileToDirectory(handle, `${folder}/${STATE_FILE}`, JSON.stringify({ ...state, tries, retryAt, gaveUp }, null, 2), 'application/json');
