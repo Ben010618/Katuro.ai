@@ -5,6 +5,7 @@
  * taken from the teacher's own profile ("Teaching load", "Advisory class").
  * Never filled with a typical value.
  */
+import { weekPlansAsked } from './weekPlansRequest.js';
 import { matchLearningArea, gradeNumber } from '../knowledge/gradingRules.js';
 import { classNameOfRecord } from '../records/classRecords.js';
 import { periodLabel, periodsIn, weeksIn } from '../teaching/learningAreas.js';
@@ -108,6 +109,17 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
       question: `Which ${asked} is the lesson plan for?${missing.includes('term') ? ' (Term 1, 2 or 3; or the quarter, if your guide uses quarters)' : ''}`,
       missing,
       choices: missing.length === 1 && missing[0] === 'term' ? ['Term 1', 'Term 2', 'Term 3'] : /learning|grade/.test(missing[0]) ? parseTeachingLoad(teacher.teachingLoad).map((l) => l.label) : [],
+    };
+  }
+  // Every class's lesson plan of the week: only when that is exactly what the teacher said. A class, a topic or
+  // another week in the request cannot be honoured, so it is asked, never made for all of them.
+  if (task?.tool === 'make_week_plans') {
+    const said = weekPlansAsked(prompt);
+    if (said && (!a.week || !said.week || a.week === said.week)) return null;
+    return {
+      question: 'I can make the lesson plans of ALL your classes in My classes, for this week or next week. Should I? For one class, tell me its subject, grade, term and week; for a topic, say which class it is for.',
+      missing: ['all your classes'],
+      choices: ['Make all my lesson plans this week', 'Make all my lesson plans next week'],
     };
   }
   // The test's class and score column, asked before any robot starts (not after the DLL and slides spent their AI calls).

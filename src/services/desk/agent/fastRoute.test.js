@@ -24,6 +24,10 @@ describe('fastRoute', () => {
     expect(week('Gumawa ng banghay-aralin para sa lahat ng klase ko ngayong linggo po')).toEqual({ week: 'this' });
     for (const t of ['Make my Science 7 lesson plan for week 3', 'Make the lesson plans for all my Science classes next week', 'Make the lesson plans for all my Grade 7 classes next week', 'Make a DLL for all my classes next week', 'Make the lesson plans and slides for all my classes next week', 'Make all my lesson plans for week 5', "Don't make the lesson plans for all my classes next week", 'How do I make all my lesson plans next week?', 'Make all my lesson plans this week and next week', 'Make all the lesson plans for next month', 'Make a lesson plan for next week']) expect(week(t), t).toBeNull();
     expect(week('Make all my lesson plans next week', ['a.docx'])).toBeNull();
+    for (const t of ['Make a lesson plan on respect for all', 'Create a lesson plan with all the parts of the cell', 'make a lesson plan for each session of photosynthesis', 'write a lesson plan for all my learners on volcanoes',
+      'Gawan mo ako ng lesson plan sa lahat ng uri ng pangngalan', 'Make all my lesson plans shorter', 'make copies of all lesson plans', 'Make a PDF of all my lesson plans', 'Delete all lesson plans I make', 'Do I have a lesson plan for every class?',
+      'Make all lesson plans for Rizal this week', 'Make the lesson plans for all my afternoon classes', 'make lesson plans for all my classes in two weeks', 'Gawin lahat ng lesson plan ko sa Linggo']) expect(week(t), t).toBeNull();
+    for (const t of ['Please make all my lesson plans next week po', "Can you prepare next week's lesson plans for every class?", 'Lesson Plan Maker: Make the lesson plans for all my classes next week.', 'Gawin mo lahat ng lesson plan ko sa susunod na linggo', 'Make a lesson plan for each of my classes next week']) expect(week(t), t).toEqual({ week: 'next' });
   });
 
   it('routes every quick prompt when suitable files are attached', () => {

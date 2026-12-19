@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { classPlan, classWeek, guideOf, paceFor, planWeek, toMake } from './weekPlans';
+import { classPlan, classWeek, guideOf, jobNow, madeRows, onlyFor, paceFor, plannedRows, planWeek, toMake, weekJob } from './weekPlans';
+import { useDeskStore } from '../../../store/deskStore';
 import { pickCompetencies, saveSpread, spreadWeeks } from './competencyLibrary';
 import { classProblems, dueEvents, lessonsToPrepare, periodsOn, DEFAULT_SETTINGS } from './teachingDay';
 import { messageFor } from './assistantMessages';
@@ -103,11 +104,11 @@ describe('a teacher of six classes', () => {
     expect(classPlan({ ...math, grade: 'Grade 7' }, JUL13, ctx({ classPace })).status).toBe('no_guide');
     expect(guideOf({ files: { x: { ...guide(LIB.files[FILES[0].path].entries, 'review') } } }, sci, null, JUL13)).toEqual({ status: 'waiting' });
   });
-  it('a TLE class says its strand once; after the guide\'s last week nothing new is made up', () => {
+  it('a TLE class says its strand; after the guide\'s last week nothing new is made up', () => {
     const tle = { ...sci, id: 'tle', subject: 'TLE', grade: 'Grade 8' };
     const p = classPlan(tle, JUL13, ctx());
     expect([p.status, p.strands]).toEqual(['strand', ['Family and Consumer Science', 'Industrial Arts']]);
-    expect(classPlan(tle, JUL13, ctx({ classPace: { tle: { for: paceFor(tle), strand: 'Industrial Arts' } } })).items.map((c) => c.text)).toEqual(['Make a wooden box']);
+    expect(classPlan(tle, JUL13, ctx({ classPace: { tle: { for: paceFor(tle), strands: { [p.takes[0].key]: 'Industrial Arts' } } } })).items.map((c) => c.text)).toEqual(['Make a wooden box']);
     expect(classPlan(sci, '2026-08-24', ctx())).toMatchObject({ status: 'past', week: 11 });
   });
   it('the teacher\'s own lesson list wins and is never changed; "follow my guide" and a choice for the week are kept apart', () => {
@@ -176,5 +177,108 @@ describe('the weeks of a guide that names none', () => {
     const set = saveSpread(lib(10), place, { weeks: 10, by: spreadWeeks(items(10), 10) });
     expect(pickCompetencies({ ...lib(11), spread: set.spread }, { ...place, week: 3 })).toMatchObject({ status: 'ok', spread: true, items: [{ text: 'item number 3 ' }] });
     expect(pickCompetencies({ ...lib(11), spread: set.spread }, { ...place, week: 11 }).options.filter((e) => !e.weeks.length).map((e) => e.text)).toEqual(['item number 11 ']);
+  });
+});
+
+describe('the strand of a TLE class', () => {
+  const A = { ...sci, id: 'tA', subject: 'TLE', grade: 'Grade 8', section: 'A' };
+  const B = { ...A, id: 'tB', section: 'B' };
+  const path = `${G}TLE.docx`;
+  const two = (term, x, y) => [4, 5, 6].flatMap((n) => [entry('TLE', '8', term, [n], `${x} lesson ${n} of ${term}`, { topic: x }), entry('TLE', '8', term, [n], `${y} lesson ${n} of ${term}`, { topic: y })]);
+  const lib = { files: { [path]: guide([...two('Term 1', 'Industrial Arts', 'Cookery'), ...two('Term 2', 'Agriculture', 'Cookery')]) } };
+  const files = [{ path, lastModified: 1, size: 1 }];
+  const plan = (monday, classPace = {}) => planWeek([A, B], monday, { lib, files, classPace });
+  const choose = (row, strand) => useDeskStore.getState().setClassPace(row.classes.map((p) => p.cls.id), paceFor(A), { strands: { [row.takes[0].key]: strand } });
+  it('each section its own; asked again in a new term; a strand that is not there is never "Guide finished"', () => {
+    useDeskStore.setState({ classPace: {} });
+    const [ask] = plan(JUL13);
+    expect([ask.status, ask.classes.length, ask.strands]).toEqual(['strand', 2, ['Industrial Arts', 'Cookery']]);
+    choose(onlyFor(ask, 'tA'), 'Industrial Arts');
+    const rows = plan(JUL13, useDeskStore.getState().classPace);
+    expect(rows.map((r) => [r.status, r.classes.map((p) => p.cls.section).join()])).toEqual([['plan', 'A'], ['strand', 'B']]);
+    expect(rows[0].takes[0].strand).toBe('Industrial Arts');
+    choose(rows[1], 'Cookery');
+    expect(plan(JUL13, useDeskStore.getState().classPace).map((r) => [r.status, r.items[0].topic])).toEqual([['plan', 'Industrial Arts'], ['plan', 'Cookery']]);
+    const [next] = plan('2026-10-12', useDeskStore.getState().classPace); // Term 2
+    expect([next.status, next.strands]).toEqual(['strand', ['Agriculture', 'Cookery']]);
+  });
+  it('strands one after the other are for everybody: not asked', () => {
+    const one = { files: { [path]: guide([entry('TLE', '8', 'Term 1', [4], 'Cook rice', { topic: 'Cookery' }), entry('TLE', '8', 'Term 1', [5], 'Make a box', { topic: 'Industrial Arts' })]) } };
+    expect(planWeek([A, B], JUL13, { lib: one, files })[0]).toMatchObject({ status: 'plan', items: [{ text: 'Make a box' }] });
+  });
+});
+
+describe('a lesson plan known only by its name', () => {
+  const when = new Date('2026-07-10').getTime();
+  const pick = { 'sci-r': { for: paceFor(sci), picks: { [JUL13]: ['Explain science idea 2 (S7MT-Ia-2)'] } } };
+  const row = (more) => planWeek([sci], JUL13, ctx(more))[0];
+  const path = `2. Lesson Plans/Science 7/${row().name}.docx`;
+  const files = [...FILES, { path, lastModified: when, size: 9 }];
+  it('is the guide\'s own week only; for a choice or an own list it is checked by the teacher', () => {
+    expect(row({ files }).made).toBe('ready');
+    expect(row({ files, classPace: pick })).toMatchObject({ made: 'check', files: [{ path }] });
+    expect(toMake([row({ files, classPace: pick })])).toEqual([]);
+  });
+  it('its record, when there is one, says what it teaches', () => {
+    const rec = (comps) => ({ [`made|2026-07-10|${path}`]: { status: 'ready', comps, files: [{ path }], at: 1 } });
+    expect(row({ files, prepared: rec('other') }).made).toBe('check');
+    expect(row({ files, classPace: pick, prepared: rec(row({ classPace: pick }).comps) }).made).toBe('ready');
+  });
+});
+
+describe('the teacher\'s own list', () => {
+  const list = (items, startDate = '2026-07-06') => ({ sequences: { 'sci-r': { items, startDate, startIndex: 0, startSession: 0 } } });
+  it('nothing in it for this week: the guide goes on, and it says so', () => {
+    const p = classPlan(sci, JUL13, ctx(list([{ text: 'Explain science idea 9', sessions: 1 }])));
+    expect(p).toMatchObject({ status: 'plan', from: 'guide', listEmpty: true });
+    expect(classPlan(sci, JUL13, ctx()).listEmpty).toBe(false);
+  });
+  it('a competency of another term keeps this week\'s own term and number', () => {
+    const lib = { files: { ...LIB.files, [FILES[0].path]: guide([...LIB.files[FILES[0].path].entries, entry('Science', '7', 'Term 2', [2], 'Measure the speed of a toy car')]) } };
+    const [r] = planWeek([sci], JUL13, ctx({ lib, ...list([{ text: 'Measure the speed of a toy car', sessions: 20 }]) }));
+    expect([r.term, r.week, r.name]).toEqual(['Term 1', 5, 'Lesson Plan - Grade 7 Rizal - Science - Term 1 Week 5']);
+    expect(weekJob(r).args).toMatchObject({ term: 'Term 1', week: 5, competencies: ['Measure the speed of a toy car'], anyTerm: true });
+  });
+});
+
+describe('a shared row, and the queue', () => {
+  it('"Stay on Week 4" for one section moves that one only', () => {
+    useDeskStore.setState({ classPace: {} });
+    const [r] = planWeek([sci, mab], JUL13, ctx());
+    const stay = (row) => useDeskStore.getState().setClassPace(row.classes.map((p) => p.cls.id), paceFor(sci), { anchor: { term: 'Term 1', week: 4, monday: JUL13 } });
+    stay(onlyFor(r, 'sci-m'));
+    expect(said(planWeek([sci, mab], JUL13, ctx({ classPace: useDeskStore.getState().classPace })))).toEqual(['plan|Science|Rizal|Term 1|5', 'plan|Science|Mabini|Term 1|4']);
+    expect(onlyFor(r, '').classes).toHaveLength(2);
+  });
+  it('a job as it is now: the same plan with today\'s classes and sessions, or none', () => {
+    const job = weekJob(planWeek([sci, mab], JUL13, ctx())[0]);
+    const now = (classes, more) => jobNow(job, planWeek(classes, JUL13, ctx(more)));
+    expect(now([sci, mab]).key).toBe(job.key);
+    expect(now([mab]).args.sections).toBe('Mabini');
+    expect(now([sci, mab], { log: { noClass: ['2026-07-15'] } }).args.sessions).toBe(4);
+    expect(now([math])).toBeNull();
+    expect(now([sci, mab], { classPace: Object.fromEntries([sci, mab].map((c) => [c.id, { for: paceFor(c), anchors: [{ term: 'Term 1', week: 6, monday: JUL13 }] }])) })).toBeNull();
+  });
+  it('30 classes, 4,500 competencies, 8,000 files: quick, and a step of the queue is far less', () => {
+    const subjects = ['Science', 'Mathematics', 'English', 'Filipino', 'Araling Panlipunan'];
+    const places = subjects.flatMap((s) => ['7', '8', '9'].map((g) => [s, g]));
+    const big = {};
+    const files = Array.from({ length: 8000 }, (_, i) => ({ path: `2. Lesson Plans/Science ${7 + (i % 4)}/Lesson Plan - old ${i}.docx`, lastModified: 1, size: 1 }));
+    for (const [s, g] of places) {
+      const path = `${G}${s} ${g}.docx`;
+      files.push({ path, lastModified: 1, size: 1 });
+      big[path] = guide(Array.from({ length: 300 }, (_, i) => entry(s, g, `Term ${1 + (i % 3)}`, [1 + (Math.floor(i / 3) % 10)], `Explain the ${s} idea number ${i} for this grade level and its uses`)));
+    }
+    const classes = Array.from({ length: 30 }, (_, i) => ({ ...sci, id: `c${i}`, subject: places[i % 15][0], grade: `Grade ${places[i % 15][1]}`, section: `S${i}` }));
+    const c = { lib: { files: big }, files, log: {}, sequences: {}, classPace: {}, prepared: {} };
+    const best = (fn) => Math.min(...Array.from({ length: 6 }, () => { const t = performance.now(); fn(); return performance.now() - t; }));
+    const t0 = performance.now();
+    planWeek(classes, JUL13, c);
+    const first = performance.now() - t0;
+    const rows = plannedRows(classes, JUL13, c);
+    expect(rows).toHaveLength(15);
+    const times = [best(() => planWeek(classes, JUL13, c)), best(() => madeRows(rows, c))];
+    if (globalThis.process?.env.KT_TIMES) console.log('planWeek ms', times, 'first', first);
+    expect(times[0]).toBeLessThan(100); // about 25 ms here; was 245
   });
 });

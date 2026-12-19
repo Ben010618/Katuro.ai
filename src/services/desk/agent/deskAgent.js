@@ -39,6 +39,7 @@ import { dataUrlBytes } from '../signature.js';
 import { getPersona, timeOfDay } from '../personas.js';
 import { formKnowledgeFor, talksAboutGrades } from '../knowledge/schoolForms.js';
 import { gradingRulesBrief } from '../knowledge/gradingRules.js';
+import { needsInfo } from './needsInfo.js';
 import { firstMissingDetails, classInText, LESSON_DOCS } from './requiredDetails.js';
 import { calendarContext, calendarFacts } from '../knowledge/schoolCalendar.js';
 import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
@@ -47,7 +48,7 @@ import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
 import { detectClassRecords } from '../records/recordDetect.js';
 import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
-import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, latestLessonPath, lessonAsked, robotNotes, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, latestLessonPath, lessonAsked, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
@@ -580,6 +581,7 @@ export async function runDeskAgentTurn({
         env = { ...ruleEnv, testManifest: { quiz, record: known ? quiz.recordPath : '' } };
       } catch { /* no manifest: the folder's name is used */ }
     }
+    let warning = '';
     const ruled = applyAgentRules(task.tool, task.args || {}, env);
     const args = ruled.args;
     // The teacher's notes for this robot go with every job of it that takes instructions.
@@ -595,8 +597,17 @@ export async function runDeskAgentTurn({
       const at = ruled.findLessonIn.lastIndexOf('/');
       const dir = `${ruled.findLessonIn.slice(0, at)}/${folderInUse(ruled.findLessonIn.slice(0, at), ruled.findLessonIn.slice(at + 1), flat)}`;
       const said = [args.topic, task.args?.instructions, prompt].filter(Boolean).join(' ');
-      const found = latestLessonPath([...ctx.allFiles(), ...made], dir, lessonAsked(said, args, ruleEnv.classes));
+      const asked = lessonAsked(said, args, ruleEnv.classes);
+      const all = [...ctx.allFiles(), ...made];
+      const found = latestLessonPath(all, dir, asked);
+      const newest = found || latestLessonPath(all, dir);
       if (found) args.lessonPath = found;
+      else if (newest) {
+        // The week's own plan is not there: another week's is never taken for it.
+        const when = [asked.term, asked.week && `Week ${asked.week}`].filter(Boolean).join(' ');
+        if (!hasTopic(args.topic, args, ruleEnv.classes)) throw needsInfo(`I found no lesson plan for ${when} in ${dir}. The newest one there is "${newest.split('/').pop()}". Make the lesson plan for ${when} first, or tell me the topic or the file to use.`);
+        warning = `I found no lesson plan for ${when} in ${dir}, so I did not use one: this follows the topic only.`;
+      }
     }
     if (ruled.materials) {
       try {
@@ -607,7 +618,7 @@ export async function runDeskAgentTurn({
         if (picked.length) args.sourcePaths = picked;
       } catch { /* the job goes on without them */ }
     }
-    return { args };
+    return { args, warning };
   }
 
   // ── 2. Run tasks (parallel where independent) ─────────────
@@ -623,7 +634,7 @@ export async function runDeskAgentTurn({
       async (task, deps, report) => {
         const tool = TOOLS[task.tool];
         const handed = lessonFromDeps(deps);
-        const { args } = await withAgentRules(task, handed);
+        const { args, warning } = await withAgentRules(task, handed);
         // The class folder: the job's own class, else the class of the lesson it was handed.
         const className = classFolderOf(args, ruleEnv.classes)
           || (handed ? classFolderOf({ subject: handed.subject, gradeLevel: handed.gradeLevel }, ruleEnv.classes) : '')
@@ -641,7 +652,8 @@ export async function runDeskAgentTurn({
             getOutputFolder: () => folder,
           });
         }
-        return tool.run(args, taskCtx, report, deps);
+        const done = await tool.run(args, taskCtx, report, deps);
+        return warning ? { ...done, warnings: [...(done.warnings || []), warning] } : done;
       },
       {
         concurrency: TASK_CONCURRENCY,

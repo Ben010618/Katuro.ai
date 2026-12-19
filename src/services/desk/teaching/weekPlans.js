@@ -11,7 +11,8 @@
  * The teacher's "Stay on Week 3" / "Go to Week 5" sets the week from that Monday on (classPace.anchors). A class with
  * no schedule follows the calendar, Monday to Friday.
  *
- * classPace[classId] (deskStore): { for: 'science|7', anchors?: [{ term, week, monday }], strand?: 'Industrial Arts',
+ * classPace[classId] (deskStore): { for: 'science|7', anchors?: [{ term, week, monday }],
+ *   strands?: { ['<school year>|Term 1|8']: 'Industrial Arts' } (asked again every term),
  *   follow?: 'guide' (not the teacher's own lesson list), picks?: { [monday]: [competency] } } (a multigrade class: { ['<monday>|5']: … })
  * preparedLessons['week|<monday>|science|7|<what is planned>'] (deskStore): { status, files, note, monday, term, week,
  *   sessions, comps (digest of its competencies), classIds, topic, at, workspaceId }
@@ -20,7 +21,7 @@ import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
 import { LESSON_PLANS_DIR, isUnder } from '../katuroFolders.js';
 import { addDays, classDay, className, clock, lessonFor, mondayOf, weekday } from './teachingDay.js';
 import { gradeLabel, gradesOf, subjectKey } from './learningAreas.js';
-import { competencyLine, confirmedFor, pickCompetencies, textKey, waitsForReview } from './competencyLibrary.js';
+import { competencyLine, confirmedFor, indexLibrary, pickCompetencies, textKey, waitsForReview } from './competencyLibrary.js';
 
 const MAX_WEEKS = 45;
 const unique = (xs) => [...new Set(xs)];
@@ -52,7 +53,7 @@ export function classWeek(cls, monday, { log = {}, pace = {} } = {}) {
   const own = withDays(cls);
   const days = lessonDays(own, monday, log);
   const at = termOfWeek(monday);
-  const out = { term: at?.term ? `Term ${at.term}` : '', week: 0, days, sessions: Math.min(5, days.length), behind: { weeks: 0, meetings: 0 } };
+  const out = { term: at?.term ? `Term ${at.term}` : '', year: at?.year || '', week: 0, days, sessions: Math.min(5, days.length), behind: { weeks: 0, meetings: 0 } };
   if (at?.none) return { ...out, days: [], sessions: 0 };
   const a = (pace.anchors || []).filter((x) => x.monday <= monday).at(-1);
   const then = a ? termOfWeek(a.monday) : undefined;
@@ -74,13 +75,13 @@ export function classWeek(cls, monday, { log = {}, pace = {} } = {}) {
 
 // ── What a class needs that week ─────────────────────────────────────────
 
-/** The teacher's chosen competencies (texts, codes, each a list of ways to say one), all found in one term. → { term, items } | null */
-function findAll(lib, files, place, terms, wanted) {
+/** The teacher's chosen competencies (texts, codes, each a list of ways to say one), all found in one of these terms. → { items } | null */
+export function findAll(lib, files, place, terms, wanted) {
   for (const term of terms) {
     const found = wanted.map((ways) => ways.map((c) => pickCompetencies(lib, { ...place, term, chosen: [c] }, files)).find((r) => r.status === 'ok'));
     if (found.every(Boolean)) {
       const items = found.flatMap((r) => r.items);
-      return { term, items: items.filter((c, i) => items.findIndex((x) => textKey(x.text) === textKey(c.text)) === i) };
+      return { items: items.filter((c, i) => items.findIndex((x) => textKey(x.text) === textKey(c.text)) === i) };
     }
   }
   return null;
@@ -88,6 +89,13 @@ function findAll(lib, files, place, terms, wanted) {
 
 /** Every competency of a term's list, in order (a list with no term when the class has none for it). */
 export const optionsIn = (lib, place, term, files = null) => pickCompetencies(lib, { ...place, term, week: 0 }, files).options || [];
+
+/** The strands of a term that go on at the same time (a class takes one); [] when its weeks have one strand each. */
+function sideBySide(options) {
+  const weeks = new Map();
+  for (const e of options) for (const n of e.weeks) if (e.topic) weeks.set(n, (weeks.get(n) || new Set()).add(e.topic));
+  return [...weeks.values()].some((x) => x.size > 1) ? unique(options.filter((e) => e.weeks.length).map((e) => e.topic).filter(Boolean)) : [];
+}
 
 /** Where a week's chosen competencies are kept: by the Monday, and by the grade in a multigrade class. */
 export const pickKey = (monday, cls, grade) => (gradesOf(cls.grade).length > 1 ? `${monday}|${gradesOf(grade)[0]}` : monday);
@@ -103,20 +111,22 @@ export function classPlan(cls, monday, ctx) {
   const stop = each.findIndex((p) => p.status !== 'plan');
   if (stop >= 0) return { ...each[stop], forGrade: gradeLabel(grades[stop]) };
   const from = ['pick', 'list', 'spread'].find((x) => each.some((p) => p.from === x)) || 'guide';
-  return { ...each[0], from, items: each.flatMap((p, i) => p.items.map((c) => ({ ...c, forGrade: grades[i] }))) };
+  return { ...each[0], from, listEmpty: each.every((p) => p.listEmpty), takes: each.flatMap((p) => p.takes), items: each.flatMap((p, i) => p.items.map((c) => ({ ...c, forGrade: grades[i] }))) };
 }
 
 /**
  * One grade's week: what is planned for it, or what it needs first.
  *   status: 'plan' { items } | 'no_classes' | 'no_guide' { terms? } | 'waiting' (a guide to confirm) | 'which_week' | 'past' (the guide's
  *           weeks are done) | 'set_weeks' (its guide names none) | 'choose' { why, options } | 'strand' { strands }
+ *   takes: [{ grade, key, strands, strand }], the strands of a TLE guide that go on side by side this term and the class's own ('' not said yet)
+ *   listEmpty: the teacher has an own lesson list, with nothing in it for this week
  *   from: 'list' (the teacher's own lesson list) | 'pick' (chosen for this week) | 'spread' (the teacher's own weeks) | 'guide'
  */
 function onePlan(cls, grade, monday, { lib, files = null, log = {}, sequences = {}, classPace = {} }) {
   const pace = paceOf(classPace, cls);
   const place = { subject: cls.subject, grade };
   const w = classWeek(cls, monday, { log, pace });
-  const is = (status, more = {}) => ({ cls, ...w, status, ...more });
+  const is = (status, more = {}) => ({ cls, ...w, takes: [], status, ...more });
   if (!w.days.length) return is('no_classes');
   const { own, waiting } = confirmedFor(lib, place, files);
   if (!own.length) return is(waitsForReview(lib, place, waiting) ? 'waiting' : 'no_guide');
@@ -129,7 +139,12 @@ function onePlan(cls, grade, monday, { lib, files = null, log = {}, sequences = 
     const r = findAll(lib, files, place, terms, picks.map((c) => [c]));
     if (r) return is('plan', { ...r, from: 'pick' });
   }
-  const guide = pickCompetencies(lib, { ...place, term: w.term, week: w.week, strand: pace.strand }, files);
+  // The strand is said again every term, and whenever the one said is not in the term's guide.
+  const strands = subjectKey(cls.subject) === 'tle' ? sideBySide(optionsIn(lib, place, w.term, files)) : [];
+  const strandKey = `${w.year}|${w.term}|${gradesOf(grade)[0]}`;
+  const strand = strands.includes(pace.strands?.[strandKey]) ? pace.strands[strandKey] : '';
+  const takes = strands.length ? [{ grade, key: strandKey, strands, strand }] : [];
+  const guide = pickCompetencies(lib, { ...place, term: w.term, week: w.week, strand }, files);
   // The teacher's own lesson list (My classes › Lessons) wins; when it has nothing for this week, the guide goes on.
   const seq = pace.follow === 'guide' ? null : sequences[cls.id];
   const mine = seq ? w.days.map((d) => lessonFor(withDays(cls), d, seq, log)).filter((l) => l.kind === 'lesson').map((l) => l.item) : [];
@@ -143,14 +158,15 @@ function onePlan(cls, grade, monday, { lib, files = null, log = {}, sequences = 
     const r = findAll(lib, files, place, terms, wanted);
     return r ? is('plan', { ...r, from: 'list' }) : is('choose', { why: 'own_list', missing: unique(mine.map((it) => it.text)), options: terms.map((t) => optionsIn(lib, place, t, files)).find((o) => o.length) || [] });
   }
-  if (guide.status === 'ok') return is('plan', { items: guide.items, from: guide.spread ? 'spread' : 'guide' });
+  const listEmpty = Boolean(seq?.items?.length);
+  if (strands.length && !strand) return is('strand', { takes, strands, listEmpty });
+  if (guide.status === 'ok') return is('plan', { takes, listEmpty, items: guide.items, from: guide.spread ? 'spread' : 'guide' });
   // An older guide in quarters: which quarter and week it is now, only the teacher can tell.
   if (guide.status === 'no_term') return guide.terms.some((t) => /^Quarter/.test(t)) && /^Term/.test(w.term) ? is('which_week', { quarters: true }) : is('no_guide', { terms: guide.terms.filter(Boolean) });
-  if (guide.why === 'strands') return is('strand', { strands: unique(guide.options.filter((e) => e.weeks.includes(w.week)).map((e) => e.topic).filter(Boolean)), options: guide.options });
   if (guide.why === 'no_weeks') return own.some((e) => e.term === w.term) ? is('set_weeks', { options: guide.options }) : is('choose', { why: 'no_term', options: guide.options });
-  const last = Math.max(0, ...guide.options.filter((e) => !pace.strand || e.topic === pace.strand).flatMap((e) => e.weeks));
-  if (w.week > last) return /^Quarter/.test(w.term) ? is('which_week', { quarters: true }) : is('past', { options: guide.options });
-  return is('choose', { why: 'no_week', options: guide.options });
+  const last = Math.max(0, ...guide.options.filter((e) => !strand || e.topic === strand).flatMap((e) => e.weeks));
+  if (w.week > last) return /^Quarter/.test(w.term) ? is('which_week', { quarters: true }) : is('past', { takes, listEmpty, options: guide.options });
+  return is('choose', { takes, listEmpty, why: 'no_week', options: guide.options });
 }
 
 // ── The week ─────────────────────────────────────────────────────────────
@@ -158,46 +174,47 @@ function onePlan(cls, grade, monday, { lib, files = null, log = {}, sequences = 
 /** Short and the same every time: what a plan is made from. */
 const digest = (text) => { let h = 5381; for (const ch of text) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0; return h.toString(36); };
 const prefixOf = (monday, p) => `week|${monday}|${paceFor(p.cls)}|`;
-const compsOf = (p) => digest([p.term, p.week, ...p.items.map((c) => textKey(c.text)).sort()].join('|'));
+/** What a lesson plan teaches, in short: its term, week and competencies. */
+export const compsOf = (p) => digest([p.term, p.week, ...p.items.map((c) => textKey(c.text)).sort()].join('|'));
 const keyOf = (monday, p) => prefixOf(monday, p) + (p.status === 'plan'
   ? `${compsOf(p)}-${p.sessions}`
-  : `${p.status}|${p.term}|${p.week}${p.status === 'choose' ? `|${p.cls.id}` : ''}`);
+  : `${p.status}|${p.term}|${p.week}|${p.takes.map((x) => x.strand).join('+')}${p.status === 'choose' ? `|${p.cls.id}` : ''}`);
 
 /** "Lesson Plan - Grade 7 Rizal - Science - Term 1 Week 3": named as a lesson plan, so the slides and the test find it. */
 export const lessonPlanName = ({ subject, gradeLevel, section = '', term, week }) => `Lesson Plan - ${[gradeLevel, section].map((x) => String(x ?? '').trim()).filter(Boolean).join(' ')} - ${subject} - ${term} Week ${week}`
   .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 const READY_FOR = 200 * 86400000; // a lesson plan of that name from an older school year is not this week's
-/** A lesson plan file already there under this name, the newest one, or null. files: [{ path, lastModified }] */
-function fileNamed(name, files, monday, taken) {
-  const want = `${name}.docx`.toLowerCase();
-  const since = new Date(`${monday}T12:00:00`).getTime() - READY_FOR;
-  return files.filter((f) => isUnder(f.path, LESSON_PLANS_DIR) && f.path.split('/').pop().toLowerCase() === want && (f.lastModified || 0) > since && !taken.has(f.path))
-    .sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0))[0] || null;
+/** The newest lesson plan of each name. files: [{ path, lastModified }] → { name in small letters: [file], newest first } */
+function plansByName(files) {
+  const out = new Map();
+  for (const f of files) {
+    if (!/\.docx$/i.test(f.path) || !isUnder(f.path, LESSON_PLANS_DIR)) continue;
+    const name = f.path.split('/').pop().toLowerCase();
+    if (!out.has(name)) out.set(name, []);
+    out.get(name).push(f);
+  }
+  for (const xs of out.values()) xs.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+  return out;
 }
 
 const ORDER = ['plan', 'choose', 'strand', 'set_weeks', 'which_week', 'waiting', 'past', 'no_guide', 'no_classes'];
-/**
- * The week's lesson plans of all classes. ctx: { lib, files ([{ path, lastModified, size }]), log, sequences, classPace,
- *   prepared (this folder's preparedLessons), running: { [key]: 'making' | 'queued' } }
- * → [{ key, status, classes: [classPlan], subject, grade, term, week, sessions, items?, name?, section?, made?: 'ready' | 'making' |
- *      'queued' | 'failed' | 'changed' | 'none', files?, note?, madeFor? (its sessions, when they are fewer or more now) }], the ones that can be made first
- */
-export function planWeek(classes, monday, ctx) {
+/** The week's rows, before what is made already. ctx: { lib, files, log, sequences, classPace } */
+export function plannedRows(classes, monday, ctx) {
+  const quick = { ...ctx, lib: indexLibrary(ctx.lib, ctx.files) };
   const rows = new Map();
   for (const cls of classes || []) {
     if (!subjectKey(cls.subject) || !gradesOf(cls.grade).length) continue;
-    const p = classPlan(cls, monday, ctx);
+    const p = classPlan(cls, monday, quick);
     const key = keyOf(monday, p);
     if (rows.has(key)) rows.get(key).classes.push(p);
     else rows.set(key, { ...p, key, monday, subject: cls.subject, grade: gradeLabel(cls.grade), classes: [p] });
   }
   const all = [...rows.values()];
-  const { prepared = {}, files = [], running = {} } = ctx;
-  const here = new Set((files || []).map((f) => f.path));
   for (const row of all) {
     delete row.cls;
     if (row.status !== 'plan') continue;
+    row.from = row.classes.map((p) => p.from).find((x) => x !== 'guide') || 'guide'; // by the guide only when it is so for all of them
     const prefix = prefixOf(monday, row.classes[0]);
     const sections = row.classes.map((p) => p.cls.section).filter(Boolean);
     // The sections are in the name only when it would not tell the plan apart: one class, or another plan for that grade.
@@ -206,30 +223,81 @@ export function planWeek(classes, monday, ctx) {
     row.sections = sections;
     row.name = lessonPlanName({ subject: row.subject, gradeLevel: row.grade, section: row.section, term: row.term, week: row.week });
     row.comps = compsOf(row);
-    const there = (rec) => rec?.status === 'ready' && rec.files?.some((f) => here.has(f.path));
-    const rec = prepared[row.key];
-    const ids = row.classes.map((p) => p.cls.id);
-    const old = Object.entries(prepared).filter(([k, r]) => k !== row.key && k.startsWith(prefix) && there(r) && r.classIds?.some((id) => ids.includes(id))).map(([, r]) => r).sort((a, b) => (b.comps === row.comps) - (a.comps === row.comps) || b.at - a.at)[0];
-    const taken = new Set(Object.entries(prepared).filter(([k]) => k !== row.key && k.startsWith('week|')).flatMap(([, r]) => (r.files || []).map((f) => f.path)));
-    const named = all.some((r) => r !== row && r.name === row.name) ? null : fileNamed(row.name, files || [], monday, taken);
-    if (running[row.key]) row.made = running[row.key];
-    else if (there(rec)) Object.assign(row, { made: 'ready', files: rec.files.filter((f) => here.has(f.path)), note: rec.note });
-    // Only the number of sessions changed (a "No class" in the middle of the week): the plan stays good.
-    else if (old?.comps === row.comps) Object.assign(row, { made: 'ready', files: old.files.filter((f) => here.has(f.path)), note: old.note, madeFor: old.sessions });
-    else if (old) Object.assign(row, { made: 'changed', files: old.files.filter((f) => here.has(f.path)) });
-    else if (named) Object.assign(row, { made: 'ready', files: [{ path: named.path, name: named.path.split('/').pop(), format: 'docx' }] });
-    else if (rec?.status === 'failed') Object.assign(row, { made: 'failed', note: rec.note });
-    else row.made = 'none';
   }
   return all.sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
 }
 
-/** The week's rows from what KaTuroDesk has saved (deskStore's state) and the confirmed library: the panel and the chat show the same. wsId: the open folder's. */
-export const weekRows = (s, monday, { lib, files, wsId }) => planWeek(s.myClasses, monday, {
-  lib, files, log: s.teachingLog, sequences: s.lessonSequences, classPace: s.classPace,
+/**
+ * The same rows with what is made already (light: again on every step of the queue). ctx: { prepared (this folder's
+ * preparedLessons), files, running: { [key]: 'making' | 'queued' } }
+ *   made: 'ready' | 'making' | 'queued' | 'failed' | 'changed' (made for other competencies) | 'none' |
+ *         'check' (a lesson plan of that name is there, but what it teaches is not known to be this: never handed on)
+ */
+export function madeRows(rows, { prepared = {}, files = [], running = {} }) {
+  const here = new Set((files || []).map((f) => f.path));
+  const names = plansByName(files || []);
+  const records = Object.entries(prepared);
+  const teaches = new Map(); // a file's path → what it was made from, by its newest record
+  for (const [, r] of records.filter(([, x]) => x.comps && x.status === 'ready').sort((a, b) => a[1].at - b[1].at)) for (const f of r.files || []) teaches.set(f.path, r.comps);
+  const there = (rec) => rec?.status === 'ready' && rec.files?.some((f) => here.has(f.path));
+  return rows.map((planned) => {
+    if (planned.status !== 'plan') return planned;
+    const row = { ...planned };
+    const prefix = prefixOf(row.monday, row.classes[0]);
+    const rec = prepared[row.key];
+    const ids = row.classes.map((p) => p.cls.id);
+    const filesOf = (r) => r.files.filter((f) => here.has(f.path));
+    const old = records.filter(([k, r]) => k !== row.key && k.startsWith(prefix) && there(r) && r.classIds?.some((id) => ids.includes(id))).map(([, r]) => r).sort((a, b) => (b.comps === row.comps) - (a.comps === row.comps) || b.at - a.at)[0];
+    const taken = new Set(records.filter(([k]) => k !== row.key && k.startsWith('week|')).flatMap(([, r]) => (r.files || []).map((f) => f.path)));
+    const since = new Date(`${row.monday}T12:00:00`).getTime() - READY_FOR;
+    const named = rows.some((r) => r !== planned && r.name === row.name) ? null
+      : (names.get(`${row.name}.docx`.toLowerCase()) || []).find((f) => (f.lastModified || 0) > since && !taken.has(f.path));
+    if (running[row.key]) row.made = running[row.key];
+    else if (there(rec)) Object.assign(row, { made: 'ready', files: filesOf(rec), note: rec.note });
+    // Only the number of sessions changed (a "No class" in the middle of the week): the plan stays good.
+    else if (old?.comps === row.comps) Object.assign(row, { made: 'ready', files: filesOf(old), note: old.note, madeFor: old.sessions });
+    else if (old) Object.assign(row, { made: 'changed', files: filesOf(old) });
+    else if (named) {
+      // A name tells the class and the week, not the competencies: known by its record, else only for the guide's own.
+      const known = teaches.get(named.path);
+      const fits = known ? known === row.comps : row.from === 'guide';
+      Object.assign(row, { made: fits ? 'ready' : 'check', files: [{ path: named.path, name: named.path.split('/').pop(), format: 'docx' }] });
+    } else if (rec?.status === 'failed') Object.assign(row, { made: 'failed', note: rec.note });
+    else row.made = 'none';
+    return row;
+  });
+}
+
+/**
+ * The week's lesson plans of all classes: plannedRows, then madeRows. The ones that can be made come first.
+ * → [{ key, status, classes: [classPlan], subject, grade, term, week, sessions, items?, name?, section?, made?, files?,
+ *      note?, madeFor? (its sessions, when they are fewer or more now) }]
+ */
+export const planWeek = (classes, monday, ctx) => madeRows(plannedRows(classes, monday, ctx), ctx);
+
+/** This folder's records and the queue's state, for madeRows. s: deskStore's state; wsId: the open folder's. */
+export const madeNow = (s, wsId) => ({
   prepared: Object.fromEntries(Object.entries(s.preparedLessons || {}).filter(([, r]) => r.workspaceId === wsId)),
   running: { ...Object.fromEntries((s.weekRun?.queued || []).map((k) => [k, 'queued'])), ...(s.weekRun?.now ? { [s.weekRun.now]: 'making' } : {}) },
 });
+/** The week's rows from what KaTuroDesk has saved (deskStore's state) and the confirmed library: the chat, the queue and the panel show the same. */
+export const weekRows = (s, monday, { lib, files, wsId }) => planWeek(s.myClasses, monday, {
+  lib, files, log: s.teachingLog, sequences: s.lessonSequences, classPace: s.classPace, ...madeNow(s, wsId),
+});
+/**
+ * A job of the queue as it is now: the same lesson plan, with today's classes and sessions. null when its class was
+ * removed, or its week or competencies are others now.
+ */
+export function jobNow(job, rows) {
+  const plans = rows.filter((r) => r.status === 'plan');
+  const same = plans.find((r) => r.key === job.key);
+  if (same) return weekJob(same);
+  const { comps, classIds } = job.record;
+  const row = plans.find((r) => r.comps === comps && r.classes.some((p) => classIds.includes(p.cls.id)));
+  return row && ['none', 'failed', 'changed'].includes(row.made) ? weekJob(row) : null;
+}
+/** A row for one of its classes only, or all of them (id ''): what the teacher changes is for these. */
+export const onlyFor = (row, id) => (id && row.classes.some((p) => p.cls.id === id) ? { ...row, classes: row.classes.filter((p) => p.cls.id === id) } : row);
 /** What a class needs from the teacher first, in short. */
 export const NEEDS = { choose: 'Please choose', strand: 'Which strand?', set_weeks: 'Set the weeks once', which_week: 'Which week is it?', waiting: 'Confirm its guide', past: 'Guide finished', no_guide: 'No guide yet', no_classes: 'No classes this week' };
 /** The Monday of the week to plan: on Saturday and Sunday, the week that comes. */
@@ -254,6 +322,7 @@ export function weekJob(row) {
       subject: row.subject, gradeLevel: row.grade, section: row.section, sections: row.sections.join(', '), term: row.term, week: row.week, sessions: row.sessions,
       schedule: times.map(([s, t]) => (s && row.classes.length > 1 ? `${s}: ${t}` : t)).join('; '),
       competencies: row.items.map(competencyLine), // exactly the ones shown
+      anyTerm: true, // the teacher's own list or choice may be of another term
       ...(row.classes[0].cls.materialsFolder ? { materialsFolder: row.classes[0].cls.materialsFolder } : {}),
     },
     record: { monday: row.monday, term: row.term, week: row.week, sessions: row.sessions, comps: row.comps, classIds: row.classes.map((p) => p.cls.id), topic: row.items[0].text },

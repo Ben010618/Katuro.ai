@@ -282,3 +282,15 @@ describe("the Test Maker's parts", () => {
     expect(files.some((p) => p.startsWith(`${week}/`) && /handout, 3 per page\)\.pdf$/.test(p))).toBe(true);
   });
 });
+
+it('slides for a week with no lesson plan: asked, never made from another week\'s; with a topic they go on without it, and it is told', async () => {
+  const other = '2. Lesson Plans/Science 7/Lesson Plan - Grade 7 Rizal - Science - Term 1 Week 4.docx';
+  const ws = await home({ [other]: await buildDocx({ title: 'x', blocks: [{ type: 'paragraph', text: 'Old week' }] }) });
+  callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Salt', slides: [{ title: 'Salt', bullets: ['Salt water'] }] }), finishReason: 'STOP' });
+  const slides = (topic) => turn(ws, [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic, subject: 'Science', gradeLevel: 'Grade 7' } }]);
+  expect((await slides('Science 7 Week 5')).content).toMatch(/Needs your input[^]*no lesson plan for Week 5[^]*Term 1 Week 4/);
+  expect(callGeminiProxy).not.toHaveBeenCalled();
+  const out = await slides('Dissolving salt, week 5');
+  expect(out.content).toMatch(/Please check:\*\* I found no lesson plan for Week 5/);
+  expect(JSON.stringify(callGeminiProxy.mock.calls)).not.toContain('Old week');
+});

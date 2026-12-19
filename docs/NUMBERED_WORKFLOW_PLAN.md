@@ -385,11 +385,15 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    - **This week's lesson plans** (Lesson Plan Maker, `agents/WeekPlans.jsx`, loaded when opened). One row per lesson plan:
      classes of one subject and grade with the same competencies and sessions share it; a section that is behind has
      its own. A row with something missing says what. The teacher's own lesson list (My classes) wins over the guide.
+   - **TLE strands.** Asked for each class, once a term, when strands go on side by side in the guide; shown on the row, with
+     "Change strand". A change on a shared row is for all its sections or for one of them.
+   - **A file that is there already.** Ready when its record (what it was made from) has these competencies, or, with no record, when the
+     row follows the guide. Else "Please check its file": it goes to no slides and no test until the teacher says it is the right one.
    - **Make all.** The assistant's own queue (`assistantEngine.startWeekPlans`): one at a time, never while the teacher's own request runs,
      Stop, paused with no internet, and nothing starts by itself. After a restart only the missing ones are offered.
      A lesson plan the teacher has is never overwritten: made again, it is a new file.
    - **In the chat.** `make_week_plans { week: "this" | "next" }`: "make the lesson plans for all my classes next week", in English
-     or Filipino, needs no planner call. It starts the same queue and lists what it makes and what needs the teacher.
+     or Filipino, needs no planner call; that exact request only: one class, a topic or another week is asked about. It starts the same queue and lists what it makes and what needs the teacher.
    - **Handed on.** Slides and tests take the lesson plan of their own class and week (the file's name carries both). All its
      competencies go to the test (up to 12), and the interventions read the class's own lesson plans first.
      A class finds its folder by subject, not spelling. At most 30 classes: the 31st is refused with a message.

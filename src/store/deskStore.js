@@ -300,12 +300,12 @@ export const useDeskStore = create(
       },
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
       clearLessonSequence: (id) => set((s) => ({ lessonSequences: Object.fromEntries(Object.entries(s.lessonSequences).filter(([k]) => k !== id)) })),
-      /** patch: anchor ({ term, week, monday }: the weeks set for later Mondays go), strand, follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
+      /** patch: anchor ({ term, week, monday }: the weeks set for later Mondays go), strands (by term), follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
       setClassPace: (classIds, forKey, { anchor, ...patch }) => set((s) => ({
         classPace: { ...s.classPace, ...Object.fromEntries(classIds.map((id) => {
           const old = s.classPace?.[id]?.for === forKey ? s.classPace[id] : {};
           const anchors = anchor ? [...(old.anchors || []).filter((a) => a.monday < anchor.monday), anchor].slice(-12) : old.anchors;
-          return [id, { ...old, for: forKey, ...patch, anchors, picks: { ...old.picks, ...patch.picks } }];
+          return [id, { ...old, for: forKey, ...patch, anchors, picks: { ...old.picks, ...patch.picks }, strands: { ...old.strands, ...patch.strands } }];
         })) },
       })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
@@ -341,8 +341,8 @@ export const useDeskStore = create(
         const cutoff = new Date(now - 21 * 86400000).toISOString().slice(0, 10);
         return {
           assistantFired: pruneFired(s.assistantFired, now),
-          // Keys start with the lesson's date ("2026-10-26|…"), "dll|<monday>|…" or "week|<monday>|…".
-          preparedLessons: Object.fromEntries(Object.entries(s.preparedLessons).filter(([k]) => (/^(dll|week)\|/.test(k) ? k.split('|')[1] : k.split('|')[0]) >= cutoff)),
+          // Keys start with the lesson's date ("2026-10-26|…"), "dll|<monday>|…", "week|<monday>|…" or "made|<day>|…" (what a lesson plan file was made from).
+          preparedLessons: Object.fromEntries(Object.entries(s.preparedLessons).filter(([k]) => (/^(dll|week|made)\|/.test(k) ? k.split('|')[1] : k.split('|')[0]) >= cutoff)),
           classPace: Object.fromEntries(Object.entries(s.classPace || {}).map(([id, p]) => [id, p.picks ? { ...p, picks: Object.fromEntries(Object.entries(p.picks).filter(([d]) => d >= cutoff)) } : p])),
         };
       }),

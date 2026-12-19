@@ -176,6 +176,44 @@ describe('make all lesson plans', () => {
     expect((await rows()).find((r) => r.made === 'failed').note).toMatch(/empty lesson plan/);
   });
 
+  it('Stop, then no internet for the one being made: it ends stopped, nothing is left waiting', async () => {
+    let fail;
+    callGeminiProxy.mockImplementation(() => new Promise((_, no) => { fail = () => no(new Error('Failed to fetch')); }));
+    start(toMake(await rows()).map(weekJob));
+    await until(() => Boolean(fail));
+    stopPlans();
+    callGeminiProxy.mockRejectedValue(new Error('Failed to fetch'));
+    fail();
+    await until(() => st().weekRun?.finished || st().weekRun?.paused);
+    expect(st().weekRun).toMatchObject({ finished: true, paused: '', queued: [], now: '', failed: 1 });
+  });
+
+  it('changed while it waited in line: a class removed or moved to another week is left out and told; the rest are made', async () => {
+    const jobs = toMake(await rows()).map(weekJob);
+    useDeskStore.setState({ isGenerating: true });
+    start(jobs);
+    const { paceFor } = await import('../../../services/desk/teaching/weekPlans');
+    const jade = CLASSES.find((c) => c.id === 'd');
+    st().removeClass('e');
+    st().setClassPace(['d'], paceFor(jade), { anchor: { term: 'Term 1', week: 6, monday: MON } });
+    useDeskStore.setState({ isGenerating: false });
+    await until(() => st().weekRun?.finished);
+    expect(st().weekRun).toMatchObject({ total: 2, done: 2, failed: 0 });
+    expect(st().weekRun.dropped.join()).toMatch(/Jade.*Week 5[^]*Narra/);
+    expect(paths().every((p) => p.startsWith('2. Lesson Plans/Science 7/'))).toBe(true);
+  });
+
+  it('a competency of another term of the guide is found, and the file keeps this week\'s term', async () => {
+    const lib = JSON.parse(new TextDecoder().decode(await readFileBytes(disk, LIBRARY_FILE)));
+    Object.values(lib.files)[0].entries.push({ ...comp('Mathematics', '8', 2), term: 'Term 2', text: 'Graph a linear function' });
+    disk.saveVirtualFile(LIBRARY_FILE, JSON.stringify(lib));
+    useDeskStore.setState({ lessonSequences: { d: { items: [{ text: 'Graph a linear function', sessions: 20 }], startDate: MON, startIndex: 0, startSession: 0 } } });
+    start([weekJob((await rows()).find((r) => r.subject === 'Mathematics'))]);
+    await until(() => st().weekRun?.finished);
+    expect(paths()).toEqual(['2. Lesson Plans/Mathematics 8/Lesson Plan - Grade 8 Jade - Mathematics - Term 1 Week 5.docx']);
+    expect((await readDocument({ bytes: await readFileBytes(ws.handle, paths()[0]), name: 'x.docx' })).text).toContain('Graph a linear function');
+  });
+
   it('a file the teacher edited is never touched: made again, the new one is beside it', async () => {
     const [first] = toMake(await rows());
     start([weekJob(first)]);

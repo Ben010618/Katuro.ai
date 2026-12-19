@@ -1,6 +1,6 @@
 /** One teacher, several subjects and sections: the right folder, the right lesson plan, room for every competency. */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { applyAgentRules, classOf, folderInUse, latestLessonPath, lessonAsked } from './agentRules';
+import { applyAgentRules, classOf, classOfTestPath, folderInUse, latestLessonPath, lessonAsked } from './agentRules';
 import { lessonFromParsed, lessonSkills } from './lessonHandoff';
 import { cleanSkills } from '../agent/testTools';
 import { useDeskStore } from '../../../store/deskStore';
@@ -59,15 +59,33 @@ describe('My classes keeps what the teacher has', () => {
     s().saveClass(cls('x', 'Science', 'Grade 7', 'Rizal'));
     s().setClassPace(['x'], 'science|7', { anchor: { term: 'Term 1', week: 5, monday: '2026-07-20' } });
     s().setClassPace(['x'], 'science|7', { anchor: { term: 'Term 1', week: 3, monday: '2026-07-13' }, picks: { '2026-07-13': ['a'] } });
-    s().setClassPace(['x'], 'science|7', { strand: 'Industrial Arts', picks: { '2026-09-14': ['b'] } });
-    expect(s().classPace.x).toEqual({ for: 'science|7', anchors: [{ term: 'Term 1', week: 3, monday: '2026-07-13' }], strand: 'Industrial Arts', picks: { '2026-07-13': ['a'], '2026-09-14': ['b'] } });
+    s().setClassPace(['x'], 'science|7', { strands: { t1: 'Industrial Arts' }, picks: { '2026-09-14': ['b'] } });
+    expect(s().classPace.x).toEqual({ for: 'science|7', anchors: [{ term: 'Term 1', week: 3, monday: '2026-07-13' }], strands: { t1: 'Industrial Arts' }, picks: { '2026-07-13': ['a'], '2026-09-14': ['b'] } });
     s().setPreparedLesson('week|2026-07-13|science|7|z', { status: 'ready' });
     s().setPreparedLesson('week|2026-09-14|science|7|z', { status: 'ready' });
     s().pruneAssistant(new Date(2026, 8, 16).getTime());
     expect([Object.keys(s().preparedLessons), Object.keys(s().classPace.x.picks), s().classPace.x.anchors.length]).toEqual([['week|2026-09-14|science|7|z'], ['2026-09-14'], 1]);
     s().setClassPace(['x'], 'english|7', { follow: 'guide' }); // another subject now
-    expect(s().classPace.x).toEqual({ for: 'english|7', follow: 'guide', anchors: undefined, picks: {} });
+    expect(s().classPace.x).toEqual({ for: 'english|7', follow: 'guide', anchors: undefined, picks: {}, strands: {} });
     s().removeClass('x');
     expect(s().classPace).toEqual({});
+  });
+});
+
+describe('never another week\'s lesson plan', () => {
+  const W = '2. Lesson Plans/Science 7';
+  const files = [{ path: `${W}/Lesson Plan - Grade 7 Rizal - Science - Term 1 Week 4.docx`, lastModified: 2 }, { path: `${W}/DLL_Science_7_Week_3.docx`, lastModified: 1 }];
+  it('the week or term was said and no plan has it: none', () => {
+    expect(latestLessonPath(files, W, { week: 5 })).toBe('');
+    expect(latestLessonPath(files, W, { term: 'Term 2', week: 4 })).toBe('');
+    expect(latestLessonPath(files, W, { term: 'Term 2' })).toBe('');
+    expect(latestLessonPath(files, W, { term: 'Term 1', week: 3 })).toBe(files[1].path); // it names no term
+    expect(latestLessonPath(files, W)).toBe(files[0].path);
+  });
+  it('a test of one grade of a multigrade class finds it by its folder\'s name', () => {
+    const classes = [cls('mg', 'Science', 'Grade 5 and 6', 'Narra'), cls('x', 'Science', 'Grade 4', 'Narra')];
+    expect(classOfTestPath('4. Tests/Test BubbleSheets/Grade 5 Narra - Science - Quiz 1/KaTuro bubble quiz.json', classes)).toMatchObject({ id: 'mg' });
+    expect(classOfTestPath('4. Tests/Test BubbleSheets/Grade 4 Narra - Quiz 1/KaTuro bubble quiz.json', classes)).toMatchObject({ id: 'x' });
+    expect(classOfTestPath('4. Tests/Test BubbleSheets/Grade 3 Narra - Quiz 1/KaTuro bubble quiz.json', classes)).toBeNull();
   });
 });

@@ -71,3 +71,11 @@ describe('the teacher profile tells the AI who the teacher is to their classes',
     expect(teacherFactsForAI({ fullName: 'Ana Reyes' })).not.toMatch(/adviser|Teaching load/);
   });
 });
+
+it('the planner\'s make_week_plans runs only when the teacher said exactly that; else one question with taps', () => {
+  const gap = (prompt, args = {}) => missingDetails({ tool: 'make_week_plans', args }, { prompt });
+  expect(gap('Make all my lesson plans this week', { week: 'this' })).toBeNull();
+  for (const t of ['Make all lesson plans for Rizal this week', 'make lesson plans for all my classes in two weeks', 'Make a lesson plan on respect for all']) expect(gap(t, { week: 'this' }).question, t).toMatch(/ALL your classes/);
+  expect(gap('Make all my lesson plans next week', { week: 'this' })).not.toBeNull();
+  for (const c of gap('x').choices) expect(gap(c), c).toBeNull();
+});

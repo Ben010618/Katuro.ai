@@ -473,8 +473,31 @@ export const competencyLine = (c) => `${c.text}${c.code ? ` (${c.code})` : ''}${
 /** In a multigrade class's plan, which grade a competency is for: " (Grade 5)". */
 export const gradeTag = (c) => (c.forGrade ? ` (Grade ${c.forGrade})` : '');
 
+/** The library with its confirmed competencies sorted by subject and grade once, for many classes in a row (confirmedFor uses it). */
+export function indexLibrary(lib, files = null) {
+  const now = files ? new Map(libraryFiles(files).map((f) => [f.path, f])) : null;
+  const by = new Map();
+  const waiting = [];
+  const keys = new Map(); // a subject is written the same way on every line of a guide
+  const keyOf = (e) => {
+    const said = `${e.subject}|${e.grade}`;
+    if (!keys.has(said)) keys.set(said, `${subjectKey(e.subject)}|${gradeKey(e.grade)}`);
+    return keys.get(said);
+  };
+  for (const [path, f] of Object.entries(lib.files)) {
+    if (f.status !== 'confirmed' || (now && !sameFile(f, now.get(path) || {}))) { waiting.push(path); continue; }
+    for (const e of f.entries) {
+      const k = keyOf(e);
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push({ ...e, source: path });
+    }
+  }
+  return { ...lib, index: { by, waiting } };
+}
+
 /** A class's confirmed competencies. files: the folder's files now. → { own, waiting: [path] } (waiting: the guides not usable yet) */
 export function confirmedFor(lib, { subject, grade }, files = null) {
+  if (lib.index) return { own: lib.index.by.get(`${subjectKey(subject)}|${gradeKey(grade)}`) || [], waiting: lib.index.waiting };
   const now = files ? new Map(libraryFiles(files).map((f) => [f.path, f])) : null;
   const usable = ([path, f]) => f.status === 'confirmed' && (!now || sameFile(f, now.get(path) || {}));
   const all = Object.entries(lib.files);

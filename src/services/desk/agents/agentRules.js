@@ -10,7 +10,7 @@ import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
 import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
-import { folderClass, gradesOf, periodsIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
+import { folderClass, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -290,6 +290,15 @@ export function lessonAsked(text, args = {}, classes = []) {
   const sections = classes.filter((c) => c.section && subjectKey(c.subject) === subjectKey(subject) && gradeNo(c.grade) === gradeNo(gradeLevel)).map((c) => c.section);
   return { week: weeksIn(text)[0] || 0, term: periodsIn(text)[0] || '', section: section || sections.find((x) => says(text, x)) || '', sections };
 }
+/** True when a job's topic says what it is about, not only its class and week ("Science 7 Week 5 quiz" does not). */
+export function hasTopic(topic, { subject = '' } = {}, classes = []) {
+  let t = ` ${String(topic || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  for (const x of [subject, subjectIn(topic), ...classes.flatMap((c) => [c.subject, c.section])]) {
+    const w = String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (w) t = t.split(` ${w} `).join('  ');
+  }
+  return t.split(/\s+/).some((w) => /\p{L}{3,}/u.test(w) && !/^(?:the|for|and|from|this|next|last|week|weeks|term|quarter|grade|class|classes|section|lesson|lessons|plan|plans|slides?|quiz|test|exam|dll|dlp|topic|about|linggo|markahan|baitang|para|ngayong|our|one|two|three|four|first|second|third|fourth|math|session|sessions|competency|competencies)$/.test(w));
+}
 /** A lesson plan's name against what was asked: the week, then the term, then the section (a plan for all sections before another section's). */
 const fits = (name, { week, term, section, sections = [] }) => {
   const own = name.replace(/_+/g, ' ');
@@ -301,14 +310,20 @@ const fits = (name, { week, term, section, sections = [] }) => {
 };
 /**
  * The lesson plan (DLL or DLP) right in a folder: the one of the week, term and section asked for (lessonAsked), else
- * the newest, or ''. Files: paths or { path, lastModified }.
+ * the newest, or ''. A week or term that was said is never answered with another one's plan: then ''.
+ * Files: paths or { path, lastModified }.
  */
 export function latestLessonPath(files = [], folder = '', asked = {}) {
   const dir = `${folder.toLowerCase()}/`;
   const plans = files
     .map((f) => (typeof f === 'string' ? { path: f, at: 0 } : { path: f.path, at: Number(f.lastModified) || 0 }))
     .filter(({ path: p }) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
-    .filter(({ path: p }) => isLessonName(p.split('/').pop()));
+    .filter(({ path: p }) => isLessonName(p.split('/').pop()))
+    .filter(({ path: p }) => {
+      const name = p.split('/').pop().replace(/_+/g, ' ');
+      const terms = periodsIn(name);
+      return (!asked.week || weeksIn(name).includes(asked.week)) && (!asked.term || terms.includes(asked.term) || (Boolean(asked.week) && !terms.length));
+    });
   const fit = new Map(plans.map((p) => [p, fits(p.path.split('/').pop(), asked)]));
   const better = (a, b) => fit.get(a).map((x, i) => x - fit.get(b)[i]).find(Boolean) || 0;
   plans.sort((a, b) => better(a, b) || a.at - b.at || (a.path < b.path ? -1 : 1));
@@ -461,7 +476,10 @@ function classOfTestName(name, classes = []) {
   if (!head || bits.length < 2) return null;
   const grade = gradeKey(head[1]);
   const section = low(head[3]);
-  const mine = classes.filter((c) => gradeKey(c.grade) === grade && low(c.section) === section && low(c.subject));
+  const inSection = classes.filter((c) => low(c.section) === section && low(c.subject));
+  const exact = inSection.filter((c) => gradeKey(c.grade) === grade);
+  // One grade of a multigrade class ("Grade 5 and 6 Narra").
+  const mine = exact.length ? exact : inSection.filter((c) => gradesOf(c.grade).length > 1 && gradesOf(c.grade).includes(grade));
   const subject = bits.length > 2 ? low(bits[1]) : '';
   // A subject in the name: only that subject's class (another subject never gets this test's scores).
   // No subject: the section's one class (the caller asks the test's manifest first).
