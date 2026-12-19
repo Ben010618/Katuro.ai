@@ -487,6 +487,8 @@ describe('llm helpers', () => {
   });
 
   it('builds alternating contents with the system prompt first', () => {
+    const long = buildContents({ history: [{ role: 'user', content: `${'x '.repeat(1996)}LearnerQX012 read` }], prompt: 'p' })[0].parts[0].text;
+    expect(long.endsWith('x ')).toBe(true); // never "LearnerQX" or "LearnerQX01"
     const contents = buildContents({
       system: 'SYS',
       history: [{ role: 'assistant', content: 'welcome' }, { role: 'user', content: 'q1' }, { role: 'assistant', content: 'a1' }],

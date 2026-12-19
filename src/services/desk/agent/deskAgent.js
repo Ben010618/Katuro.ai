@@ -528,7 +528,9 @@ export async function runDeskAgentTurn({
       },
     });
     reply = cleanReply(plan?.reply || '');
-    ({ tasks, problems } = sanitizePlan(plan, flat, attachedPaths, resolve));
+    let used;
+    ({ tasks, problems, used } = sanitizePlan(plan, flat, attachedPaths, resolve));
+    if (used.length) reply = [reply, `Using the file${used.length > 1 ? 's' : ''}: ${used.join('; ')}.`].filter(Boolean).join('\n\n');
     check = readPlanCheck(plan);
   } catch (err) {
     // The plan JSON could not be read, but the answer text arrived: show the answer

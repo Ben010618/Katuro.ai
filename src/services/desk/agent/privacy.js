@@ -16,11 +16,11 @@
 import { nameIndex, wordsOf } from './nameForms.js';
 
 const SENTENCE = /^(\p{Lu}\S*\s+.*?\p{L}\.?)\s+(?!(?:de|del|dela|delos|delas|la|las|los|ng|y|van|von)\s)\p{Ll}{2,}\s+\S.*$/u;
-const LRN = /(?<!\d)(?<!\d[.,])(?:\d{12}|[1-5]\d{5}[ -]\d{6}|[1-5]\d{3}[ -]\d{4}[ -]\d{4})(?!\d)/g;
+const LRN = /(?<!\d)(?<!(?<!\d)0\.)(?:\d{12}|[1-5]\d{5}[ -]\d{6}|[1-5]\d{3}[ -]\d{4}[ -]\d{4})(?!\d)/g;
 const OPEN = '\uFDD0'; // characters that Unicode keeps out of every text
 const CLOSE = '\uFDD1';
 const TOKEN = /\uFDD0(\d+):(\d+)\uFDD1/g;
-const CUT = /\uFDD0[\d:]*|[\d:]*\uFDD1/g; // what a limit left of a token
+const TOKENS = /\uFDD0(\d+):(\d+)\uFDD1|\uFDD0[\d:]*|[\d:]*\uFDD1/g; // also what a limit left of one
 const tokenOf = (n, form = 0) => `${OPEN}${n}:${form}${CLOSE}`;
 const MARKS = ['QX', 'ZQ', 'XJ', 'VQ', 'JX', 'KQ', 'WX', 'QZ', 'XK', 'QJ'];
 const NOBODY = { Learner: 'a learner', LRN: 'an LRN', Item: '(address or file name)' };
@@ -162,8 +162,10 @@ export function createNameMasker({ enabled = true } = {}) {
   const oneForm = (masked) => masked.replace(TOKEN, (_, n) => tokenOf(n));
   const plain = (text) => oneForm(maskText(withFiles(text), { quiet: true }));
 
+  /** Each token as write(entry, form, n) has it; a cut one is nobody's, one with a number nobody has is only text. */
+  const readTokens = (text, write) => text.replace(TOKENS, (all, n, form) => (n === undefined ? NOBODY.Learner : codes[n] ? write(codes[n], Number(form), n) : all));
   /** What was masked on this PC, turned back. */
-  const unmaskText = (text) => text.replace(TOKEN, (_, n, form) => codes[n].raw ?? nameOf(root(codes[n].person), Number(form))).replace(CUT, NOBODY.Learner);
+  const unmaskText = (text) => readTokens(text, (entry, form) => entry.raw ?? nameOf(root(entry.person), form));
 
   /** The answer to one request, turned back. mark: its letters; text: what was sent; numbers: those in it. */
   function restore(answer, { mark, text, numbers }, quiet = false) {
@@ -172,14 +174,18 @@ export function createNameMasker({ enabled = true } = {}) {
     for (const [all] of answer.matchAll(new RegExp(`(?:${mark}[\\s_-]*\\d+[a-z]?|\\blearners?)(?:[\\s,;/&–-]+(?:(?:and|at|or|o|to)\\s+)?\\d{3}(?![\\d%]|[.,]\\d))+`, 'gi'))) {
       if (!text.includes(all) && all.match(/(?<![\da-z])\d{3}(?!\d)/gi)?.some((n) => numbers.has(Number(n)))) tell();
     }
-    return answer.replace(new RegExp(`(?:(learner|student|pupil|lrn|item)(s?)([\\s_-]*))?${mark}[\\s_-]*(\\d+)((?:(?!learner|lrn|item)[a-z])*)`, 'gi'), (all, word = '', plural, gap, digits, letters, at) => {
+    // Our word with other letters ("LearnerXQ001") is a code it wrote wrong.
+    const tidy = !numbers.size ? answer : answer.replace(new RegExp(`(Learner|LRN|Item)(?!${mark}\\d)[A-Z]{1,4}\\d+[a-z]?(?![a-z])`, 'g'), (all, kind) => { if (text.includes(all)) return all; tell(); return NOBODY[kind]; });
+    return tidy.replace(new RegExp(`(?:(learner|student|pupil|lrn|item)(s?)([\\s_-]*))?${mark}[\\s_-]*(\\d+)((?:(?!learner|lrn|item)[a-z])*)`, 'gi'), (all, word = '', plural, gap, digits, letters, at) => {
       const before = gap && (plural || /^[sp]/i.test(word)) ? word + plural + gap : '';
+      const kind = /^lrn/i.test(word) ? 'LRN' : /^item/i.test(word) ? 'Item' : 'Learner';
       const entry = numbers.has(Number(digits)) && codes[Number(digits)];
-      if (!entry) { tell(); return before + (/^lrn/i.test(word) ? NOBODY.LRN : /^item/i.test(word) ? NOBODY.Item : NOBODY.Learner) + (letters.length > 1 ? letters : ''); }
+      // Not sent, or the number of another kind ("ItemQX001" of a learner).
+      if (!entry || (word && kind !== kindOf(entry))) { tell(); return before + NOBODY[kind] + (letters.length > 1 ? letters : ''); }
       // One small letter the AI added goes; a plural s, and letters that were sent so, stay.
       const rest = /^[a-rt-z]$/.test(letters) && !(entry.raw && text.includes(all)) ? '' : letters;
       if (entry.raw) return before + entry.raw + rest;
-      if (/^@\w/.test(answer.slice(at + all.length))) tell(); // an address the AI made of a name
+      if (/^@\w/.test(tidy.slice(at + all.length))) tell(); // an address the AI made of a name
       const p = root(entry.person);
       for (const length of [2, 1]) {
         const letter = letters.slice(0, length);
@@ -283,8 +289,8 @@ export function createNameMasker({ enabled = true } = {}) {
         const masked = [prompt, system, ...(history || []).map((h) => h.content), ...(parts || []).map((p) => p?.text)].map((s) => masker.mask(s));
         const all = masked.filter((s) => typeof s === 'string').join('\n');
         const mark = markFor(all);
-        const numbers = new Set([...all.matchAll(TOKEN)].map((m) => Number(m[1])));
-        const write = (s) => (typeof s === 'string' ? s.replace(TOKEN, (_, n, form) => `${kindOf(codes[n])}${mark}${n.padStart(3, '0')}${letterOf(Number(form))}`).replace(CUT, NOBODY.Learner) : s);
+        const numbers = new Set([...all.matchAll(TOKEN)].map((m) => Number(m[1])).filter((n) => codes[n]));
+        const write = (s) => (typeof s === 'string' ? readTokens(s, (entry, form, n) => `${kindOf(entry)}${mark}${n.padStart(3, '0')}${letterOf(form)}`) : s);
         const sent = { mark, numbers, text: write(all) };
         const [p, s, ...others] = masked.map(write);
         const about = numbers.size ? [s, aboutCodes(mark)].filter(Boolean).join('\n') : s;

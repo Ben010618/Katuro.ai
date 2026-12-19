@@ -181,16 +181,18 @@ const FOLDER_KEYS = ['folder', 'outputFolder'];
 
 /**
  * Validates and repairs the model's plan: unknown tools dropped, paths resolved,
- * ids made unique. Returns { tasks, problems }.
+ * ids made unique. Returns { tasks, problems, used }.
  */
 export function sanitizePlan(plan, flatFiles, extraPaths = [], resolve = pathResolver(flatFiles, extraPaths)) {
   const problems = [];
+  const used = new Set(); // files found though they are named another way: the reply says which
+  const note = (said, path) => { if (path && cleanPath(path).split('/').pop() !== cleanPath(said).split('/').pop()) used.add(path); return path; };
   /** The real path, or null with the teacher told. */
   const real = (said) => {
     const { path, several } = resolve(said);
     if (several) problems.push(`Which file do you mean by "${said}"? I found ${several.length}: ${several.slice(0, 5).join('; ')}${several.length > 5 ? '; …' : ''}.`);
     else if (!path) problems.push(`I couldn't find "${said}" in your folder.`);
-    return path || null;
+    return path ? note(said, path) : null;
   };
   const tasks = [];
   const seen = new Set();
@@ -218,7 +220,7 @@ export function sanitizePlan(plan, flatFiles, extraPaths = [], resolve = pathRes
       if (!args[key] || typeof args[key] !== 'string') continue;
       const { path, several } = resolve(args[key]);
       if (several) bad = !real(args[key]);
-      else args[key] = path || args[key];
+      else args[key] = note(args[key], path) || args[key];
     }
     for (const key of FOLDER_KEYS) if (args[key] && typeof args[key] === 'string') args[key] = resolve.folder(args[key]);
     if (bad) continue;
@@ -230,7 +232,7 @@ export function sanitizePlan(plan, flatFiles, extraPaths = [], resolve = pathRes
       dependsOn: Array.isArray(raw.dependsOn) ? raw.dependsOn.map(String) : [],
     });
   }
-  return { tasks, problems };
+  return { tasks, problems, used: [...used] };
 }
 
 /**

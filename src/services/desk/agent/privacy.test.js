@@ -217,6 +217,7 @@ describe('the files the AI names', () => {
         const list = /s$/.test(key);
         const { tasks, problems } = sanitizePlan({ tasks: [{ tool, args: { [key]: list ? [said] : said } }] }, flat, [], resolve);
         expect([tool, key, problems, tasks[0]?.args[key]]).toEqual([tool, key, [], list ? [real] : real]);
+        expect(sanitizePlan({ tasks: [{ tool, args: { [key]: list ? [said] : said } }] }, flat, [], resolve).used).toEqual([real]);
       }
     }
     const folder = sanitizePlan({ tasks: [{ tool: 'organize_folder', args: { folder: '5. Checked Papers/Juan Dela Cruz' } }, { tool: 'organize_folder', args: { folder: 'New folder' } }] }, flat, [], resolve).tasks.map((t) => t.args.folder);
@@ -264,7 +265,7 @@ describe('codes', () => {
       ['LRN QX003, LRNQX3', '136512340001, 136512340001'],
       [{ a: ['QX001'], b: { LearnerQX002: 5 } }, { a: ['Juan Dela Cruz'], b: { 'Rhea Mae de los Santos': 5 } }],
       ['LearnerQX001, 100 points, 2 and 15', 'Juan Dela Cruz, 100 points, 2 and 15'],
-      ['Learner 12, room Z001, Student 077, LearnerZ001', 'Learner 12, room Z001, Student 077, LearnerZ001'],
+      ['Learner 12, room Z001, Student 077, Item A1', 'Learner 12, room Z001, Student 077, Item A1'],
     ]) expect(await ask(answer), JSON.stringify(answer)).toMatchObject({ res: back, lost: 0 });
   });
 
@@ -275,6 +276,10 @@ describe('codes', () => {
       ['LearnerQX001, 002 and 003', 'Juan Dela Cruz, 002 and 003'],
       ['LearnerQX001\n002\n003', 'Juan Dela Cruz\n002\n003'],
       ['Learner 001 read', 'Learner 001 read'],
+      ['LearnerXQ001 read', 'a learner read'],
+      ['LRNQXX003', 'an LRN'],
+      ['Write to ItemQX001', 'Write to (address or file name)'], // 001 is a learner
+      ['LearnerQX003', 'a learner'], // and 003 an LRN
       ['LearnerQX001@gmail.com', 'Juan Dela Cruz@gmail.com'],
     ]) expect(await ask(answer), answer).toMatchObject({ res: back, lost: 1 });
     // The teacher's own are theirs.
@@ -304,6 +309,27 @@ describe('codes', () => {
     await m.guard(async ({ onText }) => { ['Hi Lear', 'Hi LearnerQ', 'Hi LearnerQX', 'Hi LearnerQX00', 'Hi LearnerQX001 ok'].forEach(onText); return ''; })({ prompt: 'Juan Dela Cruz', onText: (t) => shown.push(t) });
     expect(shown).toEqual(['Hi Lear', 'Hi ', 'Hi ', 'Hi ', 'Hi Juan Dela Cruz ok']);
     await expect(m.guard(async () => { throw Object.assign(new Error('cut'), { rawText: '{"reply":"LearnerQX001 is' }); })({ prompt: 'Juan Dela Cruz' })).rejects.toMatchObject({ rawText: '{"reply":"Juan Dela Cruz is' });
+  });
+
+  it('an LRN beside any mark is hidden; decimals and longer numbers are not; all to the letter', async () => {
+    const marks = [',', '.', '\t', ';', '|', '"', ':', '#', '(', ')', '[', ']', ' ', '\n', "'", '/', '='];
+    const rows = ['1,136512340001,Juan Dela Cruz,88', '1.136512340001 Ana', '88,136512340001', '1,136512-340001', '10.136512340001', ...marks.flatMap((x) => [`88${x}136512340001${x}90`, `1${x}1365-1234-0001${x}`, `a${x}136512 340001${x}b`])];
+    for (const row of rows) {
+      const { seen: o, back } = await echo(made(), { prompt: row });
+      expect(o.prompt, row).toMatch(/LRNQX\d{3}/);
+      expect(o.prompt, row).not.toMatch(/1365/);
+      expect(back[0]).toBe(row);
+    }
+    for (const row of ['0.136512340001', '0.3333333333333 and 12.5', '1365123400012', '136512340001136512340001', '1,250.75', '09171234567']) {
+      const { seen: o, back } = await echo(made(), { prompt: row });
+      expect([o.prompt, back[0]]).toEqual([row, row]);
+    }
+  });
+
+  it('a token of nobody is only text', async () => {
+    const text = '\uFDD099:0\uFDD1 and \uFDD00:1\uFDD1';
+    expect(made().unmask(text)).toBe(text);
+    expect((await echo(made(), { prompt: text })).back[0]).toBe(text);
   });
 
   it('a chat begun with the old codes, and the "hide learner details" copies, stay as they are', async () => {

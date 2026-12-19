@@ -46,6 +46,9 @@ function isAuthError(err) {
 
 const TRANSIENT_RE = /internal|unavailable|deadline|aborted|network|fetch|offline|took too long|went wrong on our end|try again/i;
 
+/** The first letters of a text, never ending in the middle of a word: half a learner's code is another learner's. */
+const shortened = (s, max) => (s.length <= max ? s : (/[a-z0-9]/i.test(s[max]) && s.slice(0, max).replace(/[a-z0-9]+$/i, '')) || s.slice(0, max));
+
 /**
  * Builds Gemini `contents`. The gateway has no systemInstruction field, so the
  * system prompt rides in front of the first user turn.
@@ -59,7 +62,7 @@ export function buildContents({ system, history = [], prompt, parts = [] }) {
   while (turns.length && turns[0].role !== 'user') turns.shift();
 
   for (const m of turns) {
-    contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content).slice(0, 4000) }] });
+    contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: shortened(String(m.content), 4000) }] });
   }
   contents.push({ role: 'user', parts: [{ text: prompt }, ...parts] });
 

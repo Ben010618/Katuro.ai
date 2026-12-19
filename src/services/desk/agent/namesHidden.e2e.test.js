@@ -159,6 +159,7 @@ describe('no learner name or LRN in any prompt', () => {
       expect(everything()).not.toMatch(LEAK);
       expect(callGeminiProxy).toHaveBeenCalledTimes(2);
       expect(res.content).toContain('It is about atoms.');
+      expect(res.content).toContain(`Using the file: ${essay}.`); // it was named another way
       expect(res.content).not.toContain("couldn't find");
     };
     await open('What is the essay about?', (t) => /5\. Checked Papers\/LearnerQX\d+[a-z]_Essay/.exec(t)[0].replace(/QX0+(\d+)[a-z]/, '-qx$1'));
