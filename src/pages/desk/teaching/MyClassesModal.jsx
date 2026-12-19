@@ -8,13 +8,12 @@ import { matatagTerms, matatagSequence, typedSequence, sequenceText } from '../.
 import { extractGuideSequence } from '../../../services/desk/teaching/guideImport';
 import { lessonFiles, lessonStatus } from '../../../services/desk/teaching/assistantMessages';
 import { mondayOf } from '../../../services/desk/teaching/prepareLesson';
+import { GRADES, SUBJECTS } from '../../../services/desk/teaching/learningAreas';
 import { getPersona } from '../../../services/desk/personas';
 import { requestPrepare } from './assistantEngine';
 import { inRobotFolder } from '../../../services/desk/agents/roster';
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']];
-const GRADES = ['Kindergarten', ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)];
-const SUBJECTS = ['Mathematics', 'Science', 'English', 'Filipino', 'Araling Panlipunan', 'MAPEH', 'Music', 'Arts', 'Physical Education', 'Health', 'GMRC', 'Values Education', 'EPP', 'TLE', 'Makabansa', 'Language', 'Reading and Literacy'];
 const btn = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-300 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 const primary = 'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-50';
 const input = 'w-full rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs text-gray-800';

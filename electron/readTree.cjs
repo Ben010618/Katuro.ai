@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 // .katuro-moves.json: the KaTuro folder's move log (defaultFolders.cjs), KaTuroDesk's own.
-const IGNORED_NAMES = new Set(['node_modules', '.git', '$RECYCLE.BIN', 'System Volume Information', 'desktop.ini', 'Thumbs.db', '.DS_Store', '.katuro-moves.json', '.katuro-intervention-start.json']);
+const IGNORED_NAMES = new Set(['node_modules', '.git', '$RECYCLE.BIN', 'System Volume Information', 'desktop.ini', 'Thumbs.db', '.DS_Store', '.katuro-moves.json', '.katuro-intervention-start.json', '.katuro-competencies.json']);
 const MAX_TREE_ENTRIES = 5000;
 
 // Same order and 5000 cap as walking one by one, but a folder's file sizes are asked for together
