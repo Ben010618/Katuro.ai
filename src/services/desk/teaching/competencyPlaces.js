@@ -37,7 +37,8 @@ const CLASSROOM = /\b(?:guro|teachers?|klase|class|mga bata|mag-aaral|learners?|
 const MARKER = /^(?:([•▪●◦*·-])|(\d{1,2})([.)]))\s+/;
 const bare = (t) => t.replace(MARKER, '').replace(/^(?:lc|melc|c)\s?\d{1,2}\s*[:.)]\s*/i, '');
 /** It has a code, or reads as a competency. */
-const isCompetency = (t) => hasCode(t) || ((VERB.test(bare(t)) || FILIPINO.test(bare(t))) && !CLASSROOM.test(t) && t.split(' ').length >= 3);
+const readsSo = (t) => VERB.test(bare(t)) || FILIPINO.test(bare(t));
+export const isCompetency = (t) => hasCode(t) || (readsSo(t) && !CLASSROOM.test(t) && t.split(' ').length >= 3);
 const linesOf = (p) => String(p.text ?? '').split('\n').map(clean).filter(Boolean);
 const sure = (p) => linesOf(p).every(isCompetency);
 const VALUE_LINE = /^[^:]{1,40}:\s*\S/; // "Guro: Magandang umaga"
@@ -64,7 +65,10 @@ function oldText(items, prev = null) {
     const t = clean(p.text);
     if (!t) { gap = true; if (!prev && !out.kept.length) out.blank ||= p; continue; }
     if (!prev && /^\(|^(?:write|isulat)\b.{0,30}(?:\blc\b|codes?\b|competenc|kasanayan)/i.test(t) && !hasCode(t)) continue; // the template's own advice
-    if (isOther(p, prev)) break;
+    if (isOther(p, prev)) {
+      if (!isHead(t) && !VALUE_LINE.test(t) && readsSo(t)) out.kept.push(p); // "Describe mixtures": too short to be sure
+      break;
+    }
     const mine = !prev && !gap ? sure(p) || !MARKER.test(t) : sure(p) && (!gap || linesOf(p).every(hasCode) || Boolean(prev && follows(prev, p)));
     if (mine) { out.taken.push(p); prev = p; } else { out.kept.push(p); gap = true; }
   }
@@ -114,9 +118,11 @@ function inTable(table) {
     return from < 0 || at < 0 ? { text: cell.text } : { text: lines.slice(0, at).join('\n'), tail: lines.slice(at).join('\n') };
   };
   const cellPlace = (cell, label, more) => ({ id: cell.id, lead: '', also: [], label, ...parts(cell), kept: [], ...more });
+  const rowOf = (y) => `${table.id}.r${y}`;
+  const keep = (p, c, y) => p.kept.push({ id: c.id, text: c.text, row: rowOf(y) });
   const grow = (p, c, y) => {
     const { text, tail } = parts(c);
-    Object.assign(p, { rest: [...(p.rest || []), c.id], restRows: [...(p.restRows || []), `${table.id}.r${y}`], text: `${p.text}\n${text}`, ...(tail ? { restTail: { ...p.restTail, [c.id]: tail } } : {}) });
+    Object.assign(p, { rest: [...(p.rest || []), c.id], restRows: [...(p.restRows || []), rowOf(y)], text: `${p.text}\n${text}`, ...(tail ? { restTail: { ...p.restTail, [c.id]: tail } } : {}) });
   };
   const seen = new Set();
   table.rows.forEach((row, r) => row.forEach((cell, ci) => {
@@ -124,7 +130,7 @@ function inTable(table) {
     if (seen.has(cell.id) || cell.vMerge === 'continue') return;
     const lines = cell.paragraphs.flatMap((p) => linesOf(p).map((text) => ({ text })));
     const first = lines[0];
-    const rowId = `${table.id}.r${r}`;
+    const rowId = rowOf(r);
     const inside = () => places.push(...inLines(cell.paragraphs.map((p) => ({ ...p }))).map((p) => ({ ...p, row: rowId, col: ci })));
     if (!first || !isLabel(first.text)) { if (lines.some((p) => isLabel(p.text))) inside(); return; }
     // The old text is in the label's own cell.
@@ -132,40 +138,46 @@ function inTable(table) {
     if ((own && !ADVICE.test(own)) || lines.slice(1).some((p) => !ADVICE.test(clean(p.text)))) { inside(); return; }
     const valuesIn = (r2, from) => { const out = []; for (const c of r2.slice(from)) { if (isHead(c.text)) break; out.push(c); } return out; };
     const right = valuesIn(row, ci + 1);
-    // Cells of the rows after it that are the same place: [[cell, row, number]]
+    // Cells of the rows after it that go on with it: [[cell, row, number, in the label's own (merged) rows]]
     const more = [];
     for (let y = r + 1; y < table.rows.length; y += 1) { // the label merged over them, or left empty in them
       const x = table.rows[y].findIndex((c, i) => colOf(table.rows[y], i) === colOf(row, ci));
       const under = table.rows[y][x];
       if (!under || (under.vMerge !== 'continue' && clean(under.text))) break;
-      for (const c of valuesIn(table.rows[y], x + 1)) if (c.vMerge !== 'continue') more.push([c, y, table.rows[y].indexOf(c)]);
+      for (const c of valuesIn(table.rows[y], x + 1)) if (c.vMerge !== 'continue') more.push([c, y, table.rows[y].indexOf(c), under.vMerge === 'continue']);
     }
     const under = table.rows[r + 1];
-    const header = row.length > 1 && row.every((c) => !clean(c.text) || isHead(c.text)) && row.some((c, i) => i !== ci && clean(c.text));
+    const below = under?.[under.findIndex((c, i) => colOf(under, i) === colOf(row, ci))];
+    const header = row.length > 1 && row.some((c, i) => i !== ci && clean(c.text))
+      && (row.every((c) => !clean(c.text) || isHead(c.text)) || Boolean(clean(below?.text) && sure(below) && !right.some((c) => clean(c.text) && sure(c))));
     let found = [];
     if (right.length && !header) {
       const values = right.filter((c) => c.vMerge !== 'continue');
       found = values.map((c) => cellPlace(c, cell.id, { row: rowId, col: row.indexOf(c) }));
-      for (const [c, y, x] of more) { // the row under it, in the same column (or the first one)
+      for (const [c, y, x, merged] of more) { // the row under it, in the same column (or the first one)
         const p = found.find((q) => q.col === x) || found[0];
-        if (p) grow(p, c, y);
+        if (p) (merged || sure(c) ? grow : keep)(p, c, y);
       }
     } else if (row.length > 1 && under) {
       for (let y = r + 1; y < table.rows.length; y += 1) {
         const x = table.rows[y].findIndex((c, i) => colOf(table.rows[y], i) === colOf(row, ci));
         const c = table.rows[y][x];
-        const start = clean(table.rows[y][0].text);
-        if (table.rows[y].length === 1 || isLabel(c?.text) || (x > 0 && isHead(start) && !COUNTED.test(start))) break;
-        if (c && c.vMerge !== 'continue') found.push(cellPlace(c, cell.id, { row: `${table.id}.r${y}`, col: x, down: true }));
+        // Another part begins ("Prepared by:", "Objectives"): the column is over, for the rows after it too.
+        if (table.rows[y].length === 1 || [table.rows[y][0], c].some((z) => isHead(z?.text) && !COUNTED.test(clean(z.text)))) break;
+        if (!c || c.vMerge === 'continue') continue;
+        if (!found.length || (sure(c) && (clean(c.text) || !found.some((p) => p.kept.length)))) found.push(cellPlace(c, cell.id, { row: rowOf(y), col: x, down: true }));
+        else if (clean(c.text)) keep(found.at(-1), c, y);
       }
     } else if (row.length === 1 && under && under.length > 1 && !isHead(under[0].text)) {
-      found = under.filter((c) => c.vMerge !== 'continue').map((c, i) => cellPlace(c, cell.id, { row: `${table.id}.r${r + 1}`, col: i }));
+      found = valuesIn(under, 0).filter((c) => c.vMerge !== 'continue').map((c) => cellPlace(c, cell.id, { row: rowOf(r + 1), col: under.indexOf(c) }));
     } else if (row.length === 1 && under) { // full-width rows: as lines
       const wide = table.rows.slice(r + 1).map(([c, ...others]) => (others.length || c.tables?.length ? null : { ...c, bold: c.paragraphs.every((p) => p.bold || !clean(p.text)) }));
       const { taken, kept, blank } = oldText(wide);
       const at = taken.shift() || blank;
       const no = (c) => r + 1 + wide.findIndex((w) => w?.id === c.id);
-      if (at) found = [cellPlace(at, cell.id, { row: `${table.id}.r${no(at)}`, col: 0, kept: kept.map(({ id, text }) => ({ id, text })) })];
+      if (at) found = [cellPlace(at, cell.id, { row: rowOf(no(at)), col: 0 })]; else inside();
+      kept.forEach((c) => keep(found[0] || places.at(-1), c, no(c)));
+      if (!at) return;
       taken.forEach((c) => grow(found[0], c, no(c)));
     }
     found.forEach((p) => [p.id, ...(p.rest || [])].forEach((id) => seen.add(id)));
@@ -191,11 +203,41 @@ const tailOf = (p, said) => {
 /** The lines under the label that may be an old competency or not: they stay, and the teacher is told. */
 export const keptLines = (places) => places.flatMap((p) => [...p.kept.map((k) => k.text), p.tail, ...Object.values(p.restTail || {})]).filter(Boolean).flatMap((t) => t.split('\n')).map(clean).filter(Boolean);
 
+/** The old lines that go, without a code: the teacher is told these too, in case one was something else. */
+export const removedLines = (places) => [...new Set(places.flatMap((p) => p.text.split('\n')).map(clean).filter((t) => /\p{L}{2}/u.test(t) && !hasCode(t)))];
+
+// The parts of a lesson that often stand alone, with no number or colon.
+const PART = /^(?:motivation|balik-aral|review|preparation|panimula|presentation|paglalahad|discussion|pagtalakay|application|paglalapat|generali[sz]ation|paglalahat|abstraction|analysis|intentions|learning experience|ways forward|pre-?lesson|flow)\b/i;
+/** A template's headings and field names, without their number and value: "A. Content Standard: …" → "Content Standard". */
+function headingsOf(blocks) {
+  const out = new Set();
+  const look = (p, firstColumn) => linesOf(p).forEach((t) => {
+    const name = t.replace(new RegExp(MARK, 'i'), '');
+    const label = name.split(':')[0].trim();
+    const named = HEADING.test(t) || /^[^:]{1,60}:$/.test(t) || (PART.test(name) && name.length <= 40) || /^heading/i.test(p.style || '') || ((firstColumn || p.bold) && /^(?:[A-Z]|[IVX]+)\.\s/.test(t));
+    if (named && (t.includes(':') ? label.length <= 60 : name.length <= 90) && !/\d|_{2}/.test(label) && /\p{L}{2}/u.test(label) && (t.includes(':') || !HEADING.test(t) || name.length <= 40)) out.add(label);
+  });
+  blocks.forEach((b) => (b.type === 'table' ? b.rows.forEach((r) => r.forEach((c, i) => { c.paragraphs.forEach((p) => look(p, i === 0)); headingsOf(c.tables || []).forEach((h) => out.add(h)); })) : look(b)));
+  return [...out];
+}
+const allLines = (blocks) => blocks.flatMap((b) => (b.type === 'table' ? b.rows.flat().flatMap((c) => linesOf(c)) : linesOf(b)));
+const bareKey = (t) => clean(t).replace(new RegExp(MARK, 'i'), '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** The template's own lines outside its places: they may be found beside a place of the finished file. */
+export const otherLines = (blocks, places) => {
+  const old = new Set(places.flatMap((p) => p.text.split('\n')).map(clean));
+  return allLines(blocks).filter((t) => !old.has(t));
+};
+/** The template's headings and field names that the finished file does not have. */
+export const missingHeadings = (template, finished) => {
+  const lines = allLines(finished).map(bareKey);
+  return headingsOf(template).filter((h) => !lines.some((l) => l === bareKey(h) || l.startsWith(`${bareKey(h)} `)));
+};
+
 /** The AI's ops, with every place written by code. share(said): the text of each place (said: what the AI put there, '' when nothing). */
 export function ownPlaces(ops, places, share) {
   const byId = new Map(ops.map((o) => [o.id, o]));
   const ids = new Set(places.flatMap((p) => [p.id, p.label, ...p.also, ...p.kept.map((k) => k.id), ...(p.rest || [])]));
-  const fixedRows = new Set(places.filter((p) => !p.down && p.row).flatMap((p) => [p.row, ...(p.restRows || [])]));
+  const fixedRows = new Set(places.filter((p) => !p.down && p.row).flatMap((p) => [p.row, ...(p.restRows || [])]).concat(places.flatMap((p) => p.kept.map((k) => k.row))));
   const tables = new Set(places.filter((p) => p.row).map((p) => p.row.replace(/\.r\d+$/, '')));
   const under = (id) => [...ids].some((x) => id === x || id.startsWith(`${x}.`));
   const kept = ops.filter((o) => !under(o.id) && !fixedRows.has(o.id) && !(o.remove && tables.has(o.id)))

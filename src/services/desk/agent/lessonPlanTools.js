@@ -15,7 +15,7 @@ import { normalizeDocumentSpec } from '../docSpec.js';
 import { skillLabel } from '../agents/lessonHandoff.js';
 import { readDocument } from '../readers/index.js';
 import { gradeLabel, periodLabel, weeksIn } from '../teaching/learningAreas.js';
-import { keptLines, ownPlaces, placesIn, wrongPlaces } from '../teaching/competencyPlaces.js';
+import { keptLines, missingHeadings, otherLines, ownPlaces, placesIn, removedLines, wrongPlaces } from '../teaching/competencyPlaces.js';
 import { competencyLine, loadLibrary, pickCompetencies, syncLibrary, textKey } from '../teaching/competencyLibrary.js';
 
 const LIBRARY_PLACE = '1. Learning Materials › Competency library';
@@ -189,7 +189,9 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     .replace(/\{\{\s*C(\d{1,2})\s*\}\}/gi, (m, n) => (items[n - 1] ? competencyLine(items[n - 1]) : all));
   const allowedText = [all, instructions].join('\n');
   const { buildMap } = await import('../docmap/index.js');
-  const places = placesIn((await buildMap(await ctx.readBytes(templatePath), fileNameOf(templatePath))).blocks);
+  const template = await ctx.readBytes(templatePath);
+  const { blocks: before } = await buildMap(template, fileNameOf(templatePath));
+  const places = placesIn(before);
   if (!places.length) throw needsInfo(`${fileNameOf(templatePath)} has no "Learning Competency" label, so I do not know where the competency goes and I made nothing. Add a line "Learning Competency:" (plain text, outside any form field or content control) to your copy of the template, then ask me again. Or choose ILAW.`);
   const named = (s) => [/\{\{\s*COMPETENC/i.test(s) && items.map((_, i) => `C${i + 1}`), s.match(/\{\{\s*C\d{1,2}\s*\}\}/gi)].flat().filter(Boolean).join(' ');
   // One for each place, every competency at least once; the places past the week's sessions are left blank.
@@ -203,22 +205,34 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
   // The template's own place for the competencies belongs to the app: they go in by code, word for word, and the AI
   // may only say which goes in which cell.
   let written = '';
-  const strict = async (opts) => {
+  let gone = []; // the template's headings the AI took out or renamed
+  const ask = async (opts) => {
     const raw = await ctx.llm(opts);
     const said = (Array.isArray(raw?.ops) ? raw.ops : []).filter((o) => o && typeof o.id === 'string');
-    if (!said.length) return raw;
+    if (!said.length) return { raw, gone: [] };
     const own = ownPlaces(said, places, share);
     if (!own) throw nothingSaved();
     const { ops } = verifySpec({ ops: mapText(own, fill) }, { allowedText }).spec;
-    mapText(ops, (s) => { written += `${s}\n`; return s; });
-    return { ...raw, ops };
+    const { applyTemplateEdits } = await import('../docmap/docxTemplate.js');
+    const { blocks } = await buildMap((await applyTemplateEdits(template, ops)).bytes, 'x.docx');
+    return { raw: { ...raw, ops }, gone: missingHeadings(before, blocks) };
+  };
+  const strict = async (opts) => {
+    let best = await ask(opts);
+    if (best.gone.length) { // once more, told which
+      const next = await ask({ ...opts, prompt: `${opts.prompt}\n\nYour last answer took out or renamed these headings or labels of the template: ${best.gone.map((h) => `"${h}"`).join(', ')}. Answer again with all of them exactly as the template has them.` }).catch(() => null);
+      if (next?.raw?.ops?.length && next.gone.length < best.gone.length) best = next;
+    }
+    gone = best.gone;
+    mapText(best.raw?.ops || [], (s) => { written += `${s}\n`; return s; });
+    return best.raw;
   };
   const finish = finishing(ctx, name, state);
   // Looked at before it is saved: a place that could not be written (a content control, a picture) saves nothing.
   const saveOutput = async (n, bytes, ...rest) => {
     const { blocks } = await buildMap(bytes, n);
     const words = textKey(blocks.map((b) => b.text ?? b.rows.flat().map((c) => c.text).join('\n')).join('\n'));
-    if (wrongPlaces(blocks, [...items.map(competencyLine), ...written.split('\n'), ...left]).length || !items.every((c) => words.includes(textKey(c.text)))) throw nothingSaved();
+    if (wrongPlaces(blocks, [...items.map(competencyLine), ...written.split('\n'), ...otherLines(before, places)]).length || !items.every((c) => words.includes(textKey(c.text)))) throw nothingSaved();
     return finish.saveOutput(n, bytes, ...rest);
   };
   const made = await UNDERSTAND_TOOLS.use_template.run({
@@ -239,8 +253,12 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
   }, { ...finish, saveOutput, llm: strict }, report);
   const warnings = [...(made.warnings || [])];
   const after = textKey((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text);
+  const quote = (xs) => xs.map((t) => `"${t.length > 90 ? `${t.slice(0, 90)}…` : t}"`).join(', ');
   const still = left.filter((t) => after.includes(textKey(t)));
-  if (still.length) warnings.push(`I left ${still.length === 1 ? 'this line' : 'these lines'} of your template as ${still.length === 1 ? 'it is' : 'they are'}, because I am not sure ${still.length === 1 ? 'it is' : 'they are'} an old competency: ${still.slice(0, 3).map((t) => `"${t.length > 90 ? `${t.slice(0, 90)}…` : t}"`).join(', ')}${still.length > 3 ? ` and ${still.length - 3} more` : ''}. Delete ${still.length === 1 ? 'it' : 'them'} in Word if so.`);
+  if (still.length) warnings.push(`I left ${still.length === 1 ? 'this line' : 'these lines'} of your template as ${still.length === 1 ? 'it is' : 'they are'}, because I am not sure ${still.length === 1 ? 'it is' : 'they are'} an old competency: ${quote(still)}. Delete ${still.length === 1 ? 'it' : 'them'} in Word if so.`);
+  const out = removedLines(places).filter((t) => !after.includes(textKey(t)));
+  if (out.length) warnings.push(`I replaced this old text of your template with the new competencies: ${quote(out)}. If any of it was not an old competency, copy it back from your template.`);
+  if (gone.length) warnings.push(`These headings of your template are missing or worded differently in the new file: ${quote(gone)}. Compare it with your template.`);
   const allowed = new Set(extractCodes(allowedText).map((c) => c.toLowerCase()));
   const codes = extractCodes((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text).filter((c) => !allowed.has(c.toLowerCase()));
   if (codes.length) warnings.push(`The template still has ${list(codes)}, which is not one of this week's competencies. Please check it.`);

@@ -4,7 +4,7 @@ import { Document, Packer, Paragraph, TextRun } from 'docx';
 import { applyTemplateEdits } from '../docmap/docxTemplate.js';
 import { buildDocx } from '../generators/docxFromSpec.js';
 import { buildMap } from '../docmap/index.js';
-import { keptLines, placesIn, ownPlaces, wrongPlaces } from './competencyPlaces.js';
+import { keptLines, missingHeadings, otherLines, placesIn, ownPlaces, removedLines, wrongPlaces } from './competencyPlaces.js';
 
 const blocksOf = async (blocks) => (await buildMap(await buildDocx({ title: 'Plan', blocks }), 'x.docx')).blocks;
 const table = (columns, rows) => ({ type: 'table', columns, rows });
@@ -19,7 +19,7 @@ describe('where a template has its learning competency', () => {
     }
   });
   it('a column under its heading; a value beside its label; the old text in the label\'s own cell', async () => {
-    expect(texts(placesIn(await blocksOf([table(['Day', 'Learning Competency', 'Activities'], [['1', 'a', 'x'], ['2', 'b', 'y']])])))).toEqual(['a', 'b']);
+    expect(texts(placesIn(await blocksOf([table(['Day', 'Learning Competency', 'Activities'], [['1', 'a', 'x'], ['2', 'Explain old things', 'y']])])))).toEqual(['a', 'Explain old things']);
     expect(texts(placesIn(await blocksOf([table(['Subject', 'Science'], [['Learning Competency', 'old'], ['Performance Standard', 'keep']])])))).toEqual(['old']);
     const [own] = placesIn(await blocksOf([table(['Learning Competency: old text', 'Date: today'], [['Objectives', 'x']])]));
     expect([own.lead, own.text]).toEqual(['Learning Competency: ', 'old text']);
@@ -44,7 +44,7 @@ describe('where a template has its learning competency', () => {
     expect(wrongPlaces(merged, ['NEW'])).toEqual([]);
     expect(placesIn(grid([cell('a', 'Learning Competency')], [cell('b', 'Describe old one')], [cell('c', 'Explain old two')], [cell('d', 'II. Content')], [cell('e', 'keep')]))).toMatchObject([{ id: 'b', rest: ['c'] }]);
     // A row whose label cell is empty goes on with the row above, until the next label.
-    const open = grid([cell('a', 'Learning Competency'), cell('b', 'old one')], [cell('c', ''), cell('d', 'old two')], [cell('e', ''), cell('f', 'old three')], [cell('g', 'Procedures'), cell('h', 'keep')], [cell('i', ''), cell('j', 'keep')]);
+    const open = grid([cell('a', 'Learning Competency'), cell('b', 'old one')], [cell('c', ''), cell('d', 'Describe old two')], [cell('e', ''), cell('f', 'Explain old three')], [cell('g', 'Procedures'), cell('h', 'keep')], [cell('i', ''), cell('j', 'keep')]);
     expect(placesIn(open)).toMatchObject([{ id: 'b', rest: ['d', 'f'] }]);
     // A column of competencies ends where another part begins.
     const column = grid([cell('a', 'Subject'), cell('b', 'Learning Competency')], [cell('c', 'Science'), cell('d', 'old')], [cell('e', 'Procedures'), cell('f', 'Show the picture')]);
@@ -69,6 +69,7 @@ describe('where a template has its learning competency', () => {
     expect([listed[0].id, listed[0].also, keptLines(listed)]).toEqual(['p1', ['p3'], ['3. Greet the learners', '1. Explain the rules of the game']]);
     expect(at('Learning Competency:', '1. Greet the class.')).toMatchObject([{ id: 'p0', lead: 'Learning Competency: ', kept: [{ id: 'p1' }] }]);
     expect(at('Learning Competency: Old one\nMotivation\nShow a picture')).toMatchObject([{ id: 'p0', text: 'Old one', tail: 'Motivation\nShow a picture' }]);
+    expect(keptLines(at('Learning Competency:', 'Describe mixtures'))).toEqual(['Describe mixtures']);
     // The AI may not touch a line the teacher is told about.
     expect(ownPlaces([{ id: 'p2', text: 'An invented one' }], at('Learning Competency: Old one', '', 'Explain how clouds form'), () => ['NEW'])).toEqual([{ id: 'p0', text: 'Learning Competency: NEW' }]);
   });
@@ -110,11 +111,43 @@ describe('nothing but an old competency is ever taken out of the template', () =
       expect(wrongPlaces(blocks, ['THE NEW ONE (S7MT-Id-3)', ...keptLines(places)])).toEqual([]);
     });
   }
-  it('a Daily Lesson Log table: only the competency row changes', async () => {
-    const rows = [['I. OBJECTIVES', '', ''], ['A. Content Standards', 'Solutions', 'Solutions'], ['C. Learning Competencies/Objectives. Write the LC code for each', 'Describe old things', 'Explain old things'], ['', 'S8ES-IIa-15', 'S8ES-IIa-16'], ['II. CONTENT', 'Mixtures', 'Mixtures'], ['', 'Salt', 'Sugar'], ['A. Balik-aral', 'Itanong ang aralin kahapon', 'Magbigay ng halimbawa'], ['', 'Guro: Ano ito?', 'Guro: Bakit?']];
-    const doc = await buildDocx({ title: 'DLL', blocks: [table(['', 'Monday', 'Tuesday'], rows)] });
-    const { bytes } = await applyTemplateEdits(doc, ownPlaces([], placesIn((await buildMap(doc, 'x.docx')).blocks), (said) => said.map((_, i) => `NEW ${i + 1}`)));
-    const out = (await buildMap(bytes, 'x.docx')).blocks.find((b) => b.type === 'table').rows.slice(1).map((r) => r.map((c) => c.text));
-    expect(out).toEqual(rows.map((r, i) => (i === 2 ? [r[0], 'NEW 1', 'NEW 2'] : i === 3 ? ['', '', ''] : r)));
+  // Tables the same way: "#" is an old competency, "*" a blank cell that gets a new one; every other cell stays as it is.
+  const TABLES = {
+    'a Daily Lesson Log': [['', 'Monday', 'Tuesday'], ['I. OBJECTIVES', '', ''], ['A. Content Standards', 'Solutions', 'Solutions'], ['C. Learning Competencies/Objectives. Write the LC code for each', '#Describe old things', '#Explain old things'], ['', '#S8ES-IIa-15', '#S8ES-IIa-16'], ['II. CONTENT', 'Mixtures', 'Mixtures'], ['', 'Salt', 'Sugar'], ['A. Balik-aral', 'Itanong ang aralin kahapon', 'Magbigay ng halimbawa'], ['', 'Guro: Ano ito?', 'Guro: Bakit?']],
+    'the competency column first, then signatures': [['Learning Competency', 'Activities', 'Assessment'], ['#Describe mixtures', 'Mix salt', 'Quiz'], ['*', 'Filter sand', 'Report'], ['Prepared by:', '', 'Noted by:'], ['', '', ''], ['ANA CRUZ', '', 'JOSE REYES'], ['Teacher III', '', 'Principal']],
+    'the competency column first, then assignment and reflection': [['Learning Competencies', 'Learning Activities', 'Materials'], ['#Old topic of the week', 'Mix salt', 'Salt'], ['Assignment', 'Read page 5', ''], ['', '', ''], ['Reflection', 'What worked?', '']],
+    'the competency beside the objectives': [['Learning Competency', 'Objectives'], ['#Nasusuri ang suplay', 'Nakikilala ang suplay'], ['Subject Matter', 'Suplay'], ['Procedure', 'Pangkatang gawain'], ['', 'Pag-uulat']],
+    'the competency beside its code': [['Learning Competency', 'Code'], ['#Describe mixtures', 'S7'], ['Objectives', 'Name the mixtures'], ['Procedure', 'Mix and filter'], ['Explain the rules of the game', 'Play']],
+    'a column whose heading is not a usual one': [['Learning Competency', 'Strategies'], ['#Describe the mixtures', 'Group work'], ['Pangkatang Gawain', 'Think-pair-share']],
+    'rows with an empty label that are something else': [['Learning Competency', '#Describe mixtures', '#Old one'], ['', 'At the end of the lesson, learners name the parts', ''], ['', 'Integration of Filipino values in science', ''], ['', 'Group work', 'Seat work'], ['', '#Explain how to separate mixtures', ''], ['Procedure', 'Mix', 'Filter']],
+    'a column by day, with other work in it': [['Day', 'Learning Competency', 'Activity'], ['Monday', '#Old one', 'Mix'], ['Tuesday', '#Explain old things', 'Filter'], ['Wednesday', 'Pagbisita sa hardin ng paaralan', 'Walk'], ['Thursday', '', 'Rest'], ['Remarks', '', '']],
+    'full-width rows': [['Learning Competency'], ['#Describe the mixtures'], ['#Explain the solutions'], ['Motivation'], ['Show a glass of salt water']],
+  };
+  for (const [name, rows] of Object.entries(TABLES)) {
+    it(`a table: ${name}`, async () => {
+      const doc = await buildDocx({ title: 'DLL', blocks: [table(rows[0].map((c) => c.replace(/^[#*]/, '')), rows.slice(1).map((r) => r.map((c) => c.replace(/^[#*]/, ''))))] });
+      const at = async (bytes) => (await buildMap(bytes, 'x.docx')).blocks;
+      const grid = (blocks) => blocks.find((b) => b.type === 'table').rows.map((r) => r.map((c) => c.text));
+      const before = await at(doc);
+      expect(grid(before)).toEqual(rows.map((r) => r.map((c) => c.replace(/^[#*]/, ''))));
+      const places = placesIn(before);
+      const { bytes } = await applyTemplateEdits(doc, ownPlaces([], places, (said) => said.map((_, i) => `NEW ${i + 1}`)));
+      const blocks = await at(bytes);
+      const after = grid(blocks);
+      rows.forEach((r, y) => r.forEach((c, x) => (/^[#*]/.test(c) ? expect(after[y][x]).toMatch(/^(?:NEW \d+)?$/) : expect(after[y][x]).toBe(c))));
+      expect(after.flat()).toContain('NEW 1');
+      expect(missingHeadings(before, blocks)).toEqual([]);
+      expect(wrongPlaces(blocks, [...places.map((_, i) => `NEW ${i + 1}`), ...otherLines(before, places)])).toEqual([]);
+      // Whatever goes and has no code is told; so is whatever may be one and stays.
+      expect(removedLines(places).sort()).toEqual(rows.flat().filter((c) => /^#/.test(c) && !/\w-\w+-\d/.test(c)).map((c) => c.slice(1)).sort());
+      if (/empty label/.test(name)) expect(keptLines(places)).toEqual(['At the end of the lesson, learners name the parts', 'Integration of Filipino values in science', 'Group work', 'Seat work']);
+      if (/by day/.test(name)) expect(keptLines(places)).toEqual(['Pagbisita sa hardin ng paaralan']);
+    });
+  }
+  it('the headings the finished file no longer has', () => {
+    const lines = (...xs) => xs.map((text, i) => ({ type: 'paragraph', id: `p${i}`, text }));
+    const plan = lines('DETAILED LESSON PLAN IN SCIENCE 7', 'I. Objectives', 'A. mitosis', 'Motivation', 'Materials: salt', 'Prepared by:', 'NAME OF TEACHER', 'Week 3');
+    expect(missingHeadings(plan, lines('I. Objectives', 'Motivation: Show salt', 'Materials: sand', 'Prepared by:'))).toEqual([]);
+    expect(missingHeadings(plan, lines('Objectives', 'Show salt', 'The materials are ready', 'Prepared by: Ana'))).toEqual(['Motivation', 'Materials']);
   });
 });

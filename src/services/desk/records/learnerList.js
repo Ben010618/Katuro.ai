@@ -4,6 +4,7 @@
  */
 import { learnersFromRows } from '../generators/privacyCopy.js';
 import { classRecordOfParsed } from './recordDetect.js';
+import { isCompetency } from '../teaching/competencyPlaces.js';
 
 // An LRN (12 digits, its school ID first), also written "1234 5678 9012" or "123456-789012"; not a phone number.
 const LRN = /(?<![\d+.-])[1-5](?:\d{11}|\d{5}[ -]\d{6}|\d{3}[ -]\d{4}[ -]\d{4})(?![\d-])/;
@@ -15,6 +16,13 @@ const isPerson = (s) => NAME_LINE.test(s) || new RegExp(`^${WORD}(?: ${WORD}){1,
 // "1. REYES ANA M.", "Ana Reyes", "Juan Dela Cruz,90": a list of these alone is a class too.
 const PLAIN_NAME = new RegExp(`^(?:\\d{1,3}[.)]?\\s+)?${WORD}(?: ${WORD}){1,5}(?:[\\s,;]+(?:M|F|Male|Female|[\\d./%-]+))*$`, 'u');
 
+// "Juan Dela Cruz - below the performance standard", "Ana: absent for a week": what is said about a learner.
+const REMARK = new RegExp(`^(?:\\d{1,3}[.)]?\\s+)?(${WORD}(?:,? ${WORD}){0,5})\\s*(?::|\\s[-–—]|[–—])\\s*(\\S.*)$`, 'u');
+const NOT_A_NAME = /\b(?:standards?|pamantayan\p{L}*|learning|competenc\p{L}*|kasanayan\p{L}*|curriculum|budget|weeks?|linggo|term\p{L}*|quarter|markahan|grade|baitang|subject|units?|lessons?|topics?|days?|domains?|skills?|music|arts?|science|math\p{L}*|english|filipino|content|note|source|references?|education|theme|strand)\b/iu;
+// What teachers say about a learner, in English and Filipino.
+const SAID = /\b(?:needs?|absent|absences|late|tardy|below|above|meets?|met|did not|does not|didn't|doesn't|slow(?:ly)?|struggl\p{L}*|poor|weak|excellent|very good|improv\p{L}*|pass(?:ed)?|fail(?:ed|ing)?|scored?|behaviou?r|attentive|inattentive|shy|cannot|can't|non-?reader|transferred|dropped|sick|(?:mother|father|parents?|guardian) (?:was|were|called)|kailangan|mahina|magaling|mahusay|hindi|lumiban|liban|mabagal|kulang|pumasa|bagsak|matamlay|tahimik|\d{2,3}%?$)(?!\p{L})/iu;
+const POSITION = /^(?:writer|author|reviewer|editor|illustrator|layout|consultant|teacher|master teacher|head|principal|supervisor|director|chief|EPS|SEPS)\b/i; // the guide's own makers
+
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** → { isList: a class list, class record or anything with learners' LRNs, names: ["Dela Cruz, Juan", …] (to mask) } */
@@ -24,8 +32,15 @@ export function learnersInFile(parsed, name = '') {
   const names = new Set(lines.map((l) => l.match(NAME_LINE)?.[1]).filter(Boolean));
   const rosters = tables.map((rows) => learnersFromRows(rows).learners.filter((l) => l.lrn || isPerson(l.name))).filter((l) => l.length >= 2);
   rosters.flat().forEach((l) => names.add(l.name));
+  const remarks = lines.flatMap((l) => {
+    const [, who, said] = l.match(REMARK) || [];
+    return !who || said.length > 160 || NOT_A_NAME.test(who) || POSITION.test(said) || (isCompetency(said) && !/^\p{L}+s\b/u.test(said)) ? [] : [[who, SAID.test(said)]];
+  });
+  const about = [...new Set(remarks.filter(([, sure]) => sure).map(([who]) => who))];
+  about.forEach((n) => names.add(n));
+  const told = about.length >= 2 || (remarks.length >= 3 && remarks.length * 2 >= lines.length);
   const plain = lines.filter((l) => PLAIN_NAME.test(l)).length;
-  const isList = Boolean(rosters.length || names.size >= 5 || (plain >= 3 && plain * 2 >= lines.length) || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
+  const isList = Boolean(rosters.length || told || names.size >= 5 || (plain >= 3 && plain * 2 >= lines.length) || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
     || TITLE.test(name.replace(/_+/g, ' ')) || TITLE.test(lines.slice(0, 12).join('\n')));
   return { isList, names: [...names] };
 }

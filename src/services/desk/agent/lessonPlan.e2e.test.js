@@ -115,8 +115,9 @@ describe('the teacher\'s own template', () => {
   it('is copied, never changed; the app puts the exact competencies where the AI marks the place', async () => {
     const ws = await home();
     const before = await readFileBytes(ws.handle, TEMPLATE);
+    const names = (await buildMap(before, 'x.docx')).blocks.filter((b) => /NAME OF TEACHER/.test(b.text)).map((b) => b.id);
     callGeminiProxy
-      .mockResolvedValueOnce(answer({ title: 'x', ops: [{ id: 't0.r1.c1', text: 'Study solutions (S7MT-Ib-7) {{COMPETENCIES}}' }, { id: 't0.r2.c1', text: 'Explain saturation (S7MT-Ib-7)' }, { id: 't0.r3.c1', text: 'Stir salt in water' }, ...['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id) => ({ id, text: 'Ana Reyes' }))] }));
+      .mockResolvedValueOnce(answer({ title: 'x', ops: [{ id: 't0.r1.c1', text: 'Study solutions (S7MT-Ib-7) {{COMPETENCIES}}' }, { id: 't0.r2.c1', text: 'Explain saturation (S7MT-Ib-7)' }, { id: 't0.r3.c1', text: 'Stir salt in water' }, ...names.map((id) => ({ id, text: 'Ana Reyes' }))] }));
     const out = await run(ws, { ...ARGS, templatePath: TEMPLATE });
     expect(out.createdFiles.map((f) => f.path)).toEqual([ILAW]);
     expect(callGeminiProxy).toHaveBeenCalledTimes(1);
@@ -153,6 +154,21 @@ describe('the teacher\'s own template', () => {
     expect(callGeminiProxy).not.toHaveBeenCalled();
   });
 
+  it('a heading the AI took out: it is asked once more, told which; still gone: the teacher is told', async () => {
+    const ws = await home();
+    const without = answer({ ops: [{ id: 't0.r2', remove: true }, { id: 't0.r3.c1', text: 'Stir' }] });
+    callGeminiProxy.mockResolvedValueOnce(without).mockResolvedValueOnce(answer({ ops: [{ id: 't0.r2.c1', text: 'New objective' }] }));
+    const good = await run(ws, { ...ARGS, templatePath: TEMPLATE });
+    expect(callGeminiProxy).toHaveBeenCalledTimes(2);
+    expect(promptOf(callGeminiProxy.mock.calls[1])).toMatch(/took out or renamed these headings or labels of the template: .{0,3}Objectives/);
+    expect((await read(ws, ILAW)).text).toContain('New objective');
+    expect(good.content).not.toMatch(/missing or worded differently/);
+    callGeminiProxy.mockResolvedValue(without);
+    const bad = await run(ws, { ...ARGS, week: 4, templatePath: TEMPLATE });
+    expect(callGeminiProxy).toHaveBeenCalledTimes(4);
+    expect(bad.content).toMatch(/headings of your template are missing or worded differently in the new file: "Objectives"/);
+  });
+
   it('a line that may be an old competency stays as it is, and the teacher is told', async () => {
     const ws = await home();
     const maybe = 'Explain how salt dissolves';
@@ -166,6 +182,7 @@ describe('the teacher\'s own template', () => {
     for (const t of [SATURATED, EXPRESS, maybe, 'Motivation', 'Show salt water']) expect(text).toContain(t);
     expect(text).not.toMatch(/Old one|invented/);
     expect(out.content).toContain(`**Please check:** I left this line of your template as it is, because I am not sure it is an old competency: "${maybe}"`);
+    expect(out.content).toContain('I replaced this old text of your template with the new competencies: "Old one".');
   });
 
   it('the robot\'s chosen template, its PDF switch and My classes fill what is left out; ILAW by name wins', () => {

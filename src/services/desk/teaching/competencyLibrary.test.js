@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import * as XLSX from 'xlsx';
 import { buildDocx } from '../generators/docxFromSpec.js';
 import { readDocument } from '../readers/index.js';
+import { learnersInFile } from '../records/learnerList.js';
 import { createNameMasker } from '../agent/privacy.js';
 import { subjectKey, gradeKey, gradeIn, subjectIn, periodsIn, periodLabel, weeksIn } from './learningAreas.js';
 import { DAMAGED_FILE, LIBRARY_FILE, reviewFile, readCode, readCompetencies, copyWithAI, syncLibrary, loadLibrary, updateLibrary, confirmFile, editEntries, removeEntry, groupsOf, pickCompetencies } from './competencyLibrary.js';
@@ -254,6 +255,9 @@ describe('the library: read once, confirmed, read again when changed', () => {
     const people = ['REYES ANA M.', 'DELA CRUZ JUAN P.', 'SANTOS MARIA L.'];
     for (const [i, text] of [people.map((x, n) => `${n + 1}. ${x}`).join('\n'), 'Quarter 1\nAna Reyes\nPedro Ramos\nJose Garcia', people.map((x) => `${x},90`).join('\n')].entries()) expect(await read({ kind: 'text', text: `${text}\n` }, llm, undefined, i + 20)).toMatchObject({ status: 'failed', error: expect.stringMatching(/class list or class record/) });
     expect(await read({ kind: 'text', text: `${pad}Juan ninety, Ana eighty-five, Pedro seventy-eight.` }, llm, undefined, 30)).toMatchObject({ status: 'failed', error: expect.stringMatching(/does not look like a curriculum guide or Budget of Work/) });
+    // Remarks about learners are a class list, whatever words they use; a guide's own lines and makers are not.
+    for (const [i, text] of ['Juan Dela Cruz - below the performance standard\nAna Reyes - meets the performance standard', 'Ana: absent for a week\nPedro: did not meet the content standard\nJose: needs help', 'Learning competencies\n1. Santos, Maria – reads slowly\n2. Ramos, Pedro – kailangan ng tulong'].entries()) expect(await read({ kind: 'text', text: `${text}\n` }, llm, undefined, i + 50)).toMatchObject({ status: 'failed', error: expect.stringMatching(/class list or class record/) });
+    expect(learnersInFile({ kind: 'text', text: 'Content Standard: The learners understand cells.\nMusic and Arts: Folk songs\nCell Division - Describe mitosis in plants\nLife Cycles - Explain how insects grow\nAna Reyes - Writer\nJose Cruz - Reviewer' }).isList).toBe(false);
     // "Week", "quarter", "term" or "standard" alone do not make a guide.
     for (const [i, text] of ['Ana was absent for a week and needs help in reading this quarter.', 'For the 2nd term, Juan is still below standard; his mother was called on Week 3.', 'Si Pedro ay hindi pumasok ng dalawang linggo ngayong markahan; kulang ang kasanayan niya sa pagbasa.'].entries()) expect(await read({ kind: 'text', text }, llm, undefined, i + 40)).toMatchObject({ status: 'failed', error: expect.stringMatching(/does not look like/) });
     expect(llm).not.toHaveBeenCalled();
