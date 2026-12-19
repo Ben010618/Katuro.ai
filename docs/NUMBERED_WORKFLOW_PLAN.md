@@ -385,7 +385,7 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    - **This week's lesson plans** (Lesson Plan Maker, `agents/WeekPlans.jsx`, loaded when opened). One row per lesson plan:
      classes of one subject and grade with the same competencies and sessions share it; a section that is behind has
      its own. A row with something missing says what. The teacher's own lesson list (My classes) wins over the guide.
-   - **TLE strands.** Asked for each class, once a term, when strands go on side by side in the guide; shown on the row, with
+   - **TLE strands.** Asked for each class, once a term, when strands go on side by side in the guide (not when one ends in the week the next one starts); shown on the row, with
      "Change strand". A change on a shared row is for all its sections or for one of them.
    - **A file that is there already.** Ready when its record (what it was made from) has these competencies, or, with no record, when the
      row follows the guide. Else "Please check its file": it goes to no slides and no test until the teacher says it is the right one.
@@ -395,7 +395,8 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    - **In the chat.** `make_week_plans { week: "this" | "next" }`: "make the lesson plans for all my classes next week", in English
      or Filipino, needs no planner call; that exact request only: one class, a topic or another week is asked about. It starts the same queue and lists what it makes and what needs the teacher.
    - **Handed on.** Slides and tests take the lesson plan of their own class and week (the file's name carries both). All its
-     competencies go to the test (up to 12), and the interventions read the class's own lesson plans first.
+     competencies go to the test. With more than it has items, each week gets its turn and the ones left out are named. Several weeks
+     ("weeks 1 to 4", "linggo 1 hanggang 4") take the plan of each, the reply lists the plans, and a week with none is told. And the interventions read the class's own lesson plans first.
      A class finds its folder by subject, not spelling. At most 30 classes: the 31st is refused with a message.
    - **Multigrade classes** (Grades 1 to 6, at most three in one class). My classes: choose the grade, then tick the others in the class;
      its grade is "Grade 5 and 6" and its folder "Science 5 and 6". One lesson plan has the competencies of every grade, each from its own

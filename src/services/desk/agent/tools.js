@@ -33,7 +33,7 @@ import { base64ToBytes } from '../../../utils/bytes.js';
 import * as Org from './organizeFolder.js';
 import { runPool } from './pool.js';
 import { needsInfo } from './needsInfo.js';
-import { lessonFromSpec, findLesson, lessonBrief, lessonFromDeps } from '../agents/lessonHandoff.js';
+import { lessonFromSpec, findLesson, followedText, lessonBrief, lessonFromDeps, lessonsOf } from '../agents/lessonHandoff.js';
 import { isLessonName } from '../agents/agentRules.js';
 
 /** A DLL/DLP just written: its lesson for the next agents, and the next steps in the reply. */
@@ -554,16 +554,16 @@ export const TOOLS = {
     label: 'Make slides',
     description: 'The Presentation Maker: create a PowerPoint (.pptx) lesson presentation, optionally from workspace files. From a lesson plan (DLL/DLP): lessonPath = that file (or make it depend on the write_document task that writes the lesson); the slides follow its objectives and parts in order. animation: "fade" (default: slides fade in), "bullets" (also each bullet appears on a click, when the teacher asks for animation or one by one) or "none".',
     args: '{ "topic": string, "instructions"?: string, "sourcePaths"?: [string], "lessonPath"?: string, "slideCount"?: number, "gradeLevel"?: string, "subject"?: string, "animation"?: "fade"|"bullets"|"none", "handout"?: boolean (also a printable handout, 3 slides per page) }',
-    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', slideCount = 10, gradeLevel, subject, animation: asked = 'fade', handout = false }, ctx, report, deps) {
+    async run({ topic = '', instructions = '', sourcePaths = [], lessonPath = '', lessonPaths = [], slideCount = 10, gradeLevel, subject, animation: asked = 'fade', handout = false }, ctx, report, deps) {
       const animation = ['fade', 'bullets', 'none'].includes(asked) ? asked : 'fade';
-      const lesson = await findLesson({ lessonPath, deps, ctx });
+      const lesson = await findLesson({ lessonPath, lessonPaths, deps, ctx });
       // The lesson plan itself is read too (a file this turn just wrote is read from the disk).
-      const paths = [...new Set([...sourcePaths, ...(lesson?.path ? [lesson.path] : [])])];
+      const paths = [...new Set([...sourcePaths, ...lessonsOf(lesson).map((l) => l.path).filter(Boolean)])];
       report(paths.length ? 'Reading the source files…' : 'Planning the slides…');
       const { text, visionParts } = await gatherSourceText(paths, ctx, handedBudget(deps));
       report('Writing the slides…');
       const want = numberOr(slideCount, 10);
-      const prompt = `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (the lesson's objectives, in learner-friendly words), then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each.\n` : ''}About ${want} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`;
+      const prompt = `Return ONLY JSON: {"title": string, "subtitle": string, "slides": [{"title": string, "layout": "title"|"bullets"|"twoColumn", "bullets": [string], "left"?: [string], "right"?: [string], "notes": string (what the teacher says)}]}\nTopic: ${topic || lesson?.title || ''}\n${subject || lesson?.subject ? `Learning area: ${subject || lesson.subject}\n` : ''}${gradeLevel || lesson?.gradeLevel ? `Grade level: ${gradeLevel || lesson.gradeLevel}\n` : ''}${lesson ? `${lessonBrief(lesson, ctx.masker.mask)}\nStart with an objectives slide (the lesson's objectives, in learner-friendly words), ${lesson.lessons ? 'then one part for every lesson plan, in order, each starting with a slide that names its week: its main ideas, an example and a practice. Leave no lesson plan out.' : "then follow the lesson plan's parts in order (review, motivation, presentation, discussion, practice, application, generalization, evaluation), one or two slides each."}\n` : ''}About ${want} slides. ${ctx.masker.mask(instructions)}${text ? `\n\nSource files:\n${text}` : ''}`;
       // The teacher sees the deck grow ("Writing slide 4 of about 10…") while the AI writes it.
       let shown = 0;
       const onText = (full) => {
@@ -611,7 +611,7 @@ export const TOOLS = {
         }
       }
       return {
-        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${handoutLine}${lesson ? `, following ${lesson.title}` : ''}`,
+        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${handoutLine}${followedText(lesson)}`,
         warnings,
         artifacts,
       };

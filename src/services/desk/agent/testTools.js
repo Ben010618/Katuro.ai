@@ -22,7 +22,7 @@ import { needsInfo, gatherSourceText, handedBudget, headerFor, teacherSignatures
 import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
 import { readPlan } from './interventionTools.js';
-import { findLesson, lessonOfGrade, lessonSkills, lessonBrief } from '../agents/lessonHandoff.js';
+import { findLesson, followedText, lessonBrief, lessonOfGrade, lessonSkills, lessonsOf, skillsFor } from '../agents/lessonHandoff.js';
 import { clean, stripLetter, level, partCounts, objectiveCount, hasParts, checkParts, partsPrompt, objectiveItems, bubbleParts, paperBlocks, keyBlocks, buildTos } from './testParts.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
@@ -157,12 +157,12 @@ export const TEST_TOOLS = {
     label: 'Make a test',
     description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name, LRN and sheet code from the class record, in its order (PDF). In the KaTuro folder a test has two folders with one name (\"Grade 10 Dao - Science - Quiz 1\"; the subject only when that section has more than one): 4. Tests/Test Questions/<name> (the test paper, the TOS) and 4. Tests/Test BubbleSheets/<name> (the bubble sheets and the answer key, with the record column remembered so the phone and the Test Checker can scan the sheets and record the scores). A class record with no learners yet is asked back; blankSheets = a number of blank sheets without names, only when the teacher asks for them. recordPath = the class's E-Class Record in 6. Score Sheets; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
     args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it), "tfItems"?: number, "matchItems"?: number (up to 8), "idItems"?: number, "essayItems"?: number, "essayPoints"?: number (more parts: true or false, matching type, identification, essay; items = the multiple choice part), "blankSheets"?: number (blank sheets without names, only when the teacher asks: the class record has no learners yet) }',
-    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '', blankSheets = 0 }, ctx, report, deps) {
-      let focus = cleanSkills(skills);
+    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', lessonPaths = [], tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '', blankSheets = 0 }, ctx, report, deps) {
+      let focus = cleanSkills(skills, 100);
       // From the Lesson Plan Maker: the lesson's competencies are the test's skills (not a re-test).
-      const lesson = lessonOfGrade(await findLesson({ lessonPath, deps, ctx }), (recordPath && recordClassOf(recordPath)?.gradeLevel) || gradeLevel);
-      const lessonFocus = !focus.length && !fromPlan ? cleanSkills(lessonSkills(lesson), 12) : [];
-      if (lesson?.path) sourcePaths = [...new Set([...sourcePaths, lesson.path])];
+      const lesson = lessonOfGrade(await findLesson({ lessonPath, lessonPaths, deps, ctx }), (recordPath && recordClassOf(recordPath)?.gradeLevel) || gradeLevel);
+      const ofLesson = !focus.length && !fromPlan;
+      sourcePaths = [...new Set([...sourcePaths, ...lessonsOf(lesson).map((l) => l.path).filter(Boolean)])];
       if (!clean(topic) && lesson) topic = lesson.title;
       let only = named;
       // 1. What the teacher must say (never guessed).
@@ -212,7 +212,7 @@ export const TEST_TOOLS = {
         if (!plan) throw needsInfo(`There is no intervention plan for ${classNameOfRecord(recordPath)} yet. Ask "Who needs intervention in ${classNameOfRecord(recordPath)}?" first.`);
         const groups = focus.length ? plan.skills.filter((g) => focus.some((x) => x.toLowerCase() === String(g.skill).toLowerCase())) : plan.skills;
         if (!groups.length) throw needsInfo(`The intervention plan of ${classNameOfRecord(recordPath)} has these skills: ${plan.skills.map((g) => g.skill).join('; ')}. Which one should the re-test cover?`);
-        focus = cleanSkills(groups.map((g) => g.skill));
+        focus = cleanSkills(groups.map((g) => g.skill), 100);
         only = [...new Set(groups.flatMap((g) => g.learners || []))];
       }
       // A re-test for some learners only (the Intervention Teacher's plan): every name must be a learner of this class.
@@ -222,6 +222,10 @@ export const TEST_TOOLS = {
         if (res.unknown) throw needsInfo(`I could not find ${res.unknown.slice(0, 5).map((x) => `"${x}"`).join(', ')} in ${recordPath.split('/').pop()}. Use the names as they are in the class record.`);
         sheetLearners = res.picked;
       }
+      // One item at least for every competency; what has no room is told, never dropped in silence.
+      const room = total + counts.id + counts.essay;
+      const { skills: lessonFocus, left } = ofLesson ? skillsFor(lesson, room) : { skills: [], left: focus.slice(room) };
+      focus = focus.slice(0, room);
       const className = classNameOfRecord(recordPath);
       const cls = recordClassOf(recordPath) || {}; // its cells' Grade & Section and Learning Area, else its name
       const area = subject || cls.subject;
@@ -238,13 +242,13 @@ export const TEST_TOOLS = {
           `Write a test${area ? ` in ${area}` : ''}${grade ? ` for ${grade}` : ''}: ${describeParts(counts)}.`,
           clean(topic) ? `Topic / lesson: ${ctx.masker.mask(clean(topic))}` : '',
           focus.length ? `This is a RE-TEST: write items ONLY on these skills, spread evenly, and use exactly these texts as each item's "skill": ${focus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
-          lessonFocus.length ? `${lessonBrief(lesson, ctx.masker.mask)}\nWrite the items on these competencies, spread evenly, and use exactly these texts as each item's "skill": ${lessonFocus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
+          lessonFocus.length ? `${lessonBrief(lesson, ctx.masker.mask)}\nWrite the items on these competencies, spread evenly, at least one item for each, and use exactly these texts as each item's "skill": ${lessonFocus.map((x) => `"${ctx.masker.mask(x)}"`).join(', ')}.` : '',
           instructions ? `Teacher's instructions: ${ctx.masker.mask(instructions)}` : '',
           title ? `Title: ${ctx.masker.mask(title)}` : '',
           curriculum,
           text ? `\nSource files (use their actual content):\n${text}` : '',
           `\nReturn ONLY JSON: {"title": string, "directions": string, "items": ${n ? `exactly ${n} [{"question": string, "choices": [${k} strings, without letters], "answer": one of ${letters}, "skill": string, "level": "easy"|"average"|"difficult"}]` : '[]'}${partsPrompt(counts).map((l) => `, ${l}`).join('')}}.`,
-          'Each item\'s "skill" is the learning competency it checks, in at most 10 words (use the curriculum\'s competency when one is given). Items that check the same competency use exactly the same "skill" text; aim for 2 to 5 skills in the test.',
+          `Each item's "skill" is the learning competency it checks, in at most 10 words (use the curriculum's competency when one is given). Items that check the same competency use exactly the same "skill" text${focus.length || lessonFocus.length ? '' : '; aim for 2 to 5 skills in the test'}.`,
           n ? `Multiple choice: exactly ${n} items, each with exactly ${k} different choices and exactly one correct answer. Spread the correct letters across ${letters}. No "all of the above" or "none of the above".` : '',
           `${mixLine(mix)} Age-appropriate language.`,
           fix ? `\nYour last answer had these problems; fix them: ${fix}` : '',
@@ -360,9 +364,16 @@ export const TEST_TOOLS = {
       if (col.filled) warnings.push(`${columnLabel} already has ${col.filled} score(s) in ${className}; recording will ask before replacing them.`);
       if (col.hps !== null && col.hps !== total) warnings.push(`${columnLabel} has ${col.hps} as its highest possible score, not ${total}.`);
       if (counts.id || counts.essay) warnings.push(`The bubble sheet scores the first ${total} items only; check the ${[counts.id && 'identification', counts.essay && 'essay'].filter(Boolean).join(' and ')} part on the test paper and add those points yourself.`);
+      const quoted = (xs) => `${xs.slice(0, 8).map((x) => `"${x}"`).join('; ')}${xs.length > 8 ? `; and ${xs.length - 8} more` : ''}`;
+      if (left.length) warnings.push(`${room} item${room === 1 ? '' : 's'} cannot check every competency, so ${left.length === 1 ? 'this one is' : 'these are'} not in the test: ${quoted(left)}. Ask for more items to add ${left.length === 1 ? 'it' : 'them'}.`);
+      const tagged = new Set([...objective, ...test.id, ...test.essay].map((it) => it.skill.toLowerCase()));
+      const unchecked = given.filter((x) => !tagged.has(x.toLowerCase()));
+      if (unchecked.length) warnings.push(`No item is marked for ${quoted(unchecked)}. Please check the test paper.`);
+      const unread = ofLesson ? lessonsOf(lesson).filter((l) => !lessonSkills(l).length) : [];
+      if (unread.length) warnings.push(`I could not find the competencies of ${unread.map((l) => l.title).join('; ')}; I only read its text.`);
       const what = hasParts(counts) ? describeParts(counts) : `${n} items (A to ${LETTERS[k - 1]})`;
       return {
-        summary: `Made "${testTitle}" for ${className}: ${what}, counts as ${columnLabel}. ${questions !== folder ? `The test paper (${paperFile.name})${tosFile ? ` and the Table of Specifications (${tosFile.name})` : ''} are in ${questions}; ${sheetsText} (${pdfFile.name}) and the answer key (${keyFile.name}) are in ${folder}.` : `Everything is in ${folder}: the test paper (${paperFile.name}), the answer key (${keyFile.name})${tosFile ? `, the Table of Specifications (${tosFile.name})` : ''} and ${sheetsText} (${pdfFile.name}).`} Print the bubble sheets; then scan them with the KaTuro App (Camera → Test papers).${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`,
+        summary: `Made "${testTitle}" for ${className}: ${what}, counts as ${columnLabel}${ofLesson ? followedText(lesson) : ''}. ${questions !== folder ? `The test paper (${paperFile.name})${tosFile ? ` and the Table of Specifications (${tosFile.name})` : ''} are in ${questions}; ${sheetsText} (${pdfFile.name}) and the answer key (${keyFile.name}) are in ${folder}.` : `Everything is in ${folder}: the test paper (${paperFile.name}), the answer key (${keyFile.name})${tosFile ? `, the Table of Specifications (${tosFile.name})` : ''} and ${sheetsText} (${pdfFile.name}).`} Print the bubble sheets; then scan them with the KaTuro App (Camera → Test papers).${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`,
         warnings,
         artifacts: [{ type: 'files', title: `Test: ${testTitle}`, subtitle: `${className} · ${total + counts.id} items${counts.essay ? ` + ${counts.essay} essay` : ''} · ${columnLabel}`, files: [paperFile, keyFile, ...(tosFile ? [tosFile] : []), pdfFile] }],
         data: { folder, questionsFolder: questions, quizPath: `${folder}/${B.QUIZ_FILE}` },

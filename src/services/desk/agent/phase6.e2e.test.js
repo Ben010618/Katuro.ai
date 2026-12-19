@@ -41,8 +41,8 @@ async function home(extra = {}) {
   ws.files = ws.handle.getFiles();
   return ws;
 }
-const turn = (workspace, tasks) => runDeskAgentTurn({
-  prompt: 'go', workspace, user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true,
+const turn = (workspace, tasks, prompt = 'go') => runDeskAgentTurn({
+  prompt, workspace, user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true,
   confirmedPlan: { reply: '', tasks },
 });
 
@@ -293,4 +293,60 @@ it('slides for a week with no lesson plan: asked, never made from another week\'
   const out = await slides('Dissolving salt, week 5');
   expect(out.content).toMatch(/Please check:\*\* I found no lesson plan for Week 5/);
   expect(JSON.stringify(callGeminiProxy.mock.calls)).not.toContain('Old week');
+});
+
+describe('a test or slides over several weeks', () => {
+  const W = '2. Lesson Plans/Science 7';
+  const skills = { 1: ['Describe atoms', 'Draw a model of an atom'], 2: ['Explain how salt dissolves'], 4: ['Separate sand and water'] };
+  const nameOf = (n) => `Lesson Plan - Grade 7 - Science - Term 1 Week ${n}`;
+  const plans = async () => Object.fromEntries(await Promise.all(Object.entries(skills).map(async ([n, xs]) => [`${W}/${nameOf(n)}.docx`, await buildDocx(normalizeDocumentSpec({
+    title: nameOf(n), blocks: [{ type: 'table', columns: ['', 'Session 1'], rows: [['Learning Competency', xs.map((x) => `• ${x}`).join('\n')]] }],
+  }))])));
+  const answer = (marks) => callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Summative Test', directions: 'Choose.', items: marks.map((skill, i) => ({ question: `Question ${i + 1}?`, choices: ['a', 'b', 'c', 'd'], answer: 'A', skill })) }), finishReason: 'STOP' }));
+  const sent = () => JSON.stringify(callGeminiProxy.mock.calls);
+  const test = (ws, args, prompt) => turn(ws, [{ id: 't1', tool: 'make_test', label: 'Test', args: { recordPath: RECORD, column: 'Written Work 2', ...args } }], prompt);
+  const all = Object.values(skills).flat();
+
+  it('every week\'s competencies go to the questions, the tags and the TOS; the plans are named, and the week with none', async () => {
+    for (const args of [{ topic: 'Week 1' }, { topic: 'Weeks 1 to 4', lessonPath: `${W}/${nameOf(1)}.docx` }]) {
+      callGeminiProxy.mockReset();
+      clearAnswerMemory();
+      answer([...all, ...all].slice(0, 5));
+      const ws = await home(await plans());
+      const res = await test(ws, { ...args, items: 5 }, 'Make a 5-item summative test for Science 7 Rizal covering weeks 1 to 4, WW 2');
+      for (const x of all) expect(sent()).toContain(x);
+      expect(res.content).toContain(`following 3 lesson plans: ${[1, 2, 4].map(nameOf).join('; ')}`);
+      expect(res.content).toMatch(/Please check:\*\* I found no lesson plan for Week 3 in/);
+      const files = flattenFileTree(ws.handle.getFiles()).map((f) => f.path);
+      const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, files.find((f) => f.endsWith(QUIZ_FILE)))));
+      expect(manifest.skills).toEqual([...all, all[0]]);
+      const { readDocument } = await import('../readers/index');
+      const tos = (await readDocument({ bytes: await readFileBytes(ws.handle, files.find((f) => /TOS\.docx$/.test(f))), name: 'tos.docx' })).text;
+      for (const x of all) expect(tos).toContain(x);
+    }
+  });
+  it('fewer items than competencies, or an item the AI left out: told by name', async () => {
+    answer([all[0], all[2], all[3]]);
+    const few = await test(await home(await plans()), { topic: 'Weeks 1, 2 and 4', items: 3 });
+    expect(few.content).toContain('3 items cannot check every competency, so this one is not in the test: "Draw a model of an atom"');
+    answer([all[0], all[0], all[2], all[2]]);
+    expect((await test(await home(await plans()), { topic: 'linggo 1 hanggang 2', items: 4 })).content).toContain('No item is marked for "Draw a model of an atom"');
+  });
+  it('one week names its plan too', async () => {
+    answer([all[2]]);
+    expect((await test(await home(await plans()), { topic: 'Week 2', items: 1 })).content).toContain(`counts as Written Work 2, following ${nameOf(2)}.`);
+  });
+  it('the slides cover every week', async () => {
+    callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Review', slides: [{ title: 'Atoms', bullets: ['x'] }] }), finishReason: 'STOP' });
+    const res = await turn(await home(await plans()), [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic: 'Review', subject: 'Science', gradeLevel: 'Grade 7' } }], 'Review slides for Science 7, week 1 to week 4');
+    for (const x of all) expect(sent()).toContain(x);
+    expect(sent()).toContain('Leave no lesson plan out');
+    expect(res.content).toContain('following 3 lesson plans');
+    expect(res.content).toContain('no lesson plan for Week 3');
+  });
+  it('each job of one request has its own weeks', async () => {
+    answer([all[2]]);
+    const res = await turn(await home(await plans()), [1, 2].map((n) => ({ id: `t${n}`, tool: 'make_test', label: `Test ${n}`, args: { recordPath: RECORD, column: `Written Work ${n}`, topic: `Week ${n}`, title: `Quiz ${n}`, items: 2 } })), 'A quiz on week 1 and a quiz on week 2');
+    expect(res.content).not.toContain('2 lesson plans');
+  });
 });

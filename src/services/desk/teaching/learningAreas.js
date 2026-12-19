@@ -170,3 +170,49 @@ export function weeksIn(text, bare = false) {
   }
   return [...new Set(out)].sort((a, b) => a - b);
 }
+
+// "first", "unang", "ika-3" before "week": as numbers.
+const WEEK_WORDS = ['first|una(?:ng)?', 'second|(?:ika|pang?a)lawa(?:ng)?', 'third|(?:ika|pang?a)tlo(?:ng)?', 'fourth|(?:ika-?|pang-?)apat', 'fifth|(?:ika|pan)lima(?:ng)?', 'sixth|ika-?anim', 'seventh|(?:ika|pam)pito(?:ng)?', 'eighth|(?:ika|pang)walo(?:ng)?', 'ninth|(?:ika|pan)siyam', 'tenth|ika-?sampu(?:ng)?'];
+const COUNT_WORDS = ['one|isang?', 'two|dalawang?', 'three|tatlong?', 'four|apat', 'five|limang?', 'six|anim', 'seven|pitong?', 'eight|walong?', 'nine|siyam', 'ten|sampung?'];
+const nth = (words, s) => Number(String(s).replace(/\D/g, '')) || words.findIndex((w) => new RegExp(`^(?:${w})$`, 'i').test(s)) + 1;
+const TO = '(?:-|–|—|to|through|thru|until|up to|hanggang(?: sa)?)';
+const AND = '(?:,?\\s*(?:and|&|at)|,)';
+const A_WEEK = '(?:weeks?|wks?\\.?|w|linggo(?:ng)?)';
+const NTH_WEEK = `(?:\\d{1,2}(?:st|nd|rd|th)|ika-?\\s?\\d{1,2}(?:ng)?|${WEEK_WORDS.join('|')})`;
+// "week 3 and 20 items", "week 3, 10-item quiz", "week 3 at 7:30": that number counts something else.
+const NO_WEEK = '(?!-\\w|[.:]\\d|\\s*%|\\s*(?:mcqs?|items?|questions?|tanong|aytems?|slides?|points?|pts|puntos|marks?|minut\\w*|mins?|hours?|oras|sessions?|days?|araw|meetings?|copies|kopya|learners?|students?|pupils?|pages?|choices?|blanks?|bubble|sheets?|true|matching|multiple|identification|essays?|parts?|sections?|classes|groups?|[ap]\\.?m)\\b)';
+/**
+ * Every week a teacher's request names: "weeks 1 to 4", "week 2 to week 4", "week 3 and 4", "linggo 1 hanggang 4",
+ * "ika-1 hanggang ika-4 na linggo", "the first 3 weeks". (weeksIn reads a guide's own words.)
+ */
+export function weeksAsked(text) {
+  const t = String(text ?? '').replace(/\s+/g, ' ')
+    .replace(new RegExp(`\\b${NTH_WEEK}(?:\\s*(?:${TO}|${AND})\\s*${NTH_WEEK})*(?= (?:na )?(?:weeks?|linggo)\\b)`, 'gi'), (m) => `week ${m.replace(new RegExp(NTH_WEEK, 'gi'), (x) => nth(WEEK_WORDS, x))};`)
+    .replace(new RegExp(`\\b(?:first|unang) (\\d{1,2}|${COUNT_WORDS.join('|')})(?: na)? (?:weeks|linggo)\\b`, 'gi'), (m, n) => `week 1 to ${nth(COUNT_WORDS, n)};`);
+  const out = [];
+  for (const m of t.matchAll(new RegExp(`\\b(${A_WEEK})\\s*[-:#]?\\s*(\\d{1,2})\\b`, 'gi'))) {
+    let last = Number(m[2]);
+    let at = m.index + m[0].length;
+    out.push(last);
+    // A comma goes on with more weeks after "weeks"; after "week 5," a number is a week only at the list's end.
+    const more = new RegExp(`\\s*(${TO}|${AND})\\s*(${A_WEEK}\\s*)?(\\d{1,2})\\b${NO_WEEK}`, 'iy');
+    for (;;) {
+      more.lastIndex = at;
+      const x = more.exec(t);
+      if (!x || (x[1] === ',' && !x[2] && !/^(?:weeks|wks)/i.test(m[1]) && !/^\s*(?:$|[.,;:)!?&]|and\b|at\b)/i.test(t.slice(more.lastIndex)))) break;
+      const n = Number(x[3]);
+      if (new RegExp(`^${TO}$`, 'i').test(x[1])) for (let i = Math.min(last, n); i <= Math.max(last, n); i += 1) out.push(i);
+      else out.push(n);
+      last = n;
+      at = more.lastIndex;
+    }
+  }
+  return [...new Set(out)].filter((n) => n >= 1 && n <= 45).sort((a, b) => a - b);
+}
+/** [1, 2, 3, 4] → "Weeks 1 to 4"; [3] → "Week 3"; [1, 3] → "Weeks 1 and 3" */
+export function weeksLabel(weeks) {
+  const runs = [];
+  for (const n of weeks) if (runs.at(-1)?.at(-1) === n - 1) runs.at(-1).push(n); else runs.push([n]);
+  const parts = runs.flatMap((r) => (r.length > 2 ? [`${r[0]} to ${r.at(-1)}`] : r.map(String)));
+  return weeks.length ? `Week${weeks.length > 1 ? 's' : ''} ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}` : '';
+}

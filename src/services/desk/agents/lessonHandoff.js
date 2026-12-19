@@ -12,7 +12,7 @@
  */
 
 import { needsInfo } from '../agent/needsInfo.js';
-import { gradeKey } from '../teaching/learningAreas.js';
+import { gradeKey, weeksIn } from '../teaching/learningAreas.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const GRADE_TAG = / \(Grade [1-6]\)$/;
@@ -40,6 +40,7 @@ export function skillLabel(line) {
 }
 /** A multigrade class's lesson, for a test of one of its grades: that grade's competencies only. */
 export function lessonOfGrade(lesson, gradeLevel) {
+  if (lesson?.lessons) return joinLessons(lesson.lessons.map((l) => lessonOfGrade(l, gradeLevel)));
   const grade = gradeKey(gradeLevel);
   const of = (x) => x.match(GRADE_TAG)?.[0] || '';
   if (!grade || !lesson?.competencies?.some((x) => of(x) === ` (Grade ${grade})`)) return lesson;
@@ -138,23 +139,49 @@ export function lessonFromParsed(parsed, { path = '' } = {}) {
   return { title: clean(name), subject: '', gradeLevel: '', path, ...found };
 }
 
-/** The skills a test on the lesson is tagged with: its competencies, else its objectives (at most 12). */
-export function lessonSkills(lesson) {
+/** The skills a test on the lesson is tagged with: its competencies, else its objectives (at most 12, or max). */
+export function lessonSkills(lesson, max = MAX_SKILLS) {
   const list = lesson?.competencies?.length ? lesson.competencies : lesson?.objectives || [];
-  return list.slice(0, MAX_SKILLS);
+  return list.slice(0, max);
 }
 
-/** The lesson a task got from a task it depends on (write_document's data.lesson). → lesson or null */
-export function lessonFromDeps(deps) {
-  for (const r of Object.values(deps || {})) if (r?.data?.lesson) return r.data.lesson;
-  return null;
+/** Several lesson plans as one ("weeks 1 to 4"); one stays as it is. → { title, lessons, paths, competencies, objectives, … } or null */
+export function joinLessons(lessons) {
+  if (lessons.length < 2) return lessons[0] || null;
+  const all = (k) => [...new Map(lessons.flatMap((l) => l[k] || []).map((x) => [x.toLowerCase(), x])).values()];
+  const first = (k) => lessons.map((l) => l[k]).find(Boolean) || '';
+  return { title: lessons.map((l) => l.title).join('; '), subject: first('subject'), gradeLevel: first('gradeLevel'), path: lessons[0].path, lessons, competencies: all('competencies'), objectives: all('objectives') };
+}
+/** Every lesson of a joined one, or the one. */
+export const lessonsOf = (lesson) => lesson?.lessons || (lesson ? [lesson] : []);
+
+/**
+ * The skills of a test with room for `max`: every lesson's, in order. When there are more, each lesson gives one in
+ * turn, so no week is left out before another has two. → { skills, left: the ones with no room }
+ */
+export function skillsFor(lesson, max) {
+  const lists = lessonsOf(lesson).map((l) => lessonSkills(l, Infinity));
+  const all = [...new Map(lists.flat().map((x) => [x.toLowerCase(), x])).values()];
+  const turns = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i])).flat().filter(Boolean).map((x) => x.toLowerCase());
+  const taken = new Set([...new Set(turns)].slice(0, max));
+  return { skills: all.filter((x) => taken.has(x.toLowerCase())), left: all.filter((x) => !taken.has(x.toLowerCase())) };
 }
 
-/** The lesson for make_slides / make_test: from a task this one depends on, else from lessonPath. → lesson or null */
-export async function findLesson({ lessonPath = '', deps, ctx }) {
-  const handed = lessonFromDeps(deps);
-  if (handed) return handed;
-  if (!clean(lessonPath)) return null;
+/** ", following 2 lesson plans: A; B", for a maker's reply. */
+export const followedText = (lesson) => (lesson ? `, following ${lesson.lessons ? `${lesson.lessons.length} lesson plans: ` : ''}${lesson.title}` : '');
+
+/** The lesson a task got from the tasks it depends on (write_document's data.lesson), all of them. → lesson or null */
+export const lessonFromDeps = (deps) => joinLessons(Object.values(deps || {}).map((r) => r?.data?.lesson).filter(Boolean));
+
+/** The lesson for make_slides / make_test: from the tasks this one depends on, else from lessonPath; lessonPaths: the other weeks' plans (deskAgent). → lesson or null */
+export async function findLesson({ lessonPath = '', lessonPaths = [], deps, ctx }) {
+  const handed = lessonsOf(lessonFromDeps(deps));
+  const paths = [...new Set([...(handed.length ? [] : [lessonPath]), ...lessonPaths].filter((p) => clean(p) && !handed.some((l) => l.path === p)))];
+  const read = await Promise.all(paths.map((p) => lessonOfFile(p, ctx)));
+  const week = (l) => weeksIn(l.title.replace(/_+/g, ' '))[0] || 0;
+  return joinLessons(lessonPaths.length ? [...handed, ...read].sort((a, b) => week(a) - week(b)) : [...handed, ...read]);
+}
+async function lessonOfFile(lessonPath, ctx) {
   let parsed;
   try {
     parsed = await ctx.readParsed(lessonPath);
@@ -169,6 +196,7 @@ export async function findLesson({ lessonPath = '', deps, ctx }) {
 /** The prompt lines that carry the lesson to the next agent. */
 export function lessonBrief(lesson, mask = (s) => s) {
   if (!lesson) return '';
+  if (lesson.lessons) return [`This follows ${lesson.lessons.length} lesson plans, in this order. Cover every one of them.`, ...lesson.lessons.map((l, i) => `${i + 1}. ${lessonBrief(l, mask)}`)].join('\n');
   return [
     `This follows the lesson plan "${mask(lesson.title)}".`,
     lesson.only ? `It is for a multigrade class: use only its ${lesson.only} part.` : '',

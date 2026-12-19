@@ -8,7 +8,7 @@
 import { weekPlansAsked } from './weekPlansRequest.js';
 import { matchLearningArea, gradeNumber } from '../knowledge/gradingRules.js';
 import { classNameOfRecord } from '../records/classRecords.js';
-import { periodLabel, periodsIn, weeksIn } from '../teaching/learningAreas.js';
+import { periodLabel, periodsIn, weeksAsked, weeksIn } from '../teaching/learningAreas.js';
 
 /** Documents for a class's lessons (they need its learning area and grade; they go in its folders). */
 export const LESSON_DOCS = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
@@ -101,7 +101,7 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
       !(subject && (subjectInText(text) || words.includes(` ${subject} `))) && 'learning area',
       !(a.gradeLevel && (gradeInText(text) ?? gradeNearSubject(text)) !== null) && 'grade level',
       !(term && (periodsIn(text).includes(term) || answer)) && 'term',
-      !(week && (weeksIn(text).includes(week) || (answer && new RegExp(`\\b${week}\\b`).test(prompt)))) && 'week',
+      !(week && (weeksAsked(text).includes(week) || (answer && new RegExp(`\\b${week}\\b`).test(prompt)))) && 'week',
     ].filter(Boolean);
     if (!missing.length) return null;
     const asked = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0];
@@ -117,7 +117,7 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
     const said = weekPlansAsked(prompt);
     if (said && (!a.week || !said.week || a.week === said.week)) return null;
     return {
-      question: 'I can make the lesson plans of ALL your classes in My classes, for this week or next week. Should I? For one class, tell me its subject, grade, term and week; for a topic, say which class it is for.',
+      question: 'I can make the lesson plans of ALL your classes in My classes at once. For which week? Tap one below. Or, for one class, tell me its subject, grade, term and week; for a topic, say which class it is for.',
       missing: ['all your classes'],
       choices: ['Make all my lesson plans this week', 'Make all my lesson plans next week'],
     };

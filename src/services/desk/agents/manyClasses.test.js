@@ -1,7 +1,7 @@
 /** One teacher, several subjects and sections: the right folder, the right lesson plan, room for every competency. */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { applyAgentRules, classOf, classOfTestPath, folderInUse, latestLessonPath, lessonAsked } from './agentRules';
-import { lessonFromParsed, lessonSkills } from './lessonHandoff';
+import { applyAgentRules, classOf, classOfTestPath, folderInUse, latestLessonPath, lessonAsked, lessonPathsFor } from './agentRules';
+import { joinLessons, lessonFromParsed, lessonSkills, skillsFor } from './lessonHandoff';
 import { cleanSkills } from '../agent/testTools';
 import { useDeskStore } from '../../../store/deskStore';
 
@@ -78,9 +78,33 @@ describe('never another week\'s lesson plan', () => {
   it('the week or term was said and no plan has it: none', () => {
     expect(latestLessonPath(files, W, { week: 5 })).toBe('');
     expect(latestLessonPath(files, W, { term: 'Term 2', week: 4 })).toBe('');
-    expect(latestLessonPath(files, W, { term: 'Term 2' })).toBe('');
+    expect(latestLessonPath([files[0]], W, { term: 'Term 2' })).toBe('');
     expect(latestLessonPath(files, W, { term: 'Term 1', week: 3 })).toBe(files[1].path); // it names no term
     expect(latestLessonPath(files, W)).toBe(files[0].path);
+  });
+  it('only a term was said: a plan whose name has no term counts, after one that has it', () => {
+    const named = { path: `${W}/Lesson Plan - Photosynthesis.docx`, lastModified: 9 };
+    expect(latestLessonPath([named], W, lessonAsked('Slides for Science 7 Term 1'))).toBe(named.path);
+    expect(latestLessonPath([named, files[0]], W, { term: 'Term 1' })).toBe(files[0].path);
+  });
+  it('several weeks: every week\'s plan, of one term, the week with none told', () => {
+    const plan = (n, term = 'Term 1', at = n) => ({ path: `${W}/Lesson Plan - Grade 7 - Science - ${term} Week ${n}.docx`, lastModified: at });
+    const all = [plan(1), plan(2), plan(4), plan(1, 'Term 2', 99)];
+    const of = (text, args = { subject: 'Science', gradeLevel: 'Grade 7' }) => { const r = lessonPathsFor(all, W, lessonAsked(text, args)); return [r.paths.map((p) => p.match(/Term.*(?=\.)/)[0]), r.missing]; };
+    expect(of('a test covering weeks 1 to 4')).toEqual([['Term 1 Week 1', 'Term 1 Week 2', 'Term 1 Week 4'], [3]]);
+    expect(of('linggo 1 hanggang 2')).toEqual([['Term 1 Week 1', 'Term 1 Week 2'], []]);
+    expect(of('week 1')).toEqual([['Term 2 Week 1'], []]);
+    // One plan for two weeks is one plan.
+    expect(lessonPathsFor([{ path: `${W}/DLL Science 7 Week 1-2.docx` }], W, { weeks: [1, 2] })).toEqual({ paths: [`${W}/DLL Science 7 Week 1-2.docx`], missing: [] });
+  });
+  it('a test\'s section is its class record\'s', () => {
+    const classes = [cls('r', 'Science', 'Grade 7', 'Rizal'), cls('l', 'Science', 'Grade 7', 'Luna')];
+    expect(lessonAsked('a quiz on week 4', { recordPath: '6. Score Sheets/Grade 7 - Rizal - Science.xlsx' }, classes)).toMatchObject({ section: 'Rizal', sections: ['Rizal', 'Luna'], weeks: [4] });
+  });
+  it('more competencies than items: every week keeps its turn, and the rest is named', () => {
+    const lesson = joinLessons([['a1', 'a2', 'a3'], ['b1'], ['c1', 'c2']].map((competencies, i) => ({ title: `Week ${i + 1}`, competencies, objectives: [] })));
+    expect(skillsFor(lesson, 4)).toEqual({ skills: ['a1', 'a2', 'b1', 'c1'], left: ['a3', 'c2'] });
+    expect(skillsFor(lesson, 20).left).toEqual([]);
   });
   it('a test of one grade of a multigrade class finds it by its folder\'s name', () => {
     const classes = [cls('mg', 'Science', 'Grade 5 and 6', 'Narra'), cls('x', 'Science', 'Grade 4', 'Narra')];

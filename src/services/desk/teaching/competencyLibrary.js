@@ -541,9 +541,9 @@ export function pickCompetencies(lib, { subject, grade, term, week, chosen = [],
     const found = picks.map((c) => options.filter((o, i) => (o.code && o.code.toLowerCase() === c.toLowerCase()) || textKey(o.text) === textKey(c) || textKey(competencyLine(o)) === textKey(c) || c === String(i + 1)));
     return found.every((x) => x.length) ? { status: 'ok', items: options.filter((o) => found.some((x) => x.includes(o))) } : { status: 'ask', why: 'not_found', options };
   }
-  const items = options.filter((e) => e.weeks.includes(Number(week)) && (!strand || e.topic === strand));
+  const items = options.filter((e) => e.weeks.includes(Number(week)) && (!strand || !e.topic || e.topic === strand)); // one under no strand is for every strand
   // Each TLE strand has its own weeks: two in one week are not one lesson plan.
-  if (subjectKey(subject) === 'tle' && new Set(items.map((e) => e.topic || '')).size > 1) return { status: 'ask', why: 'strands', options, ...spread };
+  if (subjectKey(subject) === 'tle' && new Set(items.map((e) => e.topic).filter(Boolean)).size > 1) return { status: 'ask', why: 'strands', options, ...spread };
   if (items.length && inTerm.length) return { status: 'ok', items, ...spread };
   return { status: 'ask', why: options.some((e) => e.weeks.length) ? 'no_week' : 'no_weeks', options, ...spread };
 }

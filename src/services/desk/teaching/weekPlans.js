@@ -75,26 +75,28 @@ export function classWeek(cls, monday, { log = {}, pace = {} } = {}) {
 
 // ── What a class needs that week ─────────────────────────────────────────
 
-/** The teacher's chosen competencies (texts, codes, each a list of ways to say one), all found in one of these terms. → { items } | null */
+/**
+ * The teacher's chosen competencies (texts, codes, each a list of ways to say one): all in one of these terms, else
+ * each in the first term that has it (a list that goes on into the next term). → { items } | null
+ */
 export function findAll(lib, files, place, terms, wanted) {
-  for (const term of terms) {
-    const found = wanted.map((ways) => ways.map((c) => pickCompetencies(lib, { ...place, term, chosen: [c] }, files)).find((r) => r.status === 'ok'));
-    if (found.every(Boolean)) {
-      const items = found.flatMap((r) => r.items);
-      return { items: items.filter((c, i) => items.findIndex((x) => textKey(x.text) === textKey(c.text)) === i) };
-    }
-  }
-  return null;
+  const by = terms.map((term) => wanted.map((ways) => ways.map((c) => pickCompetencies(lib, { ...place, term, chosen: [c] }, files)).find((r) => r.status === 'ok')));
+  const found = by.find((xs) => xs.every(Boolean)) || wanted.map((_, i) => by.map((xs) => xs[i]).find(Boolean));
+  if (!found.every(Boolean)) return null;
+  const items = found.flatMap((r) => r.items);
+  return { items: items.filter((c, i) => items.findIndex((x) => textKey(x.text) === textKey(c.text)) === i) };
 }
 
 /** Every competency of a term's list, in order (a list with no term when the class has none for it). */
 export const optionsIn = (lib, place, term, files = null) => pickCompetencies(lib, { ...place, term, week: 0 }, files).options || [];
 
-/** The strands of a term that go on at the same time (a class takes one); [] when its weeks have one strand each. */
+/** The strands of a term that go on at the same time (a class takes one); [] when they follow one another, also when one ends in the week the next one starts. */
 function sideBySide(options) {
   const weeks = new Map();
-  for (const e of options) for (const n of e.weeks) if (e.topic) weeks.set(n, (weeks.get(n) || new Set()).add(e.topic));
-  return [...weeks.values()].some((x) => x.size > 1) ? unique(options.filter((e) => e.weeks.length).map((e) => e.topic).filter(Boolean)) : [];
+  for (const e of options) if (e.topic && e.weeks.length) weeks.set(e.topic, [...(weeks.get(e.topic) || []), ...e.weeks]);
+  const all = [...weeks.values()].map((ns) => ({ ns: new Set(ns), from: Math.min(...ns), to: Math.max(...ns) }));
+  const follows = (a, b) => a.to === b.from && a.from < b.to;
+  return all.some((a, i) => all.slice(i + 1).some((b) => !follows(a, b) && !follows(b, a) && [...a.ns].some((n) => b.ns.has(n)))) ? [...weeks.keys()] : [];
 }
 
 /** Where a week's chosen competencies are kept: by the Monday, and by the grade in a multigrade class. */
@@ -156,15 +158,17 @@ function onePlan(cls, grade, monday, { lib, files = null, log = {}, sequences = 
   const wanted = known ? ways.filter((way) => inGrade(way, grade)) : ways;
   if (wanted.length) {
     const r = findAll(lib, files, place, terms, wanted);
-    return r ? is('plan', { ...r, from: 'list' }) : is('choose', { why: 'own_list', missing: unique(mine.map((it) => it.text)), options: terms.map((t) => optionsIn(lib, place, t, files)).find((o) => o.length) || [] });
+    return r ? is('plan', { ...r, from: 'list' }) : is('choose', { why: 'own_list', missing: wanted.filter((way) => !findAll(lib, files, place, terms, [way])).map((way) => way.at(-1)), options: terms.map((t) => optionsIn(lib, place, t, files)).find((o) => o.length) || [] });
   }
   const listEmpty = Boolean(seq?.items?.length);
   if (strands.length && !strand) return is('strand', { takes, strands, listEmpty });
+  // The week one strand ends and the next one starts: both are its lessons.
+  if (guide.why === 'strands' && !strands.length) return is('plan', { takes, listEmpty, items: guide.options.filter((e) => e.weeks.includes(w.week)), from: guide.spread ? 'spread' : 'guide' });
   if (guide.status === 'ok') return is('plan', { takes, listEmpty, items: guide.items, from: guide.spread ? 'spread' : 'guide' });
   // An older guide in quarters: which quarter and week it is now, only the teacher can tell.
   if (guide.status === 'no_term') return guide.terms.some((t) => /^Quarter/.test(t)) && /^Term/.test(w.term) ? is('which_week', { quarters: true }) : is('no_guide', { terms: guide.terms.filter(Boolean) });
   if (guide.why === 'no_weeks') return own.some((e) => e.term === w.term) ? is('set_weeks', { options: guide.options }) : is('choose', { why: 'no_term', options: guide.options });
-  const last = Math.max(0, ...guide.options.filter((e) => !strand || e.topic === strand).flatMap((e) => e.weeks));
+  const last = Math.max(0, ...guide.options.filter((e) => !strand || !e.topic || e.topic === strand).flatMap((e) => e.weeks));
   if (w.week > last) return /^Quarter/.test(w.term) ? is('which_week', { quarters: true }) : is('past', { takes, listEmpty, options: guide.options });
   return is('choose', { takes, listEmpty, why: 'no_week', options: guide.options });
 }

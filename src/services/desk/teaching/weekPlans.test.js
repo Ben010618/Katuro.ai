@@ -208,6 +208,28 @@ describe('the strand of a TLE class', () => {
   });
 });
 
+describe('the weeks of TLE strands', () => {
+  const tle = { ...sci, id: 't', subject: 'TLE', grade: 'Grade 8' };
+  const path = `${G}TLE.docx`;
+  const files = [{ path, lastModified: 1, size: 1 }];
+  const of = (topic, weeks) => weeks.map((n) => entry('TLE', '8', 'Term 1', [n], `${topic || 'Safety'} lesson ${n}`, { topic }));
+  const plan = (entries, monday = JUL13) => classPlan(tle, monday, { lib: { files: { [path]: guide(entries) } }, files });
+  it('one ends in the week the next one starts: not asked, and that week has both', () => {
+    const entries = [...of('Industrial Arts', [1, 2, 3, 4, 5]), ...of('Home Economics', [5, 6, 7, 8])];
+    expect(plan(entries)).toMatchObject({ status: 'plan', from: 'guide', items: [{ text: 'Industrial Arts lesson 5' }, { text: 'Home Economics lesson 5' }] });
+    expect(plan(entries, '2026-07-20').items.map((c) => c.text)).toEqual(['Home Economics lesson 6']);
+    expect(plan([...of('Industrial Arts', [1, 2, 3, 4, 5]), ...of('Home Economics', [4, 5, 6])]).status).toBe('strand');
+  });
+  it('a competency under no strand is for every strand, never "the guide has none"', () => {
+    expect(plan([...of('Cookery', [5]), ...of('', [5])])).toMatchObject({ status: 'plan', items: [{ text: 'Cookery lesson 5' }, { text: 'Safety lesson 5' }] });
+    const both = [...of('Cookery', [4, 5]), ...of('Carpentry', [4, 5]), ...of('', [5])];
+    const ask = plan(both);
+    expect(ask.status).toBe('strand');
+    const said = classPlan(tle, JUL13, { lib: { files: { [path]: guide(both) } }, files, classPace: { t: { for: paceFor(tle), strands: { [ask.takes[0].key]: 'Carpentry' } } } });
+    expect(said.items.map((c) => c.text)).toEqual(['Carpentry lesson 5', 'Safety lesson 5']);
+  });
+});
+
 describe('a lesson plan known only by its name', () => {
   const when = new Date('2026-07-10').getTime();
   const pick = { 'sci-r': { for: paceFor(sci), picks: { [JUL13]: ['Explain science idea 2 (S7MT-Ia-2)'] } } };
@@ -232,6 +254,13 @@ describe('the teacher\'s own list', () => {
     const p = classPlan(sci, JUL13, ctx(list([{ text: 'Explain science idea 9', sessions: 1 }])));
     expect(p).toMatchObject({ status: 'plan', from: 'guide', listEmpty: true });
     expect(classPlan(sci, JUL13, ctx()).listEmpty).toBe(false);
+  });
+  it('lessons of two terms in one week are found; only the one that is nowhere is named', () => {
+    const lib = { files: { ...LIB.files, [FILES[0].path]: guide([...LIB.files[FILES[0].path].entries, entry('Science', '7', 'Term 2', [1], 'Measure the speed of a toy car')]) } };
+    const two = ['Explain science idea 10', 'Measure the speed of a toy car'].map((text) => ({ text, sessions: 2 }));
+    const p = classPlan(sci, JUL13, ctx({ lib, ...list(two, JUL13) }));
+    expect([p.status, p.from, p.items?.map((c) => c.text)]).toEqual(['plan', 'list', two.map((x) => x.text)]);
+    expect(classPlan(sci, JUL13, ctx({ lib, ...list([...two, { text: 'My own topic', sessions: 1 }], JUL13) }))).toMatchObject({ why: 'own_list', missing: ['My own topic'] });
   });
   it('a competency of another term keeps this week\'s own term and number', () => {
     const lib = { files: { ...LIB.files, [FILES[0].path]: guide([...LIB.files[FILES[0].path].entries, entry('Science', '7', 'Term 2', [2], 'Measure the speed of a toy car')]) } };

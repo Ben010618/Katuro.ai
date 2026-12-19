@@ -10,7 +10,7 @@ import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
 import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
-import { folderClass, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
+import { folderClass, gradesOf, periodsIn, subjectIn, subjectKey, weeksAsked, weeksIn } from '../teaching/learningAreas.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -284,11 +284,12 @@ const isLessonLogName = (name) => /\b(dll|lesson ?log(?!istic))/i.test(String(na
 
 /** A section named in a text, as a whole word; a very short one ("A") only where a section is ("Grade 7 A", "section A"). */
 const says = (text, name) => Boolean(name) && new RegExp(`${String(name).length > 2 ? '(?<![\\p{L}\\p{N}])' : '(?:section|\\d|,)\\s*-?\\s*'}${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text);
-/** What the teacher's words say about which lesson plan: { week, term, section, sections (all of that class's) }. A bare number is not a week. */
+/** What the teacher's words say about which lesson plan: { weeks (every one named), week (the first), term, section, sections (all of that class's) }. A bare number is not a week. */
 export function lessonAsked(text, args = {}, classes = []) {
-  const { subject = '', gradeLevel = '', section = '' } = args;
+  const { subject = '', gradeLevel = '', section = '' } = recordClass(args.recordPath) || args; // a test's class is its record's
+  const weeks = weeksAsked(text);
   const sections = classes.filter((c) => c.section && subjectKey(c.subject) === subjectKey(subject) && gradeNo(c.grade) === gradeNo(gradeLevel)).map((c) => c.section);
-  return { week: weeksIn(text)[0] || 0, term: periodsIn(text)[0] || '', section: section || sections.find((x) => says(text, x)) || '', sections };
+  return { weeks, week: weeks[0] || 0, term: periodsIn(text)[0] || '', section: section || sections.find((x) => says(text, x)) || '', sections };
 }
 /** True when a job's topic says what it is about, not only its class and week ("Science 7 Week 5 quiz" does not). */
 export function hasTopic(topic, { subject = '' } = {}, classes = []) {
@@ -297,7 +298,7 @@ export function hasTopic(topic, { subject = '' } = {}, classes = []) {
     const w = String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     if (w) t = t.split(` ${w} `).join('  ');
   }
-  return t.split(/\s+/).some((w) => /\p{L}{3,}/u.test(w) && !/^(?:the|for|and|from|this|next|last|week|weeks|term|quarter|grade|class|classes|section|lesson|lessons|plan|plans|slides?|quiz|test|exam|dll|dlp|topic|about|linggo|markahan|baitang|para|ngayong|our|one|two|three|four|first|second|third|fourth|math|session|sessions|competency|competencies)$/.test(w));
+  return t.split(/\s+/).some((w) => /\p{L}{3,}/u.test(w) && !/^(?:the|for|and|from|this|next|last|week|weeks|term|quarter|grade|class|classes|section|lesson|lessons|plan|plans|slides?|quiz|test|exam|dll|dlp|topic|about|covering|covers?|covered|summative|formative|periodical|quarterly|assessment|exams?|tests?|quizzes|review|reviewer|items?|until|through|thru|hanggang|mga|linggong|ika|linggo|markahan|baitang|para|ngayong|our|one|two|three|four|first|second|third|fourth|math|session|sessions|competency|competencies)$/.test(w));
 }
 /** A lesson plan's name against what was asked: the week, then the term, then the section (a plan for all sections before another section's). */
 const fits = (name, { week, term, section, sections = [] }) => {
@@ -322,12 +323,29 @@ export function latestLessonPath(files = [], folder = '', asked = {}) {
     .filter(({ path: p }) => {
       const name = p.split('/').pop().replace(/_+/g, ' ');
       const terms = periodsIn(name);
-      return (!asked.week || weeksIn(name).includes(asked.week)) && (!asked.term || terms.includes(asked.term) || (Boolean(asked.week) && !terms.length));
+      return (!asked.week || weeksIn(name).includes(asked.week)) && (!asked.term || terms.includes(asked.term) || !terms.length); // a name with no term may be of any
     });
   const fit = new Map(plans.map((p) => [p, fits(p.path.split('/').pop(), asked)]));
   const better = (a, b) => fit.get(a).map((x, i) => x - fit.get(b)[i]).find(Boolean) || 0;
   plans.sort((a, b) => better(a, b) || a.at - b.at || (a.path < b.path ? -1 : 1));
   return plans.pop()?.path || '';
+}
+
+/**
+ * The lesson plans of every week asked for (lessonAsked), in order; one plan may have two of the weeks. With no term
+ * said, all are of one term: the one with the most of these weeks, then the newest. → { paths, missing: [week] }
+ */
+export function lessonPathsFor(files, folder, asked) {
+  const weeks = asked.weeks || [];
+  if (weeks.length < 2) {
+    const one = latestLessonPath(files, folder, asked);
+    return { paths: one ? [one] : [], missing: one ? [] : weeks };
+  }
+  const of = (term) => weeks.map((week) => latestLessonPath(files, folder, { ...asked, term, week }));
+  let found = of(asked.term || '');
+  const terms = new Set(found.flatMap((p) => periodsIn(p.split('/').pop().replace(/_+/g, ' '))));
+  if (terms.size > 1) found = [...terms].map((t) => of(t)).reduce((a, b) => (b.filter(Boolean).length > a.filter(Boolean).length ? b : a));
+  return { paths: [...new Set(found.filter(Boolean))], missing: weeks.filter((_, i) => !found[i]) };
 }
 
 /**
@@ -407,7 +425,7 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     if (!has(args.animation)) out.animation = r.animation;
     if (!has(args.handout)) out.handout = r.handout;
     const places = placesFor(cls);
-    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.lessons;
+    if (places && r.weekLesson) extra.findLessonIn = places.lessons;
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
   } else if (SCORE_TOOLS.has(tool) && !has(args.targetPath)) {
     // The class's own score sheet (Test Encoder → Each class's score sheet), when the teacher chose one;
@@ -428,7 +446,7 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     if (!has(args.choices)) out.choices = r.mcChoices;
     for (const k of ['essayPoints', 'mix', 'tos']) if (!has(args[k])) out[k] = r[k];
     const places = placesFor(cls);
-    if (places && r.weekLesson && !has(args.lessonPath)) extra.findLessonIn = places.lessons;
+    if (places && r.weekLesson) extra.findLessonIn = places.lessons;
   }
   return { args: out, ...extra };
 }

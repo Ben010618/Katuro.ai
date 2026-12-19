@@ -48,9 +48,10 @@ import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
 import { detectClassRecords } from '../records/recordDetect.js';
 import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
-import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, latestLessonPath, lessonAsked, robotNotes, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, latestLessonPath, lessonAsked, lessonPathsFor, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
-import { lessonFromDeps } from '../agents/lessonHandoff.js';
+import { lessonFromDeps, lessonsOf } from '../agents/lessonHandoff.js';
+import { weeksAsked, weeksIn, weeksLabel } from '../teaching/learningAreas.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
@@ -592,19 +593,26 @@ export async function runDeskAgentTurn({
     }
     // The class's latest lesson plan, unless a robot this one waited for handed its lesson over.
     // A plan saved earlier in this turn counts too (a template DLL hands no lesson over).
-    if (ruled.findLessonIn && !handed && !args.lessonPath) {
+    // With several weeks asked ("weeks 1 to 4"), every week's plan; one that was handed over or named has its own weeks.
+    const about = [args.topic, task.args?.instructions].filter(Boolean).join(' . ');
+    const asked = ruled.findLessonIn ? lessonAsked([about, tasks.length > 1 && weeksAsked(about).length ? '' : prompt].filter(Boolean).join(' . '), args, ruleEnv.classes) : null;
+    const has = handed ? lessonsOf(handed).map((l) => l.title) : [args.lessonPath].filter(Boolean).map((p) => p.split('/').pop());
+    const hasWeeks = has.flatMap((x) => weeksIn(x.replace(/_+/g, ' ')));
+    if (has.length && asked) asked.weeks = asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
+    if (asked && (!has.length || asked.weeks.length)) {
       const made = createdFiles.map((f, i) => ({ path: f.path, lastModified: Date.now() + i }));
       const at = ruled.findLessonIn.lastIndexOf('/');
       const dir = `${ruled.findLessonIn.slice(0, at)}/${folderInUse(ruled.findLessonIn.slice(0, at), ruled.findLessonIn.slice(at + 1), flat)}`;
-      const said = [args.topic, task.args?.instructions, prompt].filter(Boolean).join(' ');
-      const asked = lessonAsked(said, args, ruleEnv.classes);
       const all = [...ctx.allFiles(), ...made];
-      const found = latestLessonPath(all, dir, asked);
-      const newest = found || latestLessonPath(all, dir);
-      if (found) args.lessonPath = found;
-      else if (newest) {
+      const { paths, missing } = lessonPathsFor(all, dir, { ...asked, week: asked.weeks[0] || 0 });
+      const newest = paths[0] || latestLessonPath(all, dir);
+      if (paths.length || has.length) {
+        if (paths.length && !has.length) [args.lessonPath] = paths;
+        if (paths.length > 1 || has.length) args.lessonPaths = paths;
+        if (missing.length) warning = `I found no lesson plan for ${[asked.term, weeksLabel(missing)].filter(Boolean).join(' ')} in ${dir}, so ${missing.length > 1 ? 'those weeks are' : 'that week is'} not covered. Make ${missing.length > 1 ? 'their lesson plans' : 'its lesson plan'} first, then ask me again.`;
+      } else if (newest) {
         // The week's own plan is not there: another week's is never taken for it.
-        const when = [asked.term, asked.week && `Week ${asked.week}`].filter(Boolean).join(' ');
+        const when = [asked.term, weeksLabel(asked.weeks)].filter(Boolean).join(' ');
         if (!hasTopic(args.topic, args, ruleEnv.classes)) throw needsInfo(`I found no lesson plan for ${when} in ${dir}. The newest one there is "${newest.split('/').pop()}". Make the lesson plan for ${when} first, or tell me the topic or the file to use.`);
         warning = `I found no lesson plan for ${when} in ${dir}, so I did not use one: this follows the topic only.`;
       }

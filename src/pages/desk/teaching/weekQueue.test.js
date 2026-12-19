@@ -48,7 +48,8 @@ async function rows() {
   const s = st();
   return planWeek(s.myClasses, MON, { lib: await loadLibrary(libraryIo(ws.handle)), files: flattenFileTree(disk.getFiles()), log: s.teachingLog, sequences: s.lessonSequences, classPace: s.classPace, prepared: s.preparedLessons, running: {} });
 }
-const until = async (ok) => { for (let i = 0; i < 4000 && !ok(); i += 1) { await vi.advanceTimersByTimeAsync(20); await new Promise((r) => { globalThis.setImmediate(r); }); } expect(Boolean(ok())).toBe(true); };
+/** Up to 15 real seconds: on a busy computer the modules the queue loads take longer than a count of steps. */
+const until = async (ok) => { for (const t0 = performance.now(); performance.now() - t0 < 15000 && !ok();) { await vi.advanceTimersByTimeAsync(20); await new Promise((r) => { globalThis.setImmediate(r); }); } expect(Boolean(ok())).toBe(true); };
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
