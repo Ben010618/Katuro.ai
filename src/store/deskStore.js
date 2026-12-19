@@ -101,6 +101,8 @@ export const useDeskStore = create(
       // days without classes / lessons to repeat, settings, prepared lessons and shown reminders.
       myClasses: [],
       lessonSequences: {},
+      // Where a class is in its guide, when the teacher set it (teaching/weekPlans.js): { [classId]: { for, anchor, strand, follow, picks } }.
+      classPace: {},
       teachingLog: { noClass: [], noClassFor: {}, repeat: {} },
       teachingSettings: { ...DEFAULT_TEACHING_SETTINGS },
       preparedLessons: {},
@@ -265,7 +267,9 @@ export const useDeskStore = create(
       removeClass: (id) => set((s) => {
         const sequences = { ...s.lessonSequences };
         delete sequences[id];
-        return { myClasses: s.myClasses.filter((c) => c.id !== id), lessonSequences: sequences };
+        const classPace = { ...s.classPace };
+        delete classPace[id];
+        return { myClasses: s.myClasses.filter((c) => c.id !== id), lessonSequences: sequences, classPace };
       }),
       /**
        * Once, after KaTuroDesk moved the older folders into the numbered ones (1.35): the paths
@@ -291,6 +295,13 @@ export const useDeskStore = create(
         return true;
       },
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
+      /** patch: anchor, strand, follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
+      setClassPace: (classIds, forKey, patch) => set((s) => ({
+        classPace: { ...s.classPace, ...Object.fromEntries(classIds.map((id) => {
+          const old = s.classPace?.[id]?.for === forKey ? s.classPace[id] : {};
+          return [id, { ...old, for: forKey, ...patch, picks: { ...old.picks, ...patch.picks } }];
+        })) },
+      })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
       /** Saves one robot's rules; teachingPatch: its rules that live in My classes' settings. */
       saveAgentRules: (agentId, { values = {}, byClass = {}, notes = '' } = {}, teachingPatch = null) => set((s) => ({
@@ -323,8 +334,9 @@ export const useDeskStore = create(
         const cutoff = new Date(now - 21 * 86400000).toISOString().slice(0, 10);
         return {
           assistantFired: pruneFired(s.assistantFired, now),
-          // Keys start with the lesson's date ("2026-10-26|…") or "dll|<monday>|…".
-          preparedLessons: Object.fromEntries(Object.entries(s.preparedLessons).filter(([k]) => (k.startsWith('dll|') ? k.split('|')[1] : k.split('|')[0]) >= cutoff)),
+          // Keys start with the lesson's date ("2026-10-26|…"), "dll|<monday>|…" or "week|<monday>|…".
+          preparedLessons: Object.fromEntries(Object.entries(s.preparedLessons).filter(([k]) => (/^(dll|week)\|/.test(k) ? k.split('|')[1] : k.split('|')[0]) >= cutoff)),
+          classPace: Object.fromEntries(Object.entries(s.classPace || {}).map(([id, p]) => [id, p.picks ? { ...p, picks: Object.fromEntries(Object.entries(p.picks).filter(([d]) => d >= cutoff)) } : p])),
         };
       }),
 
@@ -549,6 +561,7 @@ export const useDeskStore = create(
         eSignature: state.eSignature,
         myClasses: state.myClasses,
         lessonSequences: state.lessonSequences,
+        classPace: state.classPace,
         teachingLog: state.teachingLog,
         teachingSettings: state.teachingSettings,
         preparedLessons: state.preparedLessons,

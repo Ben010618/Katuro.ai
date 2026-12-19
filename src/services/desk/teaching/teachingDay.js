@@ -37,11 +37,15 @@ export const gradeNo = (g) => String(g || '').replace(/^\s*(grade|baitang|g)\s*/
 /** "Science 7 – Rizal" */
 export const className = (c) => `${c.subject} ${String(c.grade || '').replace(/^Grade\s*/i, '')}${c.section ? ` – ${c.section}` : ''}`.replace(/\s+/g, ' ').trim();
 
+/** No days and no times: a class whose schedule is not known yet. It has lesson plans, and no reminders. */
+export const noSchedule = (c) => !c.days?.length && !c.start && !c.end;
+
 /** Problems with one class entry (empty when it is fine). */
 export function classProblems(c, others = []) {
   const out = [];
   if (!String(c.subject || '').trim()) out.push('the learning area is missing');
   if (!/^(Grade (1[0-2]|[1-9])|Kindergarten)$/.test(String(c.grade || ''))) out.push('the grade is missing');
+  if (noSchedule(c)) return out;
   if (!Array.isArray(c.days) || !c.days.length) out.push('pick at least one day');
   const s = toMin(c.start);
   const e = toMin(c.end);

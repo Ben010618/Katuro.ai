@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X, Plus, Trash2, Pencil, RefreshCw, FileText, Presentation } from 'lucide-react';
 import { useDeskPick, workspaceIdOf } from '../../../store/deskStore';
 import { flattenFileTree, openInDefaultApp, readFileBytes } from '../../../services/localFileSystem';
 import { readDocument } from '../../../services/desk/readers/index';
-import { DEFAULT_SETTINGS, classProblems, className, clock, isoDay, addDays, weekday, lessonFor, periodsOn, toMin } from '../../../services/desk/teaching/teachingDay';
+import { DEFAULT_SETTINGS, classProblems, className, clock, isoDay, addDays, noSchedule, weekday, lessonFor, periodsOn, toMin } from '../../../services/desk/teaching/teachingDay';
 import { matatagTerms, matatagSequence, typedSequence, sequenceText } from '../../../services/desk/teaching/sequence';
 import { extractGuideSequence } from '../../../services/desk/teaching/guideImport';
 import { lessonFiles, lessonStatus } from '../../../services/desk/teaching/assistantMessages';
@@ -119,8 +119,33 @@ function TodayTab({ onError }) {
 /* ── Classes ───────────────────────────────────────────────────────────── */
 const EMPTY = { subject: '', grade: '', section: '', room: '', days: [1, 2, 3, 4, 5], start: '', end: '', materialsFolder: '' };
 
+const CHIP = {
+  ready: ['List ready', 'text-emerald-700'], waiting: ['Guide waiting for your review', 'text-amber-700'],
+  none: ['No guide yet: add one', 'text-amber-700'], weeks: ['Set the weeks of its guide once', 'text-amber-700'],
+};
+/** What the Competency library has for each class, read when this tab opens (nothing is read before). → { [classId]: { status, count? } } */
+function useGuides(s) {
+  const [guides, setGuides] = useState({});
+  const { workspace, myClasses } = s;
+  useEffect(() => {
+    if (!workspace?.handle?.katuroHome || !myClasses.length) return undefined;
+    let live = true;
+    (async () => {
+      const [{ loadLibrary }, { libraryIo }, { guideOf }] = await Promise.all([
+        import('../../../services/desk/teaching/competencyLibrary'), import('../../../services/desk/teaching/libraryIo'), import('../../../services/desk/teaching/weekPlans'),
+      ]);
+      const lib = await loadLibrary(libraryIo(workspace.handle));
+      const files = flattenFileTree(workspace.files || []);
+      if (live) setGuides(Object.fromEntries(myClasses.map((c) => [c.id, guideOf(lib, c, files, mondayOf(isoDay()))])));
+    })().catch(() => {}); // the Lesson Plan Maker's panel says what is wrong with it
+    return () => { live = false; };
+  }, [workspace, myClasses]);
+  return guides;
+}
+
 function ClassesTab() {
   const { s } = useHere();
+  const guides = useGuides(s);
   const [form, setForm] = useState(null);
   const [problems, setProblems] = useState([]);
   const folders = useMemo(() => [...new Set(flattenFileTree(s.workspace?.files || []).map((f) => f.path.split('/').slice(0, -1).join('/')).filter((p) => p && !/^KaTuro (Backups|Outputs)|^Lesson Prep/.test(p) && !inRobotFolder(p)))].sort(), [s.workspace]);
@@ -166,6 +191,9 @@ function ClassesTab() {
             <input id="kt-end" type="time" value={form.end} onChange={(e) => set('end', e.target.value)} className={input} />
           </div>
         </div>
+        <label className="flex items-center gap-1.5 text-xs text-gray-800">
+          <input type="checkbox" className="accent-emerald-600" checked={noSchedule(form)} onChange={(e) => setForm((f) => ({ ...f, ...(e.target.checked ? { days: [], start: '', end: '' } : { days: [1, 2, 3, 4, 5], start: '07:30', end: '08:20' }) }))} /> I do not know the schedule yet (lesson plans only, no reminders)
+        </label>
         <fieldset>
           <legend className={label}>Days</legend>
           <div className="flex flex-wrap gap-1.5">
@@ -204,7 +232,8 @@ function ClassesTab() {
           <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2">
             <div className="min-w-0">
               <p className="text-xs font-bold text-gray-900">{className(c)}</p>
-              <p className="text-[11px] text-gray-500">{DAYS.filter(([d]) => c.days.includes(d)).map(([, n]) => n).join(', ')} · {clock(c.start)}–{clock(c.end)}{c.materialsFolder ? ` · ${c.materialsFolder}` : ''}</p>
+              <p className="text-[11px] text-gray-500">{DAYS.filter(([d]) => c.days.includes(d)).map(([, n]) => n).join(', ')}{noSchedule(c) ? 'No schedule yet' : ` · ${clock(c.start)}–${clock(c.end)}`}{c.materialsFolder ? ` · ${c.materialsFolder}` : ''}</p>
+              {guides[c.id] && <p className={`text-[11px] ${CHIP[guides[c.id].status][1]}`}>{CHIP[guides[c.id].status][0]}{guides[c.id].count ? ` (${guides[c.id].count} competencies)` : ''}</p>}
             </div>
             <div className="flex gap-1.5">
               <button type="button" className={btn} onClick={() => setForm({ ...EMPTY, ...c })}><Pencil size={12} /> Edit</button>

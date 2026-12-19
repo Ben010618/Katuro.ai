@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpenCheck, Check, FilePlus2, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
-import { fileExists, flattenFileTree, readFileBytes, writeFileToDirectory } from '../../../services/localFileSystem';
+import { flattenFileTree, readFileBytes, writeFileToDirectory } from '../../../services/localFileSystem';
 import { resolveRules } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { GRADES, PERIODS, SHS_SUBJECTS, SUBJECTS, gradeKey, gradeLabel, subjectKey, weeksIn } from '../../../services/desk/teaching/learningAreas';
 import { LIBRARY_FILE, competencyLine, confirmFile, editEntries, entryGaps, groupsOf, libraryFiles, pickCompetencies, removeEntry, reopenFile, reviewFile, syncLibrary } from '../../../services/desk/teaching/competencyLibrary';
+import { libraryIo } from '../../../services/desk/teaching/libraryIo';
 import { COMPETENCY_DIR, TEMPLATES_DIR, isUnder } from '../../../services/desk/katuroFolders';
 import { runChatTurn } from '../runChatTurn';
 import { FilePicker } from './RobotExtras';
@@ -16,12 +17,6 @@ const OTHER = '__other';
 const ILAW = 'ilaw';
 const nameOf = (p) => String(p).split('/').pop();
 const head = 'flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] kt-team-accent mb-1.5';
-
-const libraryIo = (handle) => ({
-  exists: (p) => fileExists(handle, p),
-  readText: async (p) => new TextDecoder().decode(await readFileBytes(handle, p)),
-  writeText: (p, text) => writeFileToDirectory(handle, p, text, 'application/json', { overwrite: true }),
-});
 
 /**
  * The Competency library of the open KaTuro folder: its new and changed guides are read once when the panel opens.

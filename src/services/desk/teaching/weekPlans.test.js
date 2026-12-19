@@ -1,0 +1,163 @@
+import { describe, it, expect } from 'vitest';
+import { classPlan, classWeek, guideOf, paceFor, planWeek, toMake } from './weekPlans';
+import { pickCompetencies, saveSpread, spreadWeeks } from './competencyLibrary';
+import { classProblems, periodsOn } from './teachingDay';
+
+const all = [1, 2, 3, 4, 5];
+const sci = { id: 'sci-r', subject: 'Science', grade: 'Grade 7', section: 'Rizal', days: all, start: '07:30', end: '08:20' };
+const week = (cls, monday, more) => { const w = classWeek(cls, monday, more); return [w.term, w.week, w.sessions, w.behind.weeks, w.behind.meetings]; };
+
+describe('the week rule', () => {
+  it('whole guide weeks; holidays and test days make a week shorter, never move the guide; each term starts again', () => {
+    expect(week(sci, '2026-06-15')).toEqual(['Term 1', 1, 5, 0, 0]);
+    expect(week(sci, '2026-07-06')).toEqual(['Term 1', 4, 4, 0, 0]); // a test day
+    expect(week(sci, '2026-07-13')).toEqual(['Term 1', 5, 5, 0, 0]);
+    expect(week(sci, '2026-06-08').slice(2)).toEqual([0, 0, 0]); // the opening days
+    expect(classWeek(sci, '2026-12-21').days).toEqual([]); // the Christmas break
+    // The week of September 14: the end of Term 1 on Monday, Term 2 from Wednesday.
+    expect(week(sci, '2026-09-14')).toEqual(['Term 2', 1, 3, 0, 0]);
+    expect(week(sci, '2027-01-04')).toEqual(['Term 3', 1, 5, 0, 0]);
+  });
+  it('a class that meets once a week: a week it does not meet is no week of its guide', () => {
+    const monday = { ...sci, days: [1] };
+    const weeks = Array.from({ length: 11 }, (_, i) => classWeek(monday, new Date(Date.UTC(2026, 9, 5 + 7 * i)).toISOString().slice(0, 10)));
+    const dead = weeks.findIndex((w) => !w.sessions);
+    expect(dead).toBeGreaterThan(0);
+    expect(weeks[dead + 1].week).toBe(weeks[dead - 1].week + 1);
+  });
+  it('a full week of meetings lost holds the class back a week; less is only told', () => {
+    const lost = { repeat: { 'sci-r': ['2026-06-16', '2026-06-18'] }, noClass: ['2026-06-22'], noClassFor: { 'sci-r': ['2026-06-24'] } };
+    expect(week(sci, '2026-06-29', { log: lost })).toEqual(['Term 1', 3, 5, 0, 4]);
+    expect(week(sci, '2026-06-29', { log: { ...lost, noClass: ['2026-06-22', '2026-06-23'] } })).toEqual(['Term 1', 2, 5, 1, 0]);
+    // A day with no class anyway is not lost twice, and this week's own days only shorten it.
+    expect(week(sci, '2026-06-29', { log: { noClass: ['2026-06-27', '2026-06-30'] } })).toEqual(['Term 1', 3, 4, 0, 0]);
+    // A whole week off: the same guide week comes again.
+    expect(week(sci, '2026-06-29', { log: { noClass: ['2026-06-22', '2026-06-23', '2026-06-24', '2026-06-25', '2026-06-26'] } })).toEqual(['Term 1', 2, 5, 1, 0]);
+  });
+  it('the teacher\'s own week goes on from its Monday, in that term only', () => {
+    const pace = { anchor: { term: 'Quarter 1', week: 4, monday: '2026-06-29' } };
+    expect(week(sci, '2026-07-13', { pace })).toEqual(['Quarter 1', 6, 5, 0, 0]);
+    expect(week(sci, '2026-06-22', { pace })).toEqual(['Term 1', 2, 5, 0, 0]);
+    expect(week(sci, '2026-09-21', { pace })[0]).toBe('Term 2');
+  });
+  it('no schedule: the calendar, Monday to Friday; a year with no calendar: the teacher says the week once', () => {
+    const none = { ...sci, days: [], start: '', end: '' };
+    expect(classProblems(none)).toEqual([]);
+    expect(classProblems({ ...none, start: '07:30' })).not.toEqual([]);
+    expect(periodsOn([none], '2026-06-15')).toEqual([]);
+    expect(week(none, '2026-07-13')).toEqual(['Term 1', 5, 5, 0, 0]);
+    expect(week(sci, '2028-07-03')).toEqual(['', 0, 5, 0, 0]);
+    expect(week(sci, '2028-07-17', { pace: { anchor: { term: 'Term 1', week: 4, monday: '2028-07-03' } } })).toEqual(['Term 1', 6, 5, 0, 0]);
+  });
+});
+
+// ── A teacher of 3 subjects, 3 grades, 6 classes ─────────────────────────
+const entry = (subject, grade, term, weeks, text, more = {}) => ({ id: text, subject, grade, term, weeks, code: '', text, ...more });
+const guide = (entries, status = 'confirmed') => ({ mtime: 1, size: 1, readId: 'r', status, entries });
+const G = '1. Learning Materials/Competency library/';
+const FILES = ['Science 7', 'Math 8', 'English 9', 'TLE 8'].map((n) => ({ path: `${G}${n}.docx`, lastModified: 1, size: 1 }));
+const ten = Array.from({ length: 10 }, (_, i) => i + 1);
+const LIB = { kind: 'katuro-competencies', files: {
+  [FILES[0].path]: guide(ten.map((w) => entry('Science', '7', 'Term 1', [w], `Explain science idea ${w}`, { code: `S7MT-Ia-${w}` }))),
+  [FILES[1].path]: guide(ten.map((w) => entry('Math', '8', 'Quarter 1', [w], `Solve math problem ${w}`))),
+  [FILES[2].path]: guide(ten.flatMap((n) => ['Reading', 'Writing'].map((topic) => entry('English', '9', 'Term 1', [], `${topic} skill number ${n}`, { topic }))).slice(0, 12), 'confirmed'),
+  [FILES[3].path]: guide([entry('TLE', '8', 'Term 1', [5], 'Prepare a simple dish', { topic: 'Family and Consumer Science' }), entry('TLE', '8', 'Term 1', [5], 'Make a wooden box', { topic: 'Industrial Arts' })]),
+} };
+const mab = { ...sci, id: 'sci-m', section: 'Mabini', start: '08:30', end: '09:20' };
+const luna = { ...sci, id: 'sci-l', section: 'Luna', start: '09:30', end: '10:20' };
+const math = { ...sci, id: 'math', subject: 'Mathematics', grade: 'Grade 8', section: 'Jade', start: '10:30', end: '11:20' };
+const eng = { id: 'eng', subject: 'English', grade: 'Grade 9', section: 'Narra', days: [], start: '', end: '' };
+const ap = { ...sci, id: 'ap', subject: 'AP', grade: 'Grade 9', section: 'Molave', days: [2, 4], start: '13:00', end: '13:50' };
+const SIX = [sci, mab, luna, math, eng, ap];
+const JUL13 = '2026-07-13';
+const ctx = (more = {}) => ({ lib: LIB, files: FILES, log: {}, sequences: {}, classPace: {}, prepared: {}, ...more });
+const said = (rows) => rows.map((r) => [r.status, r.subject, r.classes.map((p) => p.cls.section).join('+'), r.term, r.week].join('|'));
+
+describe('a teacher of six classes', () => {
+  const behind = { repeat: { 'sci-l': ['2026-06-15', '2026-06-16', '2026-06-17', '2026-06-18', '2026-06-19'] } };
+  it('sections on the same competencies share one plan; one class behind has its own; what is missing is asked last', () => {
+    const rows = planWeek(SIX, JUL13, ctx({ log: behind }));
+    expect(said(rows)).toEqual([
+      'plan|Science|Rizal+Mabini|Term 1|5', 'plan|Science|Luna|Term 1|4', 'set_weeks|English|Narra|Term 1|5', 'which_week|Mathematics|Jade|Term 1|5', 'no_guide|AP|Molave|Term 1|5',
+    ]);
+    expect(rows.slice(0, 2).map((r) => r.name)).toEqual(['Lesson Plan - Grade 7 Rizal, Mabini - Science - Term 1 Week 5', 'Lesson Plan - Grade 7 Luna - Science - Term 1 Week 4']);
+    expect(rows[1].classes[0].behind).toEqual({ weeks: 1, meetings: 0 });
+    // All three together: no section in the name.
+    const [one] = planWeek(SIX, JUL13, ctx());
+    expect([one.classes.length, one.name, one.items.map((c) => c.text)]).toEqual([3, 'Lesson Plan - Grade 7 - Science - Term 1 Week 5', ['Explain science idea 5']]);
+    expect(toMake(planWeek(SIX, JUL13, ctx({ log: behind })))).toHaveLength(2);
+  });
+  it('answered once: the weeks of a guide that names none, and the quarter and week of an older one', () => {
+    const options = LIB.files[FILES[2].path].entries;
+    const by = spreadWeeks(options, 10);
+    const lib = saveSpread(LIB, { subject: 'English', grade: '9', term: 'Term 1' }, { weeks: 10, each: true, by });
+    const classPace = { math: { for: paceFor(math), anchor: { term: 'Quarter 1', week: 4, monday: JUL13 } } };
+    const rows = planWeek(SIX, JUL13, ctx({ lib, classPace }));
+    expect(said(rows).slice(0, 3)).toEqual(['plan|Science|Rizal+Mabini+Luna|Term 1|5', 'plan|Mathematics|Jade|Quarter 1|4', 'plan|English|Narra|Term 1|5']);
+    expect([rows[2].from, rows[2].sessions, rows[2].items.map((c) => c.topic)]).toEqual(['spread', 5, ['Reading', 'Writing']]); // a part of each area
+    expect(guideOf(LIB, eng, FILES, JUL13)).toEqual({ status: 'weeks' });
+    expect(guideOf(lib, eng, FILES, JUL13)).toEqual({ status: 'ready', count: 12 });
+    expect(guideOf(LIB, ap, FILES, JUL13)).toEqual({ status: 'none' });
+    // Another subject or grade now: what was set is not used.
+    expect(classPlan({ ...math, grade: 'Grade 7' }, JUL13, ctx({ classPace })).status).toBe('no_guide');
+    expect(guideOf({ files: { x: { ...guide(LIB.files[FILES[0].path].entries, 'review') } } }, sci, null, JUL13)).toEqual({ status: 'waiting' });
+  });
+  it('a TLE class says its strand once; after the guide\'s last week nothing new is made up', () => {
+    const tle = { ...sci, id: 'tle', subject: 'TLE', grade: 'Grade 8' };
+    const p = classPlan(tle, JUL13, ctx());
+    expect([p.status, p.strands]).toEqual(['strand', ['Family and Consumer Science', 'Industrial Arts']]);
+    expect(classPlan(tle, JUL13, ctx({ classPace: { tle: { for: paceFor(tle), strand: 'Industrial Arts' } } })).items.map((c) => c.text)).toEqual(['Make a wooden box']);
+    expect(classPlan(sci, '2026-08-24', ctx())).toMatchObject({ status: 'past', week: 11 });
+  });
+  it('the teacher\'s own lesson list wins and is never changed; "follow my guide" and a choice for the week are kept apart', () => {
+    const seq = Object.freeze({ items: Object.freeze([{ code: '', text: 'Explain science idea 9', sessions: 20 }]), startDate: '2026-07-06' });
+    const c = ctx({ sequences: { 'sci-r': seq } });
+    expect(classPlan(sci, JUL13, c)).toMatchObject({ status: 'plan', from: 'list', items: [{ text: 'Explain science idea 9' }] });
+    expect(classPlan(sci, JUL13, { ...c, classPace: { 'sci-r': { for: paceFor(sci), follow: 'guide' } } })).toMatchObject({ from: 'guide', items: [{ text: 'Explain science idea 5' }] });
+    expect(classPlan(sci, JUL13, { ...c, classPace: { 'sci-r': { for: paceFor(sci), picks: { [JUL13]: ['Explain science idea 2 (S7MT-Ia-2)'] } } } })).toMatchObject({ from: 'pick', items: [{ text: 'Explain science idea 2' }] });
+    const own = ctx({ sequences: { 'sci-r': { items: [{ text: 'My own topic', sessions: 20 }], startDate: '2026-07-06' } } });
+    const p = classPlan(sci, JUL13, own);
+    expect([p.status, p.why, p.missing, p.options.length]).toEqual(['choose', 'own_list', ['My own topic'], 10]);
+  });
+});
+
+describe('what is made already', () => {
+  const [row] = planWeek([sci, mab], JUL13, ctx());
+  const path = `2. Lesson Plans/Science 7/${row.name}.docx`;
+  const rec = { status: 'ready', files: [{ path, name: `${row.name}.docx` }], monday: JUL13, comps: row.comps, sessions: 5, classIds: ['sci-r', 'sci-m'], at: 5 };
+  const there = [...FILES, { path, lastModified: new Date('2026-07-10').getTime(), size: 9 }];
+  const made = (more, classes = [sci, mab]) => planWeek(classes, JUL13, ctx({ files: there, prepared: { [row.key]: rec }, ...more }))[0];
+  it('by its record and its file; a file that is gone is made again; one made in the chat is found by its name', () => {
+    expect(made()).toMatchObject({ made: 'ready', files: [{ path }] });
+    expect(made({ files: FILES }).made).toBe('none');
+    expect(made({ prepared: {} }).made).toBe('ready');
+    expect(made({ prepared: {}, files: [...FILES, { path, lastModified: new Date('2025-07-10').getTime(), size: 9 }] }).made).toBe('none'); // last year's
+    expect(made({ prepared: { [row.key]: { ...rec, status: 'failed', files: [], note: 'No internet.' } }, files: FILES })).toMatchObject({ made: 'failed', note: 'No internet.' });
+    expect(made({ prepared: { [row.key]: { ...rec, status: 'preparing', files: [] } }, files: FILES }).made).toBe('none'); // the app was closed in the middle
+    expect(made({ running: { [row.key]: 'making' } }).made).toBe('making');
+  });
+  it('other competencies since: told, and made again when asked; only fewer sessions: the plan stays good', () => {
+    const classPace = Object.fromEntries([sci, mab].map((c) => [c.id, { for: paceFor(c), anchor: { term: 'Term 1', week: 4, monday: JUL13 } }]));
+    expect(made({ classPace })).toMatchObject({ made: 'changed', files: [{ path }] });
+    expect(made({ log: { noClass: ['2026-07-15'] } })).toMatchObject({ made: 'ready', sessions: 4, madeFor: 5 });
+  });
+});
+
+describe('the weeks of a guide that names none', () => {
+  const items = (n, topic = '') => Array.from({ length: n }, (_, i) => ({ text: `item number ${i + 1} ${topic}`, topic, weeks: [], term: 'Term 1', subject: 'English', grade: '3', code: '' }));
+  it('in its order, every week has something and nothing is left out', () => {
+    for (const n of [3, 10, 25]) {
+      const by = spreadWeeks(items(n), 10);
+      expect(Object.keys(by)).toHaveLength(n);
+      expect([...new Set(Object.values(by).flat())].sort((a, b) => a - b)).toEqual(ten);
+      expect(Object.values(by).map((w) => w[0])).toEqual(Object.values(by).map((w) => w[0]).sort((a, b) => a - b));
+    }
+  });
+  it('a competency added to the guide later is told apart: what was set stays', () => {
+    const place = { subject: 'English', grade: '3', term: 'Term 1' };
+    const lib = (n) => ({ files: { a: guide(items(n)) } });
+    const set = saveSpread(lib(10), place, { weeks: 10, by: spreadWeeks(items(10), 10) });
+    expect(pickCompetencies({ ...lib(11), spread: set.spread }, { ...place, week: 3 })).toMatchObject({ status: 'ok', spread: true, items: [{ text: 'item number 3 ' }] });
+    expect(pickCompetencies({ ...lib(11), spread: set.spread }, { ...place, week: 11 }).options.filter((e) => !e.weeks.length).map((e) => e.text)).toEqual(['item number 11 ']);
+  });
+});
