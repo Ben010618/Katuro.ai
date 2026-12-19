@@ -316,7 +316,7 @@ describe('a test or slides over several weeks', () => {
       const res = await test(ws, { ...args, items: 5 }, 'Make a 5-item summative test for Science 7 Rizal covering weeks 1 to 4, WW 2');
       for (const x of all) expect(sent()).toContain(x);
       expect(res.content).toContain(`following 3 lesson plans: ${[1, 2, 4].map(nameOf).join('; ')}`);
-      expect(res.content).toMatch(/Please check:\*\* I found no lesson plan for Week 3 in/);
+      expect(res.content).toMatch(/Please check:\*\* I found no lesson plan for (?:Term 1 )?Week 3 in/);
       expect(res.content).toContain('Weeks covered: 1, 2 and 4.');
       const files = flattenFileTree(ws.handle.getFiles()).map((f) => f.path);
       const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, files.find((f) => f.endsWith(QUIZ_FILE)))));
@@ -406,9 +406,45 @@ describe('a test or slides over several weeks', () => {
     expect(both).toContain('Weeks covered: 2. From the attached lesson plan: Term 1 Week 4.');
     const none = await attach('A test on week 3', [four]);
     expect(none).toContain('From the attached lesson plan: Term 1 Week 4.');
-    expect(none).toContain('I found no lesson plan for Week 3');
+    expect(none).toContain('I found no lesson plan for Term 1 Week 3');
     expect(none).not.toContain('was used');
     expect(await attach('A test from this', [four])).toContain(`following ${nameOf(4)}.`);
+  });
+  it('an attached plan tells the term of the other weeks; of two terms, none is chosen; each week is said with its term', async () => {
+    const T2 = (n) => `${W}/Lesson Plan - Grade 7 - Science - Term 2 Week ${n}.docx`;
+    const doc = (skill) => buildDocx(normalizeDocumentSpec({ title: 'x', blocks: [{ type: 'table', columns: ['', 'Session 1'], rows: [['Learning Competency', skill]] }] }));
+    const files = { ...await plans(), [T2(1)]: await doc('Measure speed'), [T2(2)]: await doc('Measure force') };
+    const attach = async (prompt, paths) => {
+      callGeminiProxy.mockReset();
+      clearAnswerMemory();
+      answer(Array(5).fill('x'));
+      return (await runDeskAgentTurn({ prompt, attachedPaths: paths, workspace: await home(files), user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true, confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'make_test', label: 'Test', args: { recordPath: RECORD, column: 'Written Work 2', topic: 'Review', items: 5, sourcePaths: paths } }] } })).content;
+    };
+    const one = await attach('Make a test on weeks 1 and 2', [`${W}/${nameOf(2)}.docx`]);
+    expect(one).toContain(`following 2 lesson plans: ${nameOf(1)}; ${nameOf(2)}`);
+    expect(one).toContain('Weeks covered: 1 and 2.');
+    expect(sent()).not.toContain('Measure');
+    expect(await attach('Make a test on weeks 1 and 2', [T2(2)])).toContain('following 2 lesson plans: Lesson Plan - Grade 7 - Science - Term 2 Week 1; ');
+    const two = await attach('Make a test on weeks 1, 2 and 4', [`${W}/${nameOf(2)}.docx`, T2(1)]);
+    expect(two).toMatch(/Your lesson plans are of Term 1 and Term 2, so I did not choose one for Week 4: that week is not covered/);
+    expect(two).toContain('Weeks covered: Term 1 Week 2; Term 2 Week 1.');
+    expect(sent()).not.toContain('Separate sand');
+  });
+  it('an attached plan of another class is said; notes in 2. Lesson Plans are not a lesson plan', async () => {
+    const math = '2. Lesson Plans/Mathematics 8/Lesson Plan - Term 1 Week 2.docx';
+    const notes = `${W}/Reading notes.docx`;
+    const files = { ...await plans(), [math]: await buildDocx(normalizeDocumentSpec({ title: 'x', blocks: [{ type: 'table', columns: ['', 'Session 1'], rows: [['Learning Competency', 'Solve equations']] }] })), [notes]: await buildDocx(normalizeDocumentSpec({ title: 'Notes', blocks: [{ type: 'paragraph', text: 'Salt dissolves in water.' }] })) };
+    const attach = async (paths, tool = 'make_test', args = { recordPath: RECORD, column: 'Written Work 2', items: 1 }) => {
+      callGeminiProxy.mockReset();
+      callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Quiz', items: [{ question: 'Q?', choices: ['a', 'b', 'c', 'd'], answer: 'A', skill: 'x' }], slides: [{ title: 'S', bullets: ['x'] }] }) });
+      return (await runDeskAgentTurn({ prompt: 'Make it', attachedPaths: paths, workspace: await home(files), user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true, confirmedPlan: { reply: '', tasks: [{ id: 't1', tool, label: 'Job', args: { topic: 'Salt', sourcePaths: paths, ...args } }] } })).content;
+    };
+    expect(await attach([math])).toContain('This plan is for Grade 8 Mathematics; the test is for Grade 7 Science.');
+    expect(await attach([math], 'make_slides', { subject: 'Science', gradeLevel: 'Grade 7' })).toContain('This plan is for Grade 8 Mathematics; the slides are for Grade 7 Science.');
+    expect(await attach([`${W}/${nameOf(2)}.docx`])).not.toContain('This plan is for');
+    const read = await attach([notes]);
+    expect(sent()).toContain('Salt dissolves in water');
+    expect(read).not.toMatch(/following[^.]*Reading notes|attached lesson plan|could not find the competencies/);
   });
   it('weeks of two terms: asked, nothing made', async () => {
     const res = await test(await home(await plans()), { topic: 'Atoms', items: 2 }, 'A test on Term 1 week 3 to Term 2 week 2');

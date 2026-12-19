@@ -155,7 +155,7 @@ const memoKey = (path) => clean(path).toLowerCase();
 const PROPOSAL_TTL_MS = 2 * 60 * 60 * 1000;
 
 async function memoEvents(path, ctx, report) {
-  const text = (await memoText(path, ctx, report)).slice(0, 14000);
+  const text = await memoText(path, ctx, report);
   if (clean(text).length < 20) throw new Error(`I could not read the words in ${fileName(path)}.`);
   report('Finding the dates and deadlines…');
   const today = isoDay();
@@ -166,7 +166,7 @@ async function memoEvents(path, ctx, report) {
       'Use ONLY dates written in the memo. A date range is its first day (say the range in the title). Skip the memo\'s own issue date and dates already past.',
       'Return ONLY JSON: {"events": [{"title": what happens, short (e.g. "Submit SF2 - Division memo 123"), "date": "YYYY-MM-DD", "time"?: "HH:MM" 24-hour only if the memo gives a time}]}.',
       '',
-      ctx.masker.mask(text),
+      ctx.masker.mask(text).slice(0, 14000),
     ].join('\n'),
     json: true,
     maxTokens: 1500,

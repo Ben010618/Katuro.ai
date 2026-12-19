@@ -10,7 +10,7 @@ import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
 import { LESSON_PLANS_DIR, MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
-import { folderClass, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
+import { folderClass, gradeIn, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { readRequest, weeksLabel } from '../teaching/requestWeeks.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
@@ -282,6 +282,15 @@ const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?log(?!istic)|daily lesson|
 export const isLessonName = (name) => LESSON_NAME.test(String(name || '').replace(/[_-]+/g, ' '));
 /** True for a lesson plan's file: by its name, or in 2. Lesson Plans (not a template). */
 export const isLessonFile = (path) => /\.(?:docx|pdf)$/i.test(path) && !isUnder(path, TEMPLATES_DIR) && (isLessonName(path.split('/').pop()) || isUnder(path, LESSON_PLANS_DIR));
+/** The class a lesson plan is for: by its name, its class folder, else its own "Grade Level" and "Learning Area" lines. → { grade, subject (key), subjectName }, each '' when not said */
+export function lessonClassOf(path, text = '') {
+  const parts = path.split('/');
+  const name = parts.pop().replace(/\.[^.]+$/, '').replace(/_+/g, ' ');
+  const folder = folderClass(parts.pop() || '') || {};
+  const line = (re) => (String(text || '').slice(0, 3000).match(re) || [])[1] || '';
+  const subjectName = subjectIn(name) || (folder.subject ? subjectIn(folder.subject) || folder.subject : '') || subjectIn(line(/(?:learning area|subject)\s*[:|\t]\s*([^\n|\t]+)/i));
+  return { grade: String(gradeIn(name) || folder.grade || gradeIn(line(/(grade level\s*[:|\t]\s*[^\n|\t]+)/i).replace(/level|[:|\t]/gi, ' ')) || ''), subject: subjectKey(subjectName), subjectName };
+}
 /** A lesson plan in short, by its file's name: "Term 1 Week 7", else the name. */
 export function lessonFileLabel(path) {
   const name = path.split('/').pop().replace(/\.[^.]+$/, '');

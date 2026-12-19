@@ -257,7 +257,9 @@ export const TEST_TOOLS = {
         json: true,
         maxTokens: Math.min(16000, 1500 + (total + counts.id) * 220 + counts.essay * 300),
       });
-      const checkAll = (raw) => {
+      const given = focus.length ? focus : lessonFocus;
+      const checkAll = (answer) => {
+        const raw = ctx.masker.respell(answer, given);
         const mc = validateTestJson(raw, { items: n, choices: k });
         const more = checkParts(raw, counts);
         const problems = [...(mc.ok ? [] : mc.problems), ...more.problems];
@@ -272,8 +274,9 @@ export const TEST_TOOLS = {
       const test = checked.test;
       const objective = objectiveItems(test.mc, test);
       // On a re-test, an item's skill is written as the teacher's skill (the learner log groups them).
-      const given = focus.length ? focus : lessonFocus;
-      if (given.length) for (const it of [...objective, ...test.id, ...test.essay]) it.skill = given.find((x) => x.toLowerCase() === it.skill.toLowerCase()) || it.skill;
+      // A learner's name in it may come back in another order: compared with the names hidden.
+      const sameSkill = (a, b) => a.toLowerCase() === b.toLowerCase() || ctx.masker.same(a, b);
+      if (given.length) for (const it of [...objective, ...test.id, ...test.essay]) it.skill = given.find((x) => sameSkill(x, it.skill)) || it.skill;
       const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
       const answerKey = objective.map((it) => it.answer);
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, Plus, Trash2, Pencil, RefreshCw, FileText, Presentation } from 'lucide-react';
-import { useDeskPick, workspaceIdOf } from '../../../store/deskStore';
+import { useDeskPick, useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { flattenFileTree, openInDefaultApp, readFileBytes } from '../../../services/localFileSystem';
 import { readDocument } from '../../../services/desk/readers/index';
 import { DEFAULT_SETTINGS, MAX_CLASSES, classProblems, className, clock, isoDay, addDays, noSchedule, weekday, lessonFor, periodsOn, toMin, weekLesson } from '../../../services/desk/teaching/teachingDay';
@@ -334,9 +334,10 @@ function LessonsTab() {
     setBusy(true);
     setNote('Reading your curriculum guide…');
     try {
-      const bytes = await readFileBytes(s.workspace?.handle, guidePath);
-      const parsed = await readDocument({ bytes, name: guidePath.split('/').pop() });
-      const res = await extractGuideSequence({ text: parsed.text, subject: cls.subject, grade: cls.grade, term });
+      const readParsed = async (p) => readDocument({ bytes: await readFileBytes(s.workspace?.handle, p), name: p.split('/').pop() });
+      const parsed = await readParsed(guidePath);
+      const { privacyMode, workspace } = useDeskStore.getState();
+      const res = await extractGuideSequence({ parsed, subject: cls.subject, grade: cls.grade, term, privacy: privacyMode !== false, files: flattenFileTree(workspace?.files || []), readParsed });
       if (!res.items.length) setNote('I could not find competencies for this class in that file. Check the file, or type the topics.');
       else {
         setSource('guide');

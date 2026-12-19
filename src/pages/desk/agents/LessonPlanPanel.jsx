@@ -40,14 +40,22 @@ function useCompetencyLibrary() {
     const { readDocument } = await import('../../../services/desk/readers/index');
     const { callDeskLLM } = await import('../../../services/desk/agent/llm');
     const { createNameMasker } = await import('../../../services/desk/agent/privacy');
+    const { hideKnownLearners } = await import('../../../services/desk/records/knownLearners');
+    const masker = createNameMasker({ enabled: useDeskStore.getState().privacyMode !== false });
+    const readFile = async (p, more) => readDocument({ bytes: await readFileBytes(handle, p), name: nameOf(p), ...more });
+    let hidden = null; // the learners of the class records, read only when a guide goes to the AI
     const { lib: next } = await syncLibrary({
       io: libraryIo(handle),
       files,
       force,
       prune: true,
-      masker: createNameMasker({ enabled: useDeskStore.getState().privacyMode !== false }),
-      readParsed: async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: nameOf(p), positions: true }),
-      llm: (opts) => callDeskLLM({ kind: 'task', ...opts }),
+      masker,
+      readParsed: (p) => readFile(p, { positions: true }),
+      llm: async (opts) => {
+        hidden ||= hideKnownLearners(masker, files, readFile);
+        await hidden;
+        return masker.guard(callDeskLLM)({ kind: 'task', ...opts });
+      },
       onRead: (p) => setBusy(nameOf(p)),
     });
     setLib(next);

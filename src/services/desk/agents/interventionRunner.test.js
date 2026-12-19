@@ -252,6 +252,14 @@ describe('the Intervention Teacher runs by itself', () => {
     const sent = JSON.stringify(llm.mock.calls[0][0]);
     expect(sent).not.toMatch(/Maria|Santos/);
     expect(sent).toMatch(/Re-test - Learner \d\d/);
+    // Also a learner of another class record, and an LRN.
+    const { ws: ws3, T: T3 } = await home();
+    const { buildClassRecordWorkbook } = await import('../generators/xlsxWriters');
+    ws3.handle.saveVirtualFile('6. Score Sheets/Grade 8 - Luna - Science.xlsx', await buildClassRecordWorkbook({ meta: { subject: 'Science' }, weights: { ww: 0.4, pt: 0.4, qa: 0.2 }, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, learners: [{ name: 'Abad, Lea M.', lrn: '136512340010', gender: 'F' }, { name: 'Uy, Ben', lrn: '136512340011', gender: 'M' }], withLrn: true }));
+    ws3.handle.saveVirtualFile(T3, JSON.stringify({ ...JSON.parse(await text(ws3, T3)), title: 'For LEA ABAD 136512340010' }));
+    const llm3 = vi.fn(async () => AI_REPLY);
+    await runnerFor(ws3, { llm: llm3 }).runner.runTest(T3);
+    expect(JSON.stringify(llm3.mock.calls[0][0])).not.toMatch(/Abad|1365/i);
     expect(await docText(ws, PLAN)).not.toMatch(/Learner \d\d with a buddy/);
     // Off: sent as it is (the teacher's choice).
     const { ws: ws2, T: T2 } = await home();

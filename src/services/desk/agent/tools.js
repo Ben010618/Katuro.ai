@@ -280,6 +280,9 @@ function allowedTextFor(ctx, ...parts) {
   return [ctx.teacher.facts, ...parts.map((p) => ctx.masker.unmask(String(p || '')))].join('\n');
 }
 
+/** A value the AI filled in is really in the teacher's words or files (a learner's name in any order). allowed: lower case, single spaces. */
+const statedIn = (v, allowed, ctx) => allowed.includes(v.toLowerCase().replace(/\s+/g, ' ')) || ctx.masker.mask(allowed).toLowerCase().includes(ctx.masker.mask(v).toLowerCase().replace(/\s+/g, ' '));
+
 export { needsInfo };
 
 function numberOr(v, fallback) {
@@ -542,7 +545,8 @@ export const TOOLS = {
         json: true,
         maxTokens: 12000,
       });
-      const checked = verifySpec(ctx.masker.unmask(raw), { allowedText: allowedTextFor(ctx, JSON.stringify(current.spec), instructions), knownNames: ctx.masker.names() });
+      // What was not changed keeps each name as the document has it.
+      const checked = verifySpec(ctx.masker.respell(ctx.masker.unmask(raw), current.spec), { allowedText: allowedTextFor(ctx, JSON.stringify(current.spec), instructions), knownNames: ctx.masker.names() });
       const spec = normalizeDocumentSpec({ ...checked.spec, header: current.spec.header });
       const fmts = formats || [...new Set((current.files || []).map((f) => f.format).filter((f) => ['docx', 'pdf'].includes(f)))];
       const files = await saveDocumentOutputs(spec, `${slug(spec.title)}_revised`, fmts.length ? fmts : ['docx'], ctx);
@@ -1176,13 +1180,9 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       if (fixTypos || String(instructions).trim()) {
         const office = await T.collectOffice(bytes, 'pptx');
         if (!office.items.length) throw needsInfo(`I found no text in ${fileName} to edit.`);
-        const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const P = await import('../generators/privacyCopy.js');
-        const nameRes = ctx.masker.names().sort((a, b) => b.length - a.length)
-          .map((n) => new RegExp(`(?<![\\p{L}])(?:${P.nameVariants(n).sort((a, b) => b.length - a.length).map(reEsc).join('|')})(?![\\p{L}])`, 'giu'));
         const tokenOf = new Map();
         const written = [];
-        const hide = (s) => nameRes.reduce((t, re) => t.replace(re, (m) => { if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); } return `⟪${tokenOf.get(m)}⟫`; }), s);
+        const hide = (s) => ctx.masker.replaceNames(s, (m) => { if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); } return `⟪${tokenOf.get(m)}⟫`; });
         const show = (s) => String(s).replace(/⟪(\d+)⟫/g, (t, k) => written[Number(k) - 1] ?? t);
         const list = office.items.map((it, i) => ({ i, where: E.slideLabel(it.part), text: hide(it.source) })).slice(0, 800);
         report('Reading the slides…');
@@ -1475,15 +1475,12 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       if (new Set(sources).size > 1500) throw needsInfo(`${fileName} has a lot of text (${new Set(sources).size} parts). Please split it into smaller files, or tell me which pages or sheets to translate.`);
 
       // Each learner name, exactly as written, → a ⟪n⟫ token the AI must keep; back word for word afterwards.
-      const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const nameRes = ctx.masker.names().sort((a, b) => b.length - a.length)
-        .map((n) => new RegExp(`(?<![\\p{L}])(?:${P.nameVariants(n).sort((a, b) => b.length - a.length).map(reEsc).join('|')})(?![\\p{L}])`, 'giu'));
       const tokenOf = new Map();
       const written = [];
-      const hide = (s) => nameRes.reduce((t, re) => t.replace(re, (m) => {
+      const hide = (s) => ctx.masker.replaceNames(s, (m) => {
         if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); }
         return `⟪${tokenOf.get(m)}⟫`;
-      }), s);
+      });
       const show = (s) => String(s).replace(/⟪(\d+)⟫/g, (t, k) => written[Number(k) - 1] ?? t);
       const keepList = (Array.isArray(keep) ? keep : [keep]).map((k) => String(k).trim()).filter(Boolean);
       const translateBatch = async (strings) => {
@@ -1833,17 +1830,17 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
         report('Reading your files for the missing details…');
         const { text, visionParts } = sourcePaths.length ? await gatherSourceText(sourcePaths, ctx) : { text: '', visionParts: [] };
         const labels = open.map((f) => f.label);
-        const ans = ctx.masker.unmask(await ctx.llm({
+        const ans = ctx.masker.respell(ctx.masker.unmask(await ctx.llm({
           system: ctx.docPersona,
           ...(visionParts.length ? { parts: visionParts } : {}),
           prompt: `Fill these blanks of a school form. Return ONLY a JSON object whose keys are exactly: ${JSON.stringify(labels)}. Each value is a short plain string copied from the teacher's instructions or the source files. Use "" when the value is not stated there; never guess or make one up.\nTeacher's instructions: ${ctx.masker.mask(String(instructions || ''))}${text ? `\n\nSource files:\n${text}` : ''}`,
           json: true,
           maxTokens: 1500,
-        })) || {};
+        })), labels) || {};
         const allowed = allowedTextFor(ctx, instructions, text).toLowerCase().replace(/\s+/g, ' ');
         for (const f of open) {
           const v = String(ans?.[f.label] ?? '').trim();
-          if (v && allowed.includes(v.toLowerCase().replace(/\s+/g, ' '))) { filled[f.id] = v; from[f.id] = 'your files'; } else if (v && visionParts.length) { filled[f.id] = v; from[f.id] = 'a photo/scan (please check)'; }
+          if (v && statedIn(v, allowed, ctx)) { filled[f.id] = v; from[f.id] = 'your files'; } else if (v && visionParts.length) { filled[f.id] = v; from[f.id] = 'a photo/scan (please check)'; }
         }
       }
       const blank = fields.filter((f) => !filled[f.id]);
@@ -1902,12 +1899,12 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
           json: true,
           maxTokens: 1500,
         });
-        const ans = ctx.masker.unmask(raw) || {};
+        const ans = ctx.masker.respell(ctx.masker.unmask(raw), labels) || {};
         const allowed = allowedTextFor(ctx, instructions, text).toLowerCase().replace(/\s+/g, ' ');
         for (const f of open) {
           const v = String(ans?.[f.label] ?? '').trim();
           // Keep only values that really appear in what the teacher gave (text can be checked; a photo cannot).
-          if (v && allowed.includes(v.toLowerCase().replace(/\s+/g, ' '))) { filled[f.id] = v; from[f.id] = 'your files'; } else if (v && visionParts.length) { filled[f.id] = v; from[f.id] = 'a photo/scan (please check)'; }
+          if (v && statedIn(v, allowed, ctx)) { filled[f.id] = v; from[f.id] = 'your files'; } else if (v && visionParts.length) { filled[f.id] = v; from[f.id] = 'a photo/scan (please check)'; }
         }
       }
       const blank = fields.filter((f) => !filled[f.id]);
@@ -2112,12 +2109,12 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       if (!tags.length) throw new Error(`${templatePath} has no {{placeholders}}. Add tags like {{name}} or {{date}} in Word where values should go.`);
       const { text } = await gatherSourceText(sourcePaths, ctx, { total: 20000 });
       report(`Filling ${tags.length} field(s)…`);
-      const values = ctx.masker.unmask(await ctx.llm({
+      const values = ctx.masker.respell(await ctx.llm({
         system: ctx.docPersona,
         prompt: `Fill these Word template fields. Return ONLY a JSON object whose keys are exactly: ${JSON.stringify(tags)}. Values are plain strings (use "" if unknown).\nTeacher's instructions: ${ctx.masker.mask(instructions)}\nTeacher: ${ctx.teacher.fullName || ''}; School: ${ctx.teacher.school || ''}; Today: ${new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}${text ? `\n\nSource files:\n${text}` : ''}`,
         json: true,
         maxTokens: 3000,
-      }));
+      }), tags);
       const base = templatePath.split('/').pop().replace(/\.[^.]+$/, '');
       const file = await ctx.saveOutput(`${base} (filled).docx`, await fillDocxTemplate(templateBytes, values), 'docx');
       const spec = normalizeSheetSpec({ title: `Filled fields — ${file.name}`, sheets: [{ name: 'Fields', columns: [{ header: 'Field' }, { header: 'Value' }], rows: tags.map((t) => [t, String(values?.[t] ?? '')]) }] });

@@ -72,7 +72,8 @@ export function createInterventionRunner({
   const readText = async (p) => new TextDecoder().decode(await readFileBytes(handle, p));
   const readIf = async (p) => ((await fileExists(handle, p)) ? readText(p) : '');
   const modified = new Map(); // path → when it was saved last
-  const allPaths = async () => flattenFileTree(await readDirectoryRecursively(handle)).filter((f) => f.kind !== 'directory')
+  let listed = []; // the folder's files, as last listed
+  const allPaths = async () => (listed = flattenFileTree(await readDirectoryRecursively(handle)).filter((f) => f.kind !== 'directory'))
     .map((f) => { modified.set(f.path, Number(f.lastModified) || 0); return f.path; });
   const waiting = new Map(); // testPath → timer
   let queue = Promise.resolve();
@@ -136,26 +137,15 @@ export function createInterventionRunner({
     return out;
   }
 
-  /** The learners' names the masker hides: the test's own and its class record's (when it can be read). */
-  async function learnerNames(quiz) {
-    const names = (quiz.learners || []).map((l) => l.name);
-    if (!quiz.recordPath) return names;
-    try {
-      const [{ readDocument }, { readClassRecord }] = await Promise.all([import('../readers/index.js'), import('../records/recordSheet.js')]);
-      const rec = readClassRecord(await readDocument({ bytes: await readFileBytes(handle, quiz.recordPath), name: quiz.recordPath.split('/').pop() }));
-      return [...names, ...(rec.learners || []).map((l) => l.name)];
-    } catch {
-      return names;
-    }
-  }
-
   /** The AI part, masked like the chat's tools. → the cleaned Map, or null (no answer, or no competency answered) */
   async function askAi({ quiz, result, lessons, weak }) {
-    const { createNameMasker } = await import('../agent/privacy.js');
+    const [{ createNameMasker }, { hideKnownLearners }, { readDocument }] = await Promise.all([import('../agent/privacy.js'), import('../records/knownLearners.js'), import('../readers/index.js')]);
     const masker = createNameMasker({ enabled: privacy() });
-    masker.addNames(await learnerNames(quiz));
+    // The learners of the test and of every class record (the test's own names are enough when a record cannot be read).
+    masker.addNames((quiz.learners || []).map((l) => l.name));
+    await hideKnownLearners(masker, listed, async (p) => readDocument({ bytes: await readFileBytes(handle, p), name: p.split('/').pop() }));
     try {
-      const reply = masker.unmask(await llm(aiRequest({ quiz, result, lessons, threshold, mask: (x) => masker.mask(x) })));
+      const reply = masker.respell(await masker.guard(llm)(aiRequest({ quiz, result, lessons, threshold, mask: masker.mask })), weak.map((g) => g.skill));
       const ai = cleanAiPlan(reply, weak.map((g) => g.skill));
       return ai.size ? ai : null;
     } catch (err) {

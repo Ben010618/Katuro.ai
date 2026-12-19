@@ -110,6 +110,17 @@ function pickTable(data, preferPurpose, map = null) {
   return tables.find((t) => t.purpose === preferPurpose) || [...tables].sort((a, b) => b.learners.length - a.learners.length)[0];
 }
 
+/** The texts of a mapped file. → { all: [text], one(edit) → the text it changes, or '' } */
+function mapTexts(map) {
+  const at = new Map();
+  for (const s of map.sheets || []) for (const [k, c] of Object.entries(s.cells || {})) at.set(`${s.name}!${k}`, String(c?.text ?? c?.v ?? ''));
+  for (const b of map.blocks || []) {
+    if (b.text) at.set(b.id, String(b.text));
+    for (const c of (b.rows || []).flat()) if (c?.text) at.set(c.id, String(c.text));
+  }
+  return { all: [...at.values()], one: (e) => at.get(e?.id || `${e?.sheet}!${e?.cell}`) || '' };
+}
+
 /** Asks the AI to pair the columns the code could not pair (by header meaning). */
 async function aiColumnMapping(sourceTable, targetTable, instructions, ctx) {
   const { unmappedSource } = mapColumns(sourceTable, targetTable);
@@ -538,7 +549,7 @@ export const UNDERSTAND_TOOLS = {
         system: `${ctx.docPersona}\nYou edit school documents surgically: change only what the teacher asked, nothing else.`,
         prompt: `Return ONLY JSON {"edits": [...], "note": string}.
 ${isX ? 'Each edit: {"sheet": string, "cell": "F12", "value": number|string|null}. Numbers as JSON numbers. Do not write into cells that contain formulas.' : 'Each edit: {"id": "p3" | "t0.r5.c2", "text": string} to replace a paragraph/cell text, or {"find": string, "replace": string} to change words wherever they appear.'}
-Use only addresses from the map. Keep learner codes like "Learner 01" exactly as written.
+Use only addresses from the map. Keep learner codes like "Learner NN" exactly as written.
 Teacher's request: ${ctx.masker.mask(instructions)}
 
 Document map:
@@ -547,7 +558,9 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 150, maxChars: 30000 }))
         maxTokens: 6000,
         temperature: 0.1,
       });
-      const edits = ctx.masker.unmask(Array.isArray(raw?.edits) ? raw.edits : []).filter((e) => e && (isX ? e.sheet && /^[A-Z]{1,3}\d+$/.test(String(e.cell)) : e.id || e.find));
+      // A learner's name is written as this file has it (in the edited paragraph, else anywhere), so "find" finds it.
+      const { one, all } = mapTexts(map);
+      const edits = ctx.masker.unmask(Array.isArray(raw?.edits) ? raw.edits : []).map((e) => ctx.masker.respell(ctx.masker.respell(e, all), one(e) ? [one(e)] : [])).filter((e) => e && (isX ? e.sheet && /^[A-Z]{1,3}\d+$/.test(String(e.cell)) : e.id || e.find));
       if (!edits.length) throw new Error(raw?.note ? `No changes made: ${ctx.masker.unmask(raw.note)}` : 'I could not find what to change. Could you say it more specifically?');
       const changes = edits.map((e) => {
         if (isX) {

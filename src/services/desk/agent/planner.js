@@ -112,7 +112,7 @@ export function buildPlannerPrompt({ prompt, workspaceName, fileIndex, attachedP
     attachedPaths.length ? `Attached files: ${attachedPaths.join(', ')}` : '',
     activePath ? `Active file (selected in explorer): ${activePath}` : '',
     activeArtifact ? `Open in Canvas: "${activeArtifact.title}" (${activeArtifact.type})` : '',
-    privacyOn ? 'Learner names in file contents are replaced with codes like "Learner 01" for privacy; keep using the codes.' : '',
+    privacyOn ? 'Learner names in file contents are replaced with codes like "Learner NN" for privacy; keep using the codes.' : '',
     knowledge ? `\n${knowledge}` : '',
     answeringQuestion ? '\nYour previous reply asked the teacher a question. Their message below answers it: combine it with their earlier request (see the conversation) instead of starting over.' : '',
     `\nTeacher's message: ${prompt}`,

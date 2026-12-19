@@ -3,6 +3,7 @@
  * the AI as if it were a curriculum guide.
  */
 import { learnersFromRows } from '../generators/privacyCopy.js';
+import { readClassRecord } from './recordSheet.js';
 import { classRecordOfParsed } from './recordDetect.js';
 import { isCompetency } from '../teaching/competencyPlaces.js';
 
@@ -24,6 +25,33 @@ const SAID = /\b(?:needs?|absent|absences|late|tardy|below|above|meets?|met|did 
 const POSITION = /^(?:writer|author|reviewer|editor|illustrator|layout|consultant|teacher|master teacher|head|principal|supervisor|director|chief|EPS|SEPS)\b/i; // the guide's own makers
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+const LEARNER_HEAD = /learner|student|pupil|pangalan|mag-?aaral/i;
+const THINGS_HEAD = /material|activit|output|task|response|role|outcome|resource|gawain|needs/i;
+const NOT_PEOPLE = /\b(?:scores?|total|average|mean|highest|lowest|possible|rating|items?|male|female|class|section)\b/i;
+const rosters = new WeakMap(); // parsed file → its names (a file is read once)
+
+/**
+ * The learners named in a file's own tables and lists (a class record, a class list, "1. Dela Cruz, Juan P."), to hide
+ * from the AI. Only what is clearly a list of learners: a table of parts of a cell is not one. → ["Dela Cruz, Juan P.", …]
+ */
+export function rosterNames(parsed) {
+  if (!parsed || typeof parsed !== 'object') return [];
+  if (rosters.has(parsed)) return rosters.get(parsed);
+  const names = new Set((parsed.sheets?.length ? readClassRecord(parsed).learners || [] : []).map((l) => l.name));
+  for (const rows of [...(parsed.tables || []).map((t) => (Array.isArray(t) ? t : t?.rows || [])), ...(parsed.sheets || []).map((s) => s?.rows || [])]) {
+    const { learners, header, columns } = learnersFromRows(rows);
+    const heads = (rows[header] || []).map(clean);
+    const head = clean(heads[columns.name >= 0 ? columns.name : columns.last]);
+    const people = learners.filter((l) => (l.lrn || isPerson(l.name)) && !NOT_PEOPLE.test(l.name));
+    if (people.some((l) => l.lrn) || (columns.last >= 0 && columns.first >= 0) || (LEARNER_HEAD.test(head) && !THINGS_HEAD.test(head)) || people.filter((l) => l.name.includes(',')).length * 2 > people.length) people.forEach((l) => names.add(l.name));
+  }
+  const lines = String(parsed.text || '').split('\n').map((l) => (l.length < 160 ? clean(l).match(NAME_LINE)?.[1] : '')).filter(Boolean);
+  if (lines.length >= 3) lines.forEach((n) => names.add(n));
+  const out = [...names].filter(Boolean);
+  rosters.set(parsed, out);
+  return out;
+}
 
 /** → { isList: a class list, class record or anything with learners' LRNs, names: ["Dela Cruz, Juan", …] (to mask) } */
 export function learnersInFile(parsed, name = '') {

@@ -125,7 +125,7 @@ export const INTERVENTION_TOOLS = {
           json: true,
           maxTokens: 1500 + groups.length * 250,
         });
-        activities = cleanActivities(ctx.masker.unmask(raw), groups.map((g) => g.skill));
+        activities = cleanActivities(ctx.masker.respell(ctx.masker.unmask(raw), groups.map((g) => g.skill)), groups.map((g) => g.skill));
       } catch (err) {
         console.warn('Intervention activities were not written by the AI:', err);
       }

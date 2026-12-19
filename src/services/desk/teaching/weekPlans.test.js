@@ -308,6 +308,9 @@ describe('a shared row, and the queue', () => {
     expect(rows).toHaveLength(15);
     const times = [best(() => planWeek(classes, JUL13, c)), best(() => madeRows(rows, c))];
     if (globalThis.process?.env.KT_TIMES) console.log('planWeek ms', times, 'first', first);
-    expect(times[0]).toBeLessThan(100); // about 25 ms here; was 245
+    // Against plain work of the same kind on this computer now (a busy one is slower at both): about 0.8 of it; was 5.
+    const plain = best(() => { const m = new Map(); for (let i = 0; i < 60000; i += 1) m.set(`Lesson Plan ${i}`.toLowerCase().replace(/\W+/g, ' '), i); return m; });
+    if (globalThis.process?.env.KT_TIMES) console.log('plain work ms', plain);
+    expect(times[0]).toBeLessThan(Math.max(100, plain * 4));
   });
 });

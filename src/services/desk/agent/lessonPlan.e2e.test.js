@@ -10,6 +10,7 @@ import { useDeskStore } from '../../../store/deskStore';
 import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem';
 import { Document, Packer, Paragraph } from 'docx';
 import { buildDocx } from '../generators/docxFromSpec';
+import { buildClassRecordWorkbook } from '../generators/xlsxWriters';
 import { buildMap } from '../docmap/index';
 import { readDocument } from '../readers/index';
 import { lessonFromParsed, lessonSkills } from '../agents/lessonHandoff';
@@ -182,6 +183,25 @@ describe('the teacher\'s own template', () => {
     const again = promptOf(callGeminiProxy.mock.calls[1]);
     expect(again).toMatch(/took out or renamed these headings[^.]*Follow-up of Learner \d\d/);
     expect(again).not.toMatch(/Juan Miguel/);
+  });
+
+  it('the learners of the class records are hidden in the sources, the instructions and their file names', async () => {
+    const ws = await home();
+    const notes = '1. Learning Materials/Notes on Juan Dela Cruz.docx';
+    ws.handle.saveVirtualFile('6. Score Sheets/Grade 7 - Rizal - Science.xlsx', await buildClassRecordWorkbook({
+      meta: { subject: 'Science' }, weights: { ww: 0.4, pt: 0.4, qa: 0.2 }, hps: { ww: Array(10).fill(null), pt: Array(10).fill(null), qa: [null] }, withLrn: true,
+      learners: [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' }, { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' }],
+    }));
+    ws.handle.saveVirtualFile(notes, await buildDocx({ title: 'Notes', blocks: [{ type: 'paragraph', text: 'JUAN DELA CRUZ (136512340001) and Maria Santos work with salt.' }] }));
+    ws.files = ws.handle.getFiles();
+    for (const more of [{}, { templatePath: TEMPLATE }]) {
+      callGeminiProxy.mockReset();
+      callGeminiProxy.mockResolvedValue(answer({ lessonName: 'Salt', sessions: [session(1), session(2)], ops: [{ id: 't0.r2.c1', text: 'New' }] }));
+      await run(ws, { ...ARGS, ...more, sourcePaths: [notes], instructions: 'Help Santos, Maria L.' });
+      const sent = promptOf(callGeminiProxy.mock.calls[0]);
+      expect(sent).toContain('work with salt');
+      expect(sent).not.toMatch(/dela cruz|maria|136512/i);
+    }
   });
 
   it('a line that may be an old competency stays as it is, and the teacher is told', async () => {

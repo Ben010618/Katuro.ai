@@ -8,7 +8,6 @@
  * make_week_plans: the same for every class of My classes, in the assistant's queue (the panel's "Make all lesson plans").
  */
 import { needsInfo } from './needsInfo.js';
-import { createNameMasker } from './privacy.js';
 import { GROUNDING_RULES, extractCodes, verifySpec } from './grounding.js';
 import { documentArtifact, gatherSourceText, headerFor, saveDocumentOutputs, teacherSignatures } from './tools.js';
 import { UNDERSTAND_TOOLS } from './understandTools.js';
@@ -61,7 +60,7 @@ async function competenciesFor(want, ctx, report) {
       files,
       readParsed: async (p) => readDocument({ bytes: await ctx.readBytes(p), name: fileNameOf(p), positions: true }),
       llm: ctx.llm,
-      masker: createNameMasker({ enabled: ctx.masker.enabled }),
+      masker: ctx.masker,
       onRead: (p) => report(`Reading ${fileNameOf(p)}…`),
     });
     picked = pickCompetencies(lib, want, files);

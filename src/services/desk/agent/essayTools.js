@@ -118,7 +118,7 @@ async function chooseRubric({ criteria, rubricPath }, ctx, report) {
     const visionParts = parsed?.needsVision && parsed.vision ? await visionPartsFor(parsed, () => ctx.readBytes(rubricPath)) : [];
     const raw = await ctx.llm({
       system: `You read a teacher's essay rubric. ${GROUNDING_RULES}`,
-      prompt: `Return ONLY JSON: {"criteria": [{"name": string, "points": number (the highest score for it), "description": string (what full marks look like)}]} with the rubric's own criteria and points, nothing added.\n\n${ctx.masker.mask(String(parsed?.text || '').slice(0, 8000))}`,
+      prompt: `Return ONLY JSON: {"criteria": [{"name": string, "points": number (the highest score for it), "description": string (what full marks look like)}]} with the rubric's own criteria and points, nothing added.\n\n${ctx.masker.mask(String(parsed?.text || '')).slice(0, 8000)}`,
       parts: visionParts,
       json: true,
       maxTokens: 1500,
@@ -143,7 +143,7 @@ async function scoreEssay(path, { rubric, question, gradeLevel }, ctx) {
       'Rubric:',
       ...rubric.map((c) => `- ${c.name} (0 to ${c.points} points)${c.description ? `: ${c.description}` : ''}`),
       `\nReturn ONLY JSON: {"scores": [{"criterion": the criterion name exactly as above, "score": number (whole or .5), "reason": one short sentence quoting or pointing to the essay}], "feedback": 2 short sentences to the learner (one strength, one thing to improve), "unreadable": true only if the essay cannot be read}.`,
-      visionParts.length ? '\nThe essay is in the attached photo/scan.' : `\nThe essay:\n${ctx.masker.mask(text.slice(0, 12000))}`,
+      visionParts.length ? '\nThe essay is in the attached photo/scan.' : `\nThe essay:\n${ctx.masker.mask(text).slice(0, 12000)}`,
     ].filter(Boolean).join('\n'),
     parts: visionParts,
     json: true,
