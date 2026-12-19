@@ -18,7 +18,7 @@
  */
 import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
 import { LESSON_PLANS_DIR, isUnder } from '../katuroFolders.js';
-import { addDays, classDay, clock, lessonFor, mondayOf } from './teachingDay.js';
+import { addDays, classDay, className, clock, lessonFor, mondayOf, weekday } from './teachingDay.js';
 import { gradeKey, gradeLabel, subjectKey } from './learningAreas.js';
 import { competencyLine, confirmedFor, pickCompetencies, textKey, waitsForReview } from './competencyLibrary.js';
 
@@ -199,6 +199,19 @@ export function planWeek(classes, monday, ctx) {
   }
   return all.sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status));
 }
+
+/** The week's rows from what KaTuroDesk has saved (deskStore's state) and the confirmed library: the panel and the chat show the same. wsId: the open folder's. */
+export const weekRows = (s, monday, { lib, files, wsId }) => planWeek(s.myClasses, monday, {
+  lib, files, log: s.teachingLog, sequences: s.lessonSequences, classPace: s.classPace,
+  prepared: Object.fromEntries(Object.entries(s.preparedLessons || {}).filter(([, r]) => r.workspaceId === wsId)),
+  running: { ...Object.fromEntries((s.weekRun?.queued || []).map((k) => [k, 'queued'])), ...(s.weekRun?.now ? { [s.weekRun.now]: 'making' } : {}) },
+});
+/** What a class needs from the teacher first, in short. */
+export const NEEDS = { choose: 'Please choose', strand: 'Which strand?', set_weeks: 'Set the weeks once', which_week: 'Which week is it?', waiting: 'Confirm its guide', past: 'Guide finished', no_guide: 'No guide yet', no_classes: 'No classes this week' };
+/** The Monday of the week to plan: on Saturday and Sunday, the week that comes. */
+export const weekToPlan = (today) => ([0, 6].includes(weekday(today)) ? addDays(mondayOf(today), 7) : mondayOf(today));
+/** A row's class in words: "Science 7 · Rizal, Mabini". */
+export const rowTitle = (row) => [className({ subject: row.subject, grade: row.grade }), row.classes.map((p) => p.cls.section).filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 
 /** The rows "Make all lesson plans" makes: not made yet, failed, or changed since. */
 export const toMake = (rows) => rows.filter((r) => r.status === 'plan' && ['none', 'failed', 'changed'].includes(r.made));

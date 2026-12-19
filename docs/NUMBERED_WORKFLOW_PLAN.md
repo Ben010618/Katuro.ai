@@ -372,6 +372,24 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      test look there), and the file name carries the class the way a test's name does.
    - **Tests.** `data.lesson` hands over exactly the confirmed competencies, and the file gives the same ones when
      it is read later (several in one cell are "• " lines), so a test's skills and the interventions match them.
-   - **Future.** One library, looked up by subject + grade + term + week; nothing is linked to a class, a section's
-     pace or a multigrade class. A full design for teachers with several subjects, grades and sections will be
-     proposed after 1.35.0. It can build on this: every competency already has its own subject and grade.
+   - **Several classes.** One library, looked up by subject + grade + term + week. Phase 9 links it to the classes.
+
+9. **Phase 9: teachers with several subjects, grades and sections.** My classes is the one list; nothing new to set up.
+   - **The week rule** (`teaching/weekPlans.js`, code only). Week 1 is the first week of the term's lessons in which the
+     class meets. A holiday shortens a week, it never moves the guide. Meetings marked "Not finished" or "No class" add
+     up: a full week of them holds the class back one week. "Stay on Week 3" / "Go to Week 5" sets it from that Monday on.
+     A class with no schedule counts Monday to Friday less the holidays. Outside a known school calendar, or with a guide in quarters, the
+     teacher says the week once. All of it is kept per class (`classPace`), and only while its subject and grade stay the same.
+   - **A guide that names no weeks.** The teacher sets the weeks once for its subject, grade and term (a suggestion in the guide's
+     order, never used before it is saved).
+   - **This week's lesson plans** (Lesson Plan Maker, `agents/WeekPlans.jsx`, loaded when opened). One row per lesson plan:
+     classes of one subject and grade with the same competencies and sessions share it; a section that is behind has
+     its own. A row with something missing says what. The teacher's own lesson list (My classes) wins over the guide.
+   - **Make all.** The assistant's own queue (`assistantEngine.startWeekPlans`): one at a time, never while the teacher's own request runs,
+     Stop, paused with no internet, and nothing starts by itself. After a restart only the missing ones are offered.
+     A lesson plan the teacher has is never overwritten: made again, it is a new file.
+   - **In the chat.** `make_week_plans { week: "this" | "next" }`: "make the lesson plans for all my classes next week", in English
+     or Filipino, needs no planner call. It starts the same queue and lists what it makes and what needs the teacher.
+   - **Handed on.** Slides and tests take the lesson plan of their own class and week (the file's name carries both). All its
+     competencies go to the test (up to 12), and the interventions read the class's own lesson plans first.
+     A class finds its folder by subject, not spelling. At most 30 classes: the 31st is refused with a message.

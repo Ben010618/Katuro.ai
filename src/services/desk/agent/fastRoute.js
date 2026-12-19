@@ -9,6 +9,7 @@
 
 import { getPersona } from '../personas.js';
 import { scheduleQuestion } from './scheduleQuestion.js';
+import { gradeIn, subjectIn } from '../teaching/learningAreas.js';
 
 const SHEET = /\.(xlsx|xlsm|xls|csv|tsv)$/i;
 const PDF = /\.pdf$/i;
@@ -51,6 +52,23 @@ const INTENTS = [
   { route: 'understand', test: /^(what('?s| is) (this|in this|inside)|ano (ito|ang laman)|read this|basahin)/i },
 ];
 
+/**
+ * "Make the lesson plans for all my classes next week" (English or Filipino) → { week?: 'this' | 'next' }, or null when
+ * it is anything else: one class or subject, a DLL, slides or a test too, another week.
+ */
+export function weekPlansAsked(text) {
+  const t = String(text || '').toLowerCase();
+  if (t.length > 140 || !/\b(lesson\s*plans?|banghay[\s-]*aralin)\b/.test(t)) return null;
+  if (!/\b(make|create|prepare|write|generate|do|gawin|gawan|gumawa|igawa|gawa|ihanda|maghanda)\b/.test(t)) return null;
+  if (!/\b(all|every|each|lahat|bawat)\b/.test(t)) return null;
+  if (/\b(don'?t|do not|not|huwag|wag|stop|how|paano|why|bakit|dll|dlp|daily|slides?|power\s*points?|presentations?|tests?|quiz(zes)?|exams?|pagsusulit|templates?|about|tungkol|except|maliban|month|quarter|term|buwan|today|tomorrow|ngayong araw|bukas|last week|nakaraang linggo)\b/.test(t)) return null;
+  if (/\b(weeks?|linggo)\s*\d|\b\d+\s*(weeks?|na linggo)\b/.test(t) || gradeIn(t) || /\b(grades?|baitang)\s*\d/.test(t) || subjectIn(t)) return null;
+  const next = /\b(next week|susunod na linggo|darating na linggo|sunod na linggo)\b/.test(t);
+  const now = /\b(this week|ngayong linggo|linggong ito)\b/.test(t);
+  if (next && now) return null;
+  return next ? { week: 'next' } : now ? { week: 'this' } : {};
+}
+
 function ack(persona, teacher, what) {
   return getPersona(persona).ack(teacher, what);
 }
@@ -69,6 +87,11 @@ export function fastRoute({ prompt, attachedPaths = [], activePath = null, perso
   // "What's my schedule tomorrow?" is answered from the teacher's own data (no folder needed).
   const sched = scheduleQuestion(text, now);
   if (sched) return { reply: '', tasks: [{ id: 't1', tool: 'my_schedule', args: sched, label: 'My schedule', dependsOn: [] }] };
+
+  if (!attachedPaths.length) {
+    const week = weekPlansAsked(text);
+    if (week) return { reply: '', tasks: [{ id: 't1', tool: 'make_week_plans', args: week, label: "The week's lesson plans", dependsOn: [] }] };
+  }
 
   const quick = QUICK_PROMPTS.find((q) => q.prompt === text);
   let route = quick?.route || null;

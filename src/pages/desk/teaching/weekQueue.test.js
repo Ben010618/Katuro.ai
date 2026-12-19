@@ -111,6 +111,23 @@ describe('make all lesson plans', () => {
     expect(Object.keys((await JSZip.loadAsync(await readFileBytes(ws.handle, paths()[3]))).files).some((n) => /media\/.+\.png/.test(n))).toBe(true); // the e-signature
   });
 
+  it('from the chat, with no planner: says what it makes and what needs the teacher, then makes them', async () => {
+    const { runDeskAgentTurn } = await import('../../../services/desk/agent/deskAgent');
+    const ask = (prompt) => runDeskAgentTurn({ prompt, workspace: { ...st().workspace, files: disk.getFiles() }, user: { uid: 'u1' }, profile: {}, ruleCards: [] });
+    const r = await ask('Make the lesson plans for all my classes next week');
+    expect(r.content).toMatch(/4 lesson plans to make for the week of July 13/);
+    expect(r.content).toMatch(/- Science 7 · Rizal, Mabini: Term 1 Week 5, 1 competency/);
+    expect(r.content).toMatch(/need you first[^]*- AP 9 · Molave: No guide yet/);
+    await until(() => st().weekRun?.finished);
+    expect(paths()).toHaveLength(4);
+    expect(callGeminiProxy).toHaveBeenCalledTimes(4);
+    const again = await ask('Make the lesson plans for all my classes next week');
+    expect(again.content).toMatch(/^Already made:[^]*nothing new to make/);
+    expect(callGeminiProxy).toHaveBeenCalledTimes(4);
+    useDeskStore.setState({ myClasses: [] });
+    expect((await ask('Make all my lesson plans')).content).toMatch(/Add them in My classes first/);
+  });
+
   it('Stop finishes the one being made and drops the rest; after a restart only the missing ones are made', async () => {
     let free;
     const write = callGeminiProxy.getMockImplementation();

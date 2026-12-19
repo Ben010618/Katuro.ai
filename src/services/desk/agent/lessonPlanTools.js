@@ -5,6 +5,7 @@
  * library, teaching/competencyLibrary.js) → an ILAW lesson plan, or a copy of the teacher's own template, with the
  * teacher's details and e-signature. Code puts the competencies and codes in, word for word; the AI writes only the
  * lesson around them. No confirmed competency → it stops and says what to add; nothing is invented.
+ * make_week_plans: the same for every class of My classes, in the assistant's queue (the panel's "Make all lesson plans").
  */
 import { needsInfo } from './needsInfo.js';
 import { createNameMasker } from './privacy.js';
@@ -15,7 +16,9 @@ import { normalizeDocumentSpec } from '../docSpec.js';
 import { skillLabel } from '../agents/lessonHandoff.js';
 import { readDocument } from '../readers/index.js';
 import { gradeLabel, periodLabel, weeksIn } from '../teaching/learningAreas.js';
-import { lessonPlanName } from '../teaching/weekPlans.js';
+import { NEEDS, lessonPlanName, rowTitle, toMake, weekJob, weekRows, weekToPlan } from '../teaching/weekPlans.js';
+import { addDays, isoDay, mondayOf } from '../teaching/teachingDay.js';
+import { useDeskStore, workspaceIdOf } from '../../../store/deskStore.js';
 import { keptLines, missingHeadings, otherLines, ownPlaces, placesIn, removedLines, wrongPlaces } from '../teaching/competencyPlaces.js';
 import { competencyLine, loadLibrary, pickCompetencies, syncLibrary, textKey } from '../teaching/competencyLibrary.js';
 
@@ -32,10 +35,12 @@ const mapText = (v, fn) => {
   return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapText(x, fn)])) : v;
 };
 
+const libraryOf = (ctx) => ({ exists: ctx.exists, readText: async (p) => new TextDecoder().decode(await ctx.readBytes(p)), writeText: (p, t) => ctx.writeData(p, t) });
+
 /** The confirmed competencies for the week, or the question that stops the job. */
 async function competenciesFor(want, ctx, report) {
   const files = ctx.allFiles();
-  const io = { exists: ctx.exists, readText: async (p) => new TextDecoder().decode(await ctx.readBytes(p)), writeText: (p, t) => ctx.writeData(p, t) };
+  const io = libraryOf(ctx);
   const cls = `${want.subject} ${want.gradeLevel.replace('Grade ', '')}`;
   let picked = pickCompetencies(await loadLibrary(io), want, files);
   if (picked.status === 'none') {
@@ -306,6 +311,42 @@ export const LESSON_PLAN_TOOLS = {
         artifacts: made.artifacts,
         // The confirmed competencies themselves, so the test's skills (and the interventions) are exactly these.
         data: { lesson: { title: name, subject: want.subject, gradeLevel: want.gradeLevel, path: made.files[0].path, competencies: items.map((c) => skillLabel(c.text)), objectives: made.objectives.map(skillLabel).filter(Boolean) } },
+      };
+    },
+  },
+  make_week_plans: {
+    label: "Make the week's lesson plans",
+    description: 'The Lesson Plan Maker for ALL the classes in My classes at once: the week\'s lesson plan of every class ("make the lesson plans for all my classes next week"). It makes them one at a time in the background, from the confirmed guides; classes with the same competencies share one. Not for one class (make_lesson_plan).',
+    args: '{ "week"?: "this" | "next" (only as the teacher said) }',
+    async run({ week } = {}, ctx) {
+      const s = useDeskStore.getState();
+      if (!s.myClasses.length) throw needsInfo('Which classes do you teach? Add them in My classes first (subject, grade, section and schedule), then ask me again.');
+      const today = isoDay();
+      const monday = week === 'next' ? addDays(mondayOf(today), 7) : week === 'this' ? mondayOf(today) : weekToPlan(today);
+      const rows = weekRows(s, monday, { lib: await loadLibrary(libraryOf(ctx)), files: ctx.allFiles(), wsId: workspaceIdOf(s.workspace) });
+      const todo = toMake(rows);
+      const busy = s.weekRun && !s.weekRun.finished;
+      if (todo.length || busy) {
+        const { startWeekPlans } = await import('../../../pages/desk/teaching/assistantEngine.js'); // it runs this agent: not loaded with it
+        startWeekPlans(todo.map(weekJob));
+      }
+      const line = (r) => `- ${rowTitle(r)}: ${r.status === 'plan' ? `${r.term} Week ${r.week}, ${r.items.length} competenc${r.items.length === 1 ? 'y' : 'ies'}` : NEEDS[r.status]}`;
+      const part = (title, list_) => (list_.length ? `${title}\n${list_.map(line).join('\n')}` : '');
+      const of = new Date(`${monday}T12:00:00`).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' });
+      const waiting = rows.filter((r) => r.made === 'making' || r.made === 'queued');
+      const ready = rows.filter((r) => r.made === 'ready');
+      const off = rows.filter((r) => r.status === 'no_classes');
+      const blocked = rows.filter((r) => r.status !== 'plan' && r.status !== 'no_classes');
+      return {
+        summary: todo.length ? `${todo.length} lesson plan${todo.length === 1 ? '' : 's'} to make for the week of ${of}` : `nothing new to make for the week of ${of}`,
+        reply: [
+          part(`I am making these lesson plans for the week of ${of}, one at a time. You can keep working; they are saved in 2. Lesson Plans:`, todo),
+          part('Already in line:', waiting),
+          part('Already made:', ready),
+          part('These need you first, so I made nothing for them. Open KaturoBot Automation › Lesson Plan Maker:', blocked),
+          part('No lessons that week:', off),
+          rows.length ? '' : 'Your classes in My classes need a subject and a grade first.',
+        ].filter(Boolean).join('\n\n'),
       };
     },
   },

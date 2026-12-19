@@ -3,15 +3,14 @@ import { CalendarRange, Check, ChevronDown, ChevronRight, ClipboardList, FileTex
 import { useDeskStore, useDeskPick, workspaceIdOf } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
 import { openInDefaultApp } from '../../../services/localFileSystem';
-import { addDays, isoDay, mondayOf, weekday, className } from '../../../services/desk/teaching/teachingDay';
+import { addDays, isoDay, mondayOf } from '../../../services/desk/teaching/teachingDay';
 import { PERIODS, weeksIn } from '../../../services/desk/teaching/learningAreas';
 import { areasOf, competencyLine, saveSpread, spreadWeeks, textKey } from '../../../services/desk/teaching/competencyLibrary';
-import { optionsIn, paceFor, paceOf, planWeek, toMake, weekJob } from '../../../services/desk/teaching/weekPlans';
+import { NEEDS, optionsIn, paceFor, paceOf, rowTitle, toMake, weekJob, weekRows, weekToPlan } from '../../../services/desk/teaching/weekPlans';
 import { startWeekPlans, stopWeekPlans } from '../teaching/assistantEngine';
 import { runChatTurn } from '../runChatTurn';
 
 const MADE = { ready: ['Ready', 'kt-team-accent'], none: ['Not made yet', 'kt-team-muted'], making: ['Being made now…', 'kt-team-accent'], queued: ['Waiting its turn', 'kt-team-muted'], failed: ['Could not be made', 'kt-rules-warn'], changed: ['Changed since it was made', 'kt-rules-warn'] };
-const NEEDS = { choose: 'Please choose', strand: 'Which strand?', set_weeks: 'Set the weeks once', which_week: 'Which week is it?', waiting: 'Confirm its guide', past: 'Guide finished', no_guide: 'No guide yet', no_classes: 'No classes this week' };
 const FROM = { list: 'From your own lesson list in My classes.', pick: 'You chose these for this week.', spread: 'By the weeks you set: your guide names none.' };
 const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
 const behindText = ({ weeks, meetings }) => [weeks && `${weeks} week${weeks > 1 ? 's' : ''} behind`, meetings && `${meetings} meeting${meetings > 1 ? 's' : ''} behind`].filter(Boolean).join(', ');
@@ -93,9 +92,8 @@ function Row({ row, monday, act }) {
   const [choosing, setChoosing] = useState(false);
   const plan = row.status === 'plan';
   const [status, tone] = plan ? MADE[row.made] : [NEEDS[row.status], 'kt-rules-warn'];
-  const sections = row.classes.map((p) => p.cls.section).filter(Boolean).join(', ');
   const behind = [...new Set(row.classes.map((p) => behindText(p.behind)).filter(Boolean))];
-  const title = `${className({ subject: row.subject, grade: row.grade })}${sections ? ` · ${sections}` : ''}`;
+  const title = rowTitle(row);
   const file = row.files?.[0];
   const byGuide = plan && (row.from === 'guide' || row.from === 'spread');
   const fixed = row.status === 'waiting' || row.status === 'no_guide' || row.status === 'no_classes';
@@ -164,18 +162,12 @@ export default function WeekPlans({ library, onStart }) {
   const today = isoDay();
   const thisWeek = mondayOf(today);
   // On Saturday and Sunday a teacher prepares the week that comes.
-  const [next, setNext] = useState(() => [0, 6].includes(weekday(today)));
+  const [next, setNext] = useState(() => weekToPlan(today) !== thisWeek);
   const monday = next ? addDays(thisWeek, 7) : thisWeek;
   const run = s.weekRun;
 
-  const rows = useMemo(() => {
-    const wsId = workspaceIdOf(s.workspace);
-    return planWeek(s.myClasses, monday, {
-      lib, files, log: s.teachingLog, sequences: s.lessonSequences, classPace: s.classPace,
-      prepared: Object.fromEntries(Object.entries(s.preparedLessons).filter(([, r]) => r.workspaceId === wsId)),
-      running: { ...Object.fromEntries((run?.queued || []).map((k) => [k, 'queued'])), ...(run?.now ? { [run.now]: 'making' } : {}) },
-    });
-  }, [s.myClasses, s.workspace, s.teachingLog, s.lessonSequences, s.classPace, s.preparedLessons, run, lib, files, monday]);
+  const rows = useMemo(() => weekRows({ myClasses: s.myClasses, lessonSequences: s.lessonSequences, teachingLog: s.teachingLog, classPace: s.classPace, preparedLessons: s.preparedLessons, weekRun: run }, monday, { lib, files, wsId: workspaceIdOf(s.workspace) }),
+    [s.myClasses, s.workspace, s.teachingLog, s.lessonSequences, s.classPace, s.preparedLessons, run, lib, files, monday]);
   const todo = toMake(rows);
   const working = run && !run.finished;
   const left = (run?.queued?.length || 0) + (run?.now ? 1 : 0);

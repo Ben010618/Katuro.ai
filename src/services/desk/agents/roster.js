@@ -32,7 +32,7 @@ export const AGENTS = [
     job: 'Writes your DLL and lesson plans, aligned with MATATAG, and hands their objectives to the slides and the test.',
     icon: 'NotebookPen',
     color: '#2563eb',
-    tools: ['make_lesson_plan', 'write_document', 'revise_document', 'use_template'],
+    tools: ['make_lesson_plan', 'make_week_plans', 'write_document', 'revise_document', 'use_template'],
   },
   {
     id: 'powerpoint',

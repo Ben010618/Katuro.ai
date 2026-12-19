@@ -15,6 +15,17 @@ describe('fastRoute', () => {
     expect(route('hello, can you make me a DLL for Science 7?')).toBeNull();
   });
 
+  it('the lesson plans of all classes for a week: English and Filipino; anything else goes to the planner', () => {
+    const week = (t, files) => { const k = route(t, files)?.tasks?.[0]; return k?.tool === 'make_week_plans' ? k.args : null; };
+    expect(week('Make the lesson plans for all my classes next week')).toEqual({ week: 'next' });
+    expect(week('please prepare all my lesson plans for this week')).toEqual({ week: 'this' });
+    expect(week('Make all my lesson plans')).toEqual({});
+    expect(week('Gawin mo ang lesson plan ng lahat ng klase ko sa susunod na linggo')).toEqual({ week: 'next' });
+    expect(week('Gumawa ng banghay-aralin para sa lahat ng klase ko ngayong linggo po')).toEqual({ week: 'this' });
+    for (const t of ['Make my Science 7 lesson plan for week 3', 'Make the lesson plans for all my Science classes next week', 'Make the lesson plans for all my Grade 7 classes next week', 'Make a DLL for all my classes next week', 'Make the lesson plans and slides for all my classes next week', 'Make all my lesson plans for week 5', "Don't make the lesson plans for all my classes next week", 'How do I make all my lesson plans next week?', 'Make all my lesson plans this week and next week', 'Make all the lesson plans for next month', 'Make a lesson plan for next week']) expect(week(t), t).toBeNull();
+    expect(week('Make all my lesson plans next week', ['a.docx'])).toBeNull();
+  });
+
   it('routes every quick prompt when suitable files are attached', () => {
     const files = {
       item_analysis: ['a.xlsx'], remedial: ['a.xlsx'], class_record: ['a.xlsx'], attendance: ['sf2.xlsx'], voice_scores: ['Rizal.xlsx'], bubble_sheets: ['Class List.xlsx'],
