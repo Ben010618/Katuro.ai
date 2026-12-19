@@ -29,6 +29,10 @@ describe("this week's lesson plans", () => {
     expect(out).toContain('>Make the lesson plan<');
     expect(out).toMatch(/aria-pressed="true"[^>]*>This week \(Jul 13 to Jul 17\)/);
   });
+  it('a multigrade class says which of its grades needs something', () => {
+    const out = html({ myClasses: [{ id: 'mg', subject: 'Science', grade: 'Grade 5 and 6', section: 'Rizal', days: all, start: '07:30', end: '08:20' }] });
+    expect(out).toMatch(/Science 5 and 6 · Rizal[\s\S]*Grade 5: No guide yet/);
+  });
   it('on a weekend it shows the week that comes; while it works it says how far it is and can be stopped', () => {
     const out = html({ weekRun: { total: 3, done: 1, failed: 0, now: 'x', queued: ['y'], paused: '', finished: false } }, new Date(2026, 6, 12, 9));
     expect(out).toMatch(/aria-pressed="true"[^>]*>Next week \(Jul 13 to Jul 17\)/);

@@ -116,7 +116,7 @@ export const WHATS_NEW = [
       {
         target: 'team',
         title: 'Many classes? All your lesson plans at once',
-        body: 'The Lesson Plan Maker now opens with This week\'s lesson plans: every class of My classes, its week of the guide and what is ready. Sections with the same competencies share one lesson plan; a section that is behind keeps its own week. Tap Make all lesson plans, or say "make the lesson plans for all my classes next week", and they are made one at a time while you work. Holidays are counted for you, and you can stay on a week, go on to the next one or choose other competencies. A class that needs something first (a guide, its strand, its weeks) says so and nothing is made up for it.',
+        body: 'The Lesson Plan Maker now opens with This week\'s lesson plans: every class of My classes, its week of the guide and what is ready. Sections with the same competencies share one lesson plan; a section that is behind keeps its own week. Tap Make all lesson plans, or say "make the lesson plans for all my classes next week", and they are made one at a time while you work. Holidays are counted for you, and you can stay on a week, go on to the next one or choose other competencies. A class that needs something first (a guide, its strand, its weeks) says so and nothing is made up for it. A multigrade class (Grade 5 and 6 together) gets one lesson plan with each grade\'s own competencies: tick the other grades in My classes.',
       },
     ],
   },

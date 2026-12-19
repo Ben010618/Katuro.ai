@@ -10,7 +10,7 @@ import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
 import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
-import { folderClass, periodsIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
+import { folderClass, gradesOf, periodsIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -235,8 +235,10 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
   // The same subject first, however it is written ("AP", "Araling Panlipunan"): "Filipino" never takes
   // "Filipino sa Piling Larang" when both are classes.
   const exact = classes.filter((c) => same(c) && (same(c) === s || subjectKey(c.subject) === key) && gradeOk(c));
-  const hits = exact.length ? exact
+  const like = exact.length ? exact
     : classes.filter((c) => same(c) && (same(c).startsWith(s) || s.startsWith(same(c))) && gradeOk(c));
+  // One grade of a multigrade class ("Grade 5 and 6"): its lessons are that class's.
+  const hits = like.length ? like : classes.filter((c) => g && subjectKey(c.subject) === key && gradesOf(c.grade).length > 1 && gradesOf(c.grade).includes(g));
   const grades = new Set(hits.map((c) => gradeNo(c.grade)));
   if (hits.length && grades.size === 1) {
     const sec = String(section || '').trim().toLowerCase();

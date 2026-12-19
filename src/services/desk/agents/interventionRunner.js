@@ -124,7 +124,7 @@ export function createInterventionRunner({
     const own = (p) => {
       const name = p.slice(under.length).split('/')[0];
       const c = folderClass(name); // "Science 7"; a folder the teacher named another way: by its grade
-      return Number(Boolean(grade && (c ? c.grade === grade && (!subject || c.subject === subject) : gradeIn(name) === grade)));
+      return Number(Boolean(grade && (c ? c.grade.split('+').includes(grade) && (!subject || c.subject === subject) : gradeIn(name) === grade)));
     };
     const plans = paths.filter((p) => p.toLowerCase().startsWith(under) && !p.toLowerCase().startsWith(`${TEMPLATES_DIR.toLowerCase()}/`) && /\.docx$/i.test(p))
       .sort((a, b) => own(b) - own(a) || (modified.get(b) || 0) - (modified.get(a) || 0));

@@ -469,7 +469,9 @@ export const saveSpread = (lib, place, spread) => ({ ...lib, spread: { ...lib.sp
 // ── Picking ──────────────────────────────────────────────────────────────
 
 /** "Describe mixtures (S7MT-Ia-1)": the competency exactly as confirmed. */
-export const competencyLine = (c) => `${c.text}${c.code ? ` (${c.code})` : ''}`;
+export const competencyLine = (c) => `${c.text}${c.code ? ` (${c.code})` : ''}${gradeTag(c)}`;
+/** In a multigrade class's plan, which grade a competency is for: " (Grade 5)". */
+export const gradeTag = (c) => (c.forGrade ? ` (Grade ${c.forGrade})` : '');
 
 /** A class's confirmed competencies. files: the folder's files now. → { own, waiting: [path] } (waiting: the guides not usable yet) */
 export function confirmedFor(lib, { subject, grade }, files = null) {

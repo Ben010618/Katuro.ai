@@ -8,7 +8,7 @@ import { matatagTerms, matatagSequence, typedSequence, sequenceText } from '../.
 import { extractGuideSequence } from '../../../services/desk/teaching/guideImport';
 import { lessonFiles, lessonStatus } from '../../../services/desk/teaching/assistantMessages';
 import { mondayOf } from '../../../services/desk/teaching/prepareLesson';
-import { GRADES, SUBJECTS, gradeKey, subjectKey } from '../../../services/desk/teaching/learningAreas';
+import { GRADES, MAX_MULTIGRADE, SUBJECTS, gradeLabel, gradesOf, subjectKey } from '../../../services/desk/teaching/learningAreas';
 import { getPersona } from '../../../services/desk/personas';
 import { requestPrepare } from './assistantEngine';
 import { inRobotFolder } from '../../../services/desk/agents/roster';
@@ -162,7 +162,7 @@ function ClassesTab() {
     if (p.length) return;
     s.saveClass(form);
     setForm(null);
-    const other = before && (subjectKey(before.subject) !== subjectKey(form.subject) || gradeKey(before.grade) !== gradeKey(form.grade));
+    const other = before && (subjectKey(before.subject) !== subjectKey(form.subject) || gradeLabel(before.grade) !== gradeLabel(form.grade));
     setOldList(other && s.lessonSequences[form.id]?.items?.length ? { id: form.id, was: className({ ...before, section: '' }), now: className(form) } : null);
   };
 
@@ -177,7 +177,7 @@ function ClassesTab() {
           </div>
           <div>
             <label className={label} htmlFor="kt-grade">Grade</label>
-            <select id="kt-grade" value={form.grade} onChange={(e) => set('grade', e.target.value)} className={input}>
+            <select id="kt-grade" value={gradeLabel(gradesOf(form.grade)[0])} onChange={(e) => set('grade', e.target.value)} className={input}>
               <option value="">Choose…</option>
               {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
@@ -199,6 +199,23 @@ function ClassesTab() {
             <input id="kt-end" type="time" value={form.end} onChange={(e) => set('end', e.target.value)} className={input} />
           </div>
         </div>
+        {/^Grade [1-6]\b/.test(form.grade) && (
+          <fieldset>
+            <legend className={label}>Multigrade class? Also in it (optional)</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {['1', '2', '3', '4', '5', '6'].filter((g) => g !== gradesOf(form.grade)[0]).map((g) => {
+                const now = gradesOf(form.grade);
+                const on = now.includes(g);
+                return (
+                  <label key={g} className="flex items-center gap-1 text-xs text-gray-800">
+                    <input type="checkbox" className="accent-emerald-600" checked={on} disabled={!on && now.length >= MAX_MULTIGRADE} onChange={() => set('grade', gradeLabel(on ? now.filter((x) => x !== g) : [...now, g]))} /> Grade {g}
+                  </label>
+                );
+              })}
+            </div>
+            {gradesOf(form.grade).length > 1 && <p className="mt-0.5 text-[11px] text-gray-500">{form.grade} taught together: one lesson plan with the competencies of each grade, from each grade&apos;s own guide. Keep one class record per grade.</p>}
+          </fieldset>
+        )}
         <label className="flex items-center gap-1.5 text-xs text-gray-800">
           <input type="checkbox" className="accent-emerald-600" checked={noSchedule(form)} onChange={(e) => setForm((f) => ({ ...f, ...(e.target.checked ? { days: [], start: '', end: '' } : { days: [1, 2, 3, 4, 5], start: '07:30', end: '08:20' }) }))} /> I do not know the schedule yet (lesson plans only, no reminders)
         </label>
@@ -250,7 +267,7 @@ function ClassesTab() {
             <div className="min-w-0">
               <p className="text-xs font-bold text-gray-900">{className(c)}</p>
               <p className="text-[11px] text-gray-500">{DAYS.filter(([d]) => c.days.includes(d)).map(([, n]) => n).join(', ')}{noSchedule(c) ? 'No schedule yet' : ` · ${clock(c.start)}–${clock(c.end)}`}{c.materialsFolder ? ` · ${c.materialsFolder}` : ''}</p>
-              {guides[c.id] && <p className={`text-[11px] ${CHIP[guides[c.id].status][1]}`}>{CHIP[guides[c.id].status][0]}{guides[c.id].count ? ` (${guides[c.id].count} competencies)` : ''}</p>}
+              {guides[c.id] && <p className={`text-[11px] ${CHIP[guides[c.id].status][1]}`}>{guides[c.id].forGrade ? `${guides[c.id].forGrade}: ` : ''}{CHIP[guides[c.id].status][0]}{guides[c.id].count ? ` (${guides[c.id].count} competencies)` : ''}</p>}
             </div>
             <div className="flex gap-1.5">
               <button type="button" className={btn} onClick={() => setForm({ ...EMPTY, ...c })}><Pencil size={12} /> Edit</button>

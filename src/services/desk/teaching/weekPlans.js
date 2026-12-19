@@ -12,21 +12,21 @@
  * no schedule follows the calendar, Monday to Friday.
  *
  * classPace[classId] (deskStore): { for: 'science|7', anchors?: [{ term, week, monday }], strand?: 'Industrial Arts',
- *   follow?: 'guide' (not the teacher's own lesson list), picks?: { [monday]: [competency] } }
+ *   follow?: 'guide' (not the teacher's own lesson list), picks?: { [monday]: [competency] } } (a multigrade class: { ['<monday>|5']: … })
  * preparedLessons['week|<monday>|science|7|<what is planned>'] (deskStore): { status, files, note, monday, term, week,
  *   sessions, comps (digest of its competencies), classIds, topic, at, workspaceId }
  */
 import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
 import { LESSON_PLANS_DIR, isUnder } from '../katuroFolders.js';
 import { addDays, classDay, className, clock, lessonFor, mondayOf, weekday } from './teachingDay.js';
-import { gradeKey, gradeLabel, subjectKey } from './learningAreas.js';
+import { gradeLabel, gradesOf, subjectKey } from './learningAreas.js';
 import { competencyLine, confirmedFor, pickCompetencies, textKey, waitsForReview } from './competencyLibrary.js';
 
 const MAX_WEEKS = 45;
 const unique = (xs) => [...new Set(xs)];
 
-/** "science|7": a class's pace is kept only while its subject and grade stay the same. */
-export const paceFor = (cls) => `${subjectKey(cls.subject)}|${gradeKey(cls.grade)}`;
+/** "science|7" ("science|5+6" for a multigrade class): a class's pace is kept only while its subject and grade stay the same. */
+export const paceFor = (cls) => `${subjectKey(cls.subject)}|${gradesOf(cls.grade).join('+')}`;
 export const paceOf = (classPace, cls) => (classPace?.[cls.id]?.for === paceFor(cls) ? classPace[cls.id] : {});
 
 // ── The week rule ────────────────────────────────────────────────────────
@@ -89,24 +89,42 @@ function findAll(lib, files, place, terms, wanted) {
 /** Every competency of a term's list, in order (a list with no term when the class has none for it). */
 export const optionsIn = (lib, place, term, files = null) => pickCompetencies(lib, { ...place, term, week: 0 }, files).options || [];
 
+/** Where a week's chosen competencies are kept: by the Monday, and by the grade in a multigrade class. */
+export const pickKey = (monday, cls, grade) => (gradesOf(cls.grade).length > 1 ? `${monday}|${gradesOf(grade)[0]}` : monday);
+
 /**
- * One class's week: what is planned for it, or what it needs first.
+ * One class's week. A multigrade class ("Grade 5 and 6") has one plan with the competencies of every grade, each
+ * from its own guide (item.forGrade); while one grade needs something first, nothing is planned (forGrade: "Grade 6").
+ */
+export function classPlan(cls, monday, ctx) {
+  const grades = gradesOf(cls.grade);
+  if (grades.length < 2) return onePlan(cls, cls.grade, monday, ctx);
+  const each = grades.map((g) => onePlan(cls, gradeLabel(g), monday, ctx));
+  const stop = each.findIndex((p) => p.status !== 'plan');
+  if (stop >= 0) return { ...each[stop], forGrade: gradeLabel(grades[stop]) };
+  const from = ['pick', 'list', 'spread'].find((x) => each.some((p) => p.from === x)) || 'guide';
+  return { ...each[0], from, items: each.flatMap((p, i) => p.items.map((c) => ({ ...c, forGrade: grades[i] }))) };
+}
+
+/**
+ * One grade's week: what is planned for it, or what it needs first.
  *   status: 'plan' { items } | 'no_classes' | 'no_guide' { terms? } | 'waiting' (a guide to confirm) | 'which_week' | 'past' (the guide's
  *           weeks are done) | 'set_weeks' (its guide names none) | 'choose' { why, options } | 'strand' { strands }
  *   from: 'list' (the teacher's own lesson list) | 'pick' (chosen for this week) | 'spread' (the teacher's own weeks) | 'guide'
  */
-export function classPlan(cls, monday, { lib, files = null, log = {}, sequences = {}, classPace = {} }) {
+function onePlan(cls, grade, monday, { lib, files = null, log = {}, sequences = {}, classPace = {} }) {
   const pace = paceOf(classPace, cls);
-  const place = { subject: cls.subject, grade: cls.grade };
+  const place = { subject: cls.subject, grade };
   const w = classWeek(cls, monday, { log, pace });
   const is = (status, more = {}) => ({ cls, ...w, status, ...more });
   if (!w.days.length) return is('no_classes');
   const { own, waiting } = confirmedFor(lib, place, files);
   if (!own.length) return is(waitsForReview(lib, place, waiting) ? 'waiting' : 'no_guide');
   if (!w.week) return is('which_week');
-  const terms = unique([w.term, ...own.map((e) => e.term).filter(Boolean)]);
+  const termsOf = (entries) => unique([w.term, ...entries.map((e) => e.term).filter(Boolean)]);
+  const terms = termsOf(own);
 
-  const picks = pace.picks?.[monday];
+  const picks = pace.picks?.[pickKey(monday, cls, grade)];
   if (picks?.length) {
     const r = findAll(lib, files, place, terms, picks.map((c) => [c]));
     if (r) return is('plan', { ...r, from: 'pick' });
@@ -115,8 +133,14 @@ export function classPlan(cls, monday, { lib, files = null, log = {}, sequences 
   // The teacher's own lesson list (My classes › Lessons) wins; when it has nothing for this week, the guide goes on.
   const seq = pace.follow === 'guide' ? null : sequences[cls.id];
   const mine = seq ? w.days.map((d) => lessonFor(withDays(cls), d, seq, log)).filter((l) => l.kind === 'lesson').map((l) => l.item) : [];
-  if (mine.length) {
-    const r = findAll(lib, files, place, terms, unique(mine).map((it) => [it.code, it.text].filter(Boolean)));
+  const ways = unique(mine).map((it) => [it.code, it.text].filter(Boolean));
+  const inGrade = (way, g) => findAll(lib, files, { ...place, grade: g }, termsOf(confirmedFor(lib, { ...place, grade: g }, files).own), [way]);
+  // A multigrade class's list has the lessons of all its grades: each grade takes its own, and its guide when it has none.
+  const all = gradesOf(cls.grade).map((g) => gradeLabel(g));
+  const known = all.length > 1 && ways.every((way) => all.some((g) => inGrade(way, g)));
+  const wanted = known ? ways.filter((way) => inGrade(way, grade)) : ways;
+  if (wanted.length) {
+    const r = findAll(lib, files, place, terms, wanted);
     return r ? is('plan', { ...r, from: 'list' }) : is('choose', { why: 'own_list', missing: unique(mine.map((it) => it.text)), options: terms.map((t) => optionsIn(lib, place, t, files)).find((o) => o.length) || [] });
   }
   if (guide.status === 'ok') return is('plan', { items: guide.items, from: guide.spread ? 'spread' : 'guide' });
@@ -162,7 +186,7 @@ const ORDER = ['plan', 'choose', 'strand', 'set_weeks', 'which_week', 'waiting',
 export function planWeek(classes, monday, ctx) {
   const rows = new Map();
   for (const cls of classes || []) {
-    if (!subjectKey(cls.subject) || !gradeKey(cls.grade)) continue;
+    if (!subjectKey(cls.subject) || !gradesOf(cls.grade).length) continue;
     const p = classPlan(cls, monday, ctx);
     const key = keyOf(monday, p);
     if (rows.has(key)) rows.get(key).classes.push(p);
@@ -240,6 +264,12 @@ export function weekJob(row) {
 
 /** A class's guide, for My classes. → { status: 'ready', count } | { status: 'waiting' | 'none' | 'weeks' } */
 export function guideOf(lib, cls, files, monday) {
+  const grades = gradesOf(cls.grade);
+  if (grades.length > 1) {
+    const each = grades.map((g) => guideOf(lib, { ...cls, grade: gradeLabel(g) }, files, monday));
+    const stop = each.findIndex((x) => x.status !== 'ready');
+    return stop < 0 ? { status: 'ready', count: each.reduce((n, x) => n + x.count, 0) } : { ...each[stop], forGrade: gradeLabel(grades[stop]) };
+  }
   const { own, waiting } = confirmedFor(lib, cls, files);
   if (!own.length) return { status: waitsForReview(lib, cls, waiting) ? 'waiting' : 'none' };
   const term = classWeek(cls, monday).term;

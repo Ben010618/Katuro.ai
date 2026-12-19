@@ -393,3 +393,8 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    - **Handed on.** Slides and tests take the lesson plan of their own class and week (the file's name carries both). All its
      competencies go to the test (up to 12), and the interventions read the class's own lesson plans first.
      A class finds its folder by subject, not spelling. At most 30 classes: the 31st is refused with a message.
+   - **Multigrade classes** (Grades 1 to 6, at most three in one class). My classes: choose the grade, then tick the others in the class;
+     its grade is "Grade 5 and 6" and its folder "Science 5 and 6". One lesson plan has the competencies of every grade, each from its own
+     guide and marked "(Grade 5)", in ILAW and in the teacher's template; every session has every grade. While one grade has no
+     confirmed guide (or needs a choice), it is named and nothing is made. Class records and tests stay one per grade: a test of
+     Grade 5 takes only the Grade 5 competencies of the plan.

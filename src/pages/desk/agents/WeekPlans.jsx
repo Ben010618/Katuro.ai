@@ -4,9 +4,9 @@ import { useDeskStore, useDeskPick, workspaceIdOf } from '../../../store/deskSto
 import { useAuth } from '../../../hooks/useAuth';
 import { openInDefaultApp } from '../../../services/localFileSystem';
 import { addDays, isoDay, mondayOf } from '../../../services/desk/teaching/teachingDay';
-import { PERIODS, weeksIn } from '../../../services/desk/teaching/learningAreas';
+import { PERIODS, gradeLabel, gradesOf, weeksIn } from '../../../services/desk/teaching/learningAreas';
 import { areasOf, competencyLine, saveSpread, spreadWeeks, textKey } from '../../../services/desk/teaching/competencyLibrary';
-import { NEEDS, optionsIn, paceFor, paceOf, rowTitle, toMake, weekJob, weekRows, weekToPlan } from '../../../services/desk/teaching/weekPlans';
+import { NEEDS, optionsIn, paceFor, paceOf, pickKey, rowTitle, toMake, weekJob, weekRows, weekToPlan } from '../../../services/desk/teaching/weekPlans';
 import { startWeekPlans, stopWeekPlans } from '../teaching/assistantEngine';
 import { runChatTurn } from '../runChatTurn';
 
@@ -91,11 +91,12 @@ function Row({ row, monday, act }) {
   const [open, setOpen] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const plan = row.status === 'plan';
-  const [status, tone] = plan ? MADE[row.made] : [NEEDS[row.status], 'kt-rules-warn'];
+  const [status, tone] = plan ? MADE[row.made] : [`${row.forGrade ? `${row.forGrade}: ` : ''}${NEEDS[row.status]}`, 'kt-rules-warn'];
   const behind = [...new Set(row.classes.map((p) => behindText(p.behind)).filter(Boolean))];
   const title = rowTitle(row);
   const file = row.files?.[0];
   const byGuide = plan && (row.from === 'guide' || row.from === 'spread');
+  const grades = gradesOf(row.grade).map((g) => gradeLabel(g));
   const fixed = row.status === 'waiting' || row.status === 'no_guide' || row.status === 'no_classes';
   return (
     <li className="kt-rule-row is-stacked">
@@ -124,7 +125,13 @@ function Row({ row, monday, act }) {
           {row.status === 'strand' && <span className="flex flex-wrap gap-1">{row.strands.map((s) => <button key={s} type="button" className="kt-rules-ghost" onClick={() => act.pace(row, { strand: s })}>{s}</button>)}</span>}
           {row.status === 'which_week' && <WhichWeek row={row} onSet={(a) => act.pace(row, { anchor: { ...a, monday } })} />}
           {row.status === 'set_weeks' && <SetWeeks row={row} onSave={(spread) => act.spread(row, spread)} />}
-          {(row.status === 'choose' || row.status === 'past' || choosing) && <Choices options={row.options || act.options(row)} button="Use these this week" onUse={(list) => { act.pace(row, { picks: { [monday]: list } }); setChoosing(false); }} />}
+          {row.forGrade && !fixed && <p className="kt-team-muted">One lesson plan for all its grades is made once {row.forGrade} is set too.</p>}
+          {(row.status === 'choose' || row.status === 'past' || choosing) && (plan ? grades : [row.forGrade || row.grade]).map((g) => (
+            <div key={g}>
+              {grades.length > 1 && <p className="font-semibold">{g}</p>}
+              <Choices options={(!plan && row.options) || act.options(row, g)} button="Use these this week" onUse={(list) => { act.pace(row, { picks: { [pickKey(monday, row.classes[0].cls, g)]: list } }); setChoosing(false); }} />
+            </div>
+          ))}
 
           {plan && (
             <span className="flex flex-wrap gap-1 -ml-2">
@@ -139,7 +146,7 @@ function Row({ row, monday, act }) {
               {(byGuide || row.status === 'past' || row.why === 'no_week') && row.week > 1 && <button type="button" className="kt-rules-ghost" title="These classes have not finished it: the weeks after it follow" onClick={() => act.pace(row, { anchor: { term: row.term, week: row.week - 1, monday } })}>Stay on Week {row.week - 1}</button>}
               {byGuide && <button type="button" className="kt-rules-ghost" onClick={() => act.pace(row, { anchor: { term: row.term, week: row.week + 1, monday } })}>Go to Week {row.week + 1}</button>}
               {plan && <button type="button" className="kt-rules-ghost" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>Choose other competencies</button>}
-              {row.from === 'pick' && <button type="button" className="kt-rules-ghost" onClick={() => act.pace(row, { picks: { [monday]: undefined } })}>Undo my choice</button>}
+              {row.from === 'pick' && <button type="button" className="kt-rules-ghost" onClick={() => act.pace(row, { picks: Object.fromEntries(grades.map((g) => [pickKey(monday, row.classes[0].cls, g), undefined])) })}>Undo my choice</button>}
               {(row.from === 'list' || row.why === 'own_list') && <button type="button" className="kt-rules-ghost" onClick={() => act.pace(row, { follow: 'guide' })}>Follow my guide instead</button>}
               {act.follows(row) && <button type="button" className="kt-rules-ghost" onClick={() => act.pace(row, { follow: undefined })}>Use my own lesson list</button>}
             </span>
@@ -174,8 +181,8 @@ export default function WeekPlans({ library, onStart }) {
 
   const act = {
     pace: (row, patch) => s.setClassPace(row.classes.map((p) => p.cls.id), paceFor(row.classes[0].cls), patch),
-    spread: (row, spread) => save((x) => saveSpread(x, { subject: row.subject, grade: row.grade, term: row.term }, spread)),
-    options: (row) => optionsIn(lib, { subject: row.subject, grade: row.grade }, row.term, files),
+    spread: (row, spread) => save((x) => saveSpread(x, { subject: row.subject, grade: row.forGrade || row.grade, term: row.term }, spread)),
+    options: (row, grade) => optionsIn(lib, { subject: row.subject, grade }, row.term, files),
     follows: (row) => row.classes.every((p) => paceOf(s.classPace, p.cls).follow === 'guide' && s.lessonSequences[p.cls.id]?.items?.length),
     make: (list) => { setError(''); startWeekPlans(list.map(weekJob)); },
     open: (f) => openInDefaultApp(useDeskStore.getState().workspace?.handle, f.path).then(() => setError(''), () => setError('That file could not be opened. It may have been moved or renamed.')),

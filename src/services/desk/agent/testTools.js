@@ -22,7 +22,7 @@ import { needsInfo, gatherSourceText, handedBudget, headerFor, teacherSignatures
 import { GROUNDING_RULES } from './grounding.js';
 import { matchLearnerName } from '../generators/fillTemplates.js';
 import { readPlan } from './interventionTools.js';
-import { findLesson, lessonSkills, lessonBrief } from '../agents/lessonHandoff.js';
+import { findLesson, lessonOfGrade, lessonSkills, lessonBrief } from '../agents/lessonHandoff.js';
 import { clean, stripLetter, level, partCounts, objectiveCount, hasParts, checkParts, partsPrompt, objectiveItems, bubbleParts, paperBlocks, keyBlocks, buildTos } from './testParts.js';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
@@ -160,7 +160,7 @@ export const TEST_TOOLS = {
     async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '', blankSheets = 0 }, ctx, report, deps) {
       let focus = cleanSkills(skills);
       // From the Lesson Plan Maker: the lesson's competencies are the test's skills (not a re-test).
-      const lesson = await findLesson({ lessonPath, deps, ctx });
+      const lesson = lessonOfGrade(await findLesson({ lessonPath, deps, ctx }), (recordPath && recordClassOf(recordPath)?.gradeLevel) || gradeLevel);
       const lessonFocus = !focus.length && !fromPlan ? cleanSkills(lessonSkills(lesson), 12) : [];
       if (lesson?.path) sourcePaths = [...new Set([...sourcePaths, lesson.path])];
       if (!clean(topic) && lesson) topic = lesson.title;

@@ -57,13 +57,29 @@ export function gradeKey(grade) {
   const n = m ? Number(m[1]) : 0;
   return n >= 1 && n <= 12 ? String(n) : '';
 }
-/** '7' → "Grade 7", 'K' → "Kindergarten". */
+export const MAX_MULTIGRADE = 3;
+/**
+ * The grades of a class: "Grade 7" → ['7']; a multigrade class, "Grade 5 and 6" or "Grade 4, 5 and 6" → ['5', '6'].
+ * Multigrade classes are in Grades 1 to 6; anything else → [].
+ */
+export function gradesOf(grade) {
+  const one = gradeKey(grade);
+  if (one) return [one];
+  const m = String(grade ?? '').trim().match(/^(?:grades?\s*)?([1-6](?:\s*(?:,|and|&)\s*(?:grade\s*)?[1-6])+)$/i);
+  const all = m ? [...new Set(m[1].match(/[1-6]/g))].sort() : [];
+  return all.length > 1 && all.length <= MAX_MULTIGRADE ? all : [];
+}
+/** '7' → "Grade 7", 'K' → "Kindergarten", a multigrade class → "Grade 5 and 6". */
 export const gradeLabel = (grade) => {
-  const k = gradeKey(grade);
+  const all = gradesOf(Array.isArray(grade) ? grade.join(' and ') : grade);
+  if (all.length > 1) return `Grade ${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+  const k = all[0];
   return k === 'K' ? 'Kindergarten' : k ? `Grade ${k}` : '';
 };
-/** A class folder's name ("Science 7") → { subject: 'science', grade: '7' }, or null when it is not one. */
+/** A class folder's name ("Science 7") → { subject: 'science', grade: '7' } ("Science 5 and 6": '5+6'), or null when it is not one. */
 export function folderClass(name) {
+  const many = String(name || '').trim().match(/^(.+?)\s+(\d(?:,? \d)* and \d)$/);
+  if (many && gradesOf(many[2]).length) return { subject: subjectKey(many[1]), grade: gradesOf(many[2]).join('+') };
   const m = String(name || '').trim().match(/^(.+?)\s+(kinder(?:garten)?|k|\d{1,2})$/i);
   return m && gradeKey(m[2]) ? { subject: subjectKey(m[1]), grade: gradeKey(m[2]) } : null;
 }

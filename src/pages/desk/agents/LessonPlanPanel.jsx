@@ -5,7 +5,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { flattenFileTree, readFileBytes, writeFileToDirectory } from '../../../services/localFileSystem';
 import { resolveRules } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
-import { GRADES, PERIODS, SHS_SUBJECTS, SUBJECTS, gradeKey, gradeLabel, subjectKey, weeksIn } from '../../../services/desk/teaching/learningAreas';
+import { GRADES, PERIODS, SHS_SUBJECTS, SUBJECTS, gradeKey, gradeLabel, gradesOf, subjectKey, weeksIn } from '../../../services/desk/teaching/learningAreas';
 import { LIBRARY_FILE, competencyLine, confirmFile, editEntries, entryGaps, groupsOf, libraryFiles, pickCompetencies, removeEntry, reopenFile, reviewFile, syncLibrary, updateLibrary } from '../../../services/desk/teaching/competencyLibrary';
 import { libraryIo } from '../../../services/desk/teaching/libraryIo';
 import { COMPETENCY_DIR, TEMPLATES_DIR, isUnder } from '../../../services/desk/katuroFolders';
@@ -175,7 +175,7 @@ function LessonPlanForm({ library, onStart }) {
             <Field label="Class (fills in the next three)" wide>
               <select className="kt-field" aria-label="Class" value={f.classId} onChange={(e) => pickClass(e.target.value)}>
                 <option value="">Choose a class, or fill in below</option>
-                {classes.map((c) => <option key={c.id} value={c.id}>{classLabel(c)}</option>)}
+                {classes.map((c) => <option key={c.id} value={c.id} disabled={gradesOf(c.grade).length > 1}>{classLabel(c)}{gradesOf(c.grade).length > 1 ? ' (in the week\'s list above)' : ''}</option>)}
               </select>
             </Field>
           )}

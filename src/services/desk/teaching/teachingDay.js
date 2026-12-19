@@ -10,6 +10,7 @@
 import { holidayOn, activitiesOn } from '../knowledge/depedActivities.js';
 import { calendarPosition } from '../knowledge/schoolCalendar.js';
 import { isoDay, toMin, addDays, clock } from '../../../utils/dates.js';
+import { gradeLabel } from './learningAreas.js';
 
 export const DEFAULT_SETTINGS = {
   remind: [30, 10], // minutes before each class
@@ -46,7 +47,7 @@ export const noSchedule = (c) => !c.days?.length && !c.start && !c.end;
 export function classProblems(c, others = []) {
   const out = [];
   if (!String(c.subject || '').trim()) out.push('the learning area is missing');
-  if (!/^(Grade (1[0-2]|[1-9])|Kindergarten)$/.test(String(c.grade || ''))) out.push('the grade is missing');
+  if (!c.grade || gradeLabel(c.grade) !== c.grade) out.push('the grade is missing');
   if (noSchedule(c)) return out;
   if (!Array.isArray(c.days) || !c.days.length) out.push('pick at least one day');
   const s = toMin(c.start);

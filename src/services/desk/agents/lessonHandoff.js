@@ -12,8 +12,10 @@
  */
 
 import { needsInfo } from '../agent/needsInfo.js';
+import { gradeKey } from '../teaching/learningAreas.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const GRADE_TAG = / \(Grade [1-6]\)$/;
 const MAX_SKILLS = 12; // a week of two areas or two grades has more than eight
 const COMPETENCY_ROW = /learning\s+competenc|competenc(y|ies)\s*\/\s*objectives|mga\s+kasanayan/i;
 const OBJECTIVE_HEAD = /^(?:[ivx]+\.\s*)?(?:objectives?|layunin|learning\s+objectives?|learning\s+competenc(?:y|ies)(?:\s*\/\s*objectives)?)\s*:?\s*$/i;
@@ -31,9 +33,20 @@ const CODE = /[([]?\b[A-Z]{1,6}\d{1,2}[A-Z]{0,6}(?:-[A-Za-z0-9.]+){2,}\b[)\]]?/g
 // A list marker: "-", "•", "1.", "2)", "a.", "(b)", "iii.". Not the "2D" of "2D shapes" or the "3" of "3 states of matter".
 const MARKER = /^(?:[-•*]|\(?\d{1,2}[.)]|\(?(?:[a-z]|ii|iii|iv|vi|vii|viii|ix)[.)])\s+/i;
 
-/** A short skill label from a competency line: no list marker, no "Monday:", no code, at most 120 characters. */
+/** A short skill label from a competency line: no list marker, no "Monday:", no code, at most 120 characters. The grade of a multigrade class's ("(Grade 5)") stays. */
 export function skillLabel(line) {
-  return clean(clean(line).replace(MARKER, '').replace(/^(?:monday|tuesday|wednesday|thursday|friday|day\s*\d+)\s*[:-]\s*/i, '').replace(CODE, ' ').replace(/\s+([.,;:])/g, '$1').replace(/[.;:,]+$/, '')).slice(0, 120);
+  const grade = clean(line).match(GRADE_TAG)?.[0] || '';
+  return clean(clean(line).replace(GRADE_TAG, '').replace(MARKER, '').replace(/^(?:monday|tuesday|wednesday|thursday|friday|day\s*\d+)\s*[:-]\s*/i, '').replace(CODE, ' ').replace(/\s+([.,;:])/g, '$1').replace(/[.;:,]+$/, '')).slice(0, 120 - grade.length) + grade;
+}
+/** A multigrade class's lesson, for a test of one of its grades: that grade's competencies only. */
+export function lessonOfGrade(lesson, gradeLevel) {
+  const grade = gradeKey(gradeLevel);
+  const of = (x) => x.match(GRADE_TAG)?.[0] || '';
+  if (!grade || !lesson?.competencies?.some((x) => of(x) === ` (Grade ${grade})`)) return lesson;
+  return {
+    ...lesson, only: `Grade ${grade}`, competencies: lesson.competencies.filter((x) => !of(x) || of(x) === ` (Grade ${grade})`),
+    objectives: (lesson.objectives || []).filter((x) => { const m = x.match(/^Grade ([1-6])\b/i); return !m || m[1] === grade; }),
+  };
 }
 
 const unique = (list) => [...new Map(list.map(skillLabel).filter((x) => x.length > 3).map((x) => [x.toLowerCase(), x])).values()];
@@ -158,6 +171,7 @@ export function lessonBrief(lesson, mask = (s) => s) {
   if (!lesson) return '';
   return [
     `This follows the lesson plan "${mask(lesson.title)}".`,
+    lesson.only ? `It is for a multigrade class: use only its ${lesson.only} part.` : '',
     lesson.competencies?.length ? `Learning competencies: ${lesson.competencies.map(mask).join('; ')}.` : '',
     lesson.objectives?.length ? `Objectives: ${lesson.objectives.map(mask).join('; ')}.` : '',
   ].filter(Boolean).join('\n');
