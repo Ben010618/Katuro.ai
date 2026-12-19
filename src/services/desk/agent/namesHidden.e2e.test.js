@@ -110,7 +110,7 @@ describe('no learner name or LRN in any prompt', () => {
     await run(await home(), { tool, args }, { prompt: `${name} for Juan Dela Cruz` });
     expect(callGeminiProxy).toHaveBeenCalled();
     expect(everything()).not.toMatch(LEAK);
-    expect(everything()).toMatch(/LearnerZ\d{3}|⟪1⟫/); // the translator and the slide editor use their own marks
+    expect(everything()).toMatch(/LearnerQX\d{3}|⟪1⟫/); // the translator and the slide editor use their own marks
   });
 
   it('revise_document, the chat and the planner (history, file list, attached and open files)', async () => {
@@ -118,14 +118,14 @@ describe('no learner name or LRN in any prompt', () => {
     await run(await home(), { tool: 'revise_document', args: { instructions: ASK } }, { activeArtifact: { type: 'document', title: spec.title, spec, files: [] } });
     expect(everything()).not.toMatch(LEAK);
     callGeminiProxy.mockReset();
-    reply({ reply: 'LearnerZ001 is fine.', tasks: [] });
+    reply({ reply: 'LearnerQX001 is fine.', tasks: [] });
     const res = await run(await home(), null, {
       prompt: 'How is Juan Dela Cruz doing in the plan?', attachedPaths: [PLAN], activeFile: { kind: 'file', path: DECK }, activeArtifact: { type: 'document', title: spec.title, spec },
       history: [{ role: 'user', content: 'Who is absent?' }, { role: 'assistant', content: 'DELA CRUZ, JUAN P. (136512340001)' }],
     });
     expect(everything()).not.toMatch(LEAK);
     expect(res.content).toMatch(/is fine\./);
-    expect(res.content).not.toContain('LearnerZ001');
+    expect(res.content).not.toContain('LearnerQX001');
   });
 
   it('a path with a name is hidden and the real file still opened; a name is turned back as the teacher wrote it', async () => {
@@ -133,10 +133,10 @@ describe('no learner name or LRN in any prompt', () => {
     callGeminiProxy.mockImplementation(async ({ contents }) => {
       n += 1;
       const text = JSON.stringify(contents);
-      if (n > 1) return { text: `${/(LearnerZ\d{3}[a-z]?) (?:and|was)/.exec(text)?.[1]} was absent.` };
+      if (n > 1) return { text: `${/(LearnerQX\d{3}[a-z]?) (?:and|was)/.exec(text)?.[1]} was absent.` };
       const path = /2\. Lesson Plans\/Science 7\/[^"\\(]*?\.docx/.exec(text)[0];
-      expect(path).toMatch(/Lesson Plan for LearnerZ\d{3}[a-z]? - Term 1 Week 3\.docx/);
-      return { text: JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [path], question: `About ${/for (LearnerZ\d{3}[a-z]?)/.exec(path)[1]}` } }] }) };
+      expect(path).toMatch(/Lesson Plan for LearnerQX\d{3}[a-z]? - Term 1 Week 3\.docx/);
+      return { text: JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [path], question: `About ${/for (LearnerQX\d{3}[a-z]?)/.exec(path)[1]}` } }] }) };
     });
     const res = await run(await home(), null, { prompt: 'What does the plan say about Juan Dela Cruz?' });
     expect(everything()).not.toMatch(LEAK);
@@ -145,9 +145,30 @@ describe('no learner name or LRN in any prompt', () => {
     expect(res.content).not.toContain("couldn't find");
   });
 
+  it('the planner drops a detail of a path, or the teacher names the file another way: the real file is opened', async () => {
+    const essay = '5. Checked Papers/JuanDelaCruz_Essay.docx';
+    const ws = await home({ [essay]: await lessonDoc('Essay') });
+    const open = async (prompt, pathIn) => {
+      callGeminiProxy.mockReset();
+      let n = 0;
+      callGeminiProxy.mockImplementation(async ({ contents }) => {
+        n += 1;
+        return { text: n > 1 ? 'It is about atoms.' : JSON.stringify({ reply: 'Reading it.', tasks: [{ id: 't1', tool: 'answer_from_files', args: { paths: [pathIn(contents.map((c) => c.parts.map((p) => p.text).join('\n')).join('\n'))], question: 'What is it about?' } }] }) };
+      });
+      const res = await run(ws, null, { prompt });
+      expect(everything()).not.toMatch(LEAK);
+      expect(callGeminiProxy).toHaveBeenCalledTimes(2);
+      expect(res.content).toContain('It is about atoms.');
+      expect(res.content).not.toContain("couldn't find");
+    };
+    await open('What is the essay about?', (t) => /5\. Checked Papers\/LearnerQX\d+[a-z]_Essay/.exec(t)[0].replace(/QX0+(\d+)[a-z]/, '-qx$1'));
+    await open('Open JuanDelaCruz_Essay', (t) => /"(ItemQX\d+)" is the file 5\. Checked Papers\/LearnerQX\d+[a-z]_Essay\.docx/.exec(t)[1]);
+    await open('Open juan dela cruz essay', () => 'LearnerQX001a essay');
+  });
+
   it('a skill that comes back with its name in another order is still that skill', async () => {
     callGeminiProxy.mockImplementation(async ({ contents }) => {
-      const code = /Help (LearnerZ\d{3}) describe atoms/.exec(JSON.stringify(contents))[1];
+      const code = /Help (LearnerQX\d{3}) describe atoms/.exec(JSON.stringify(contents))[1];
       return { text: JSON.stringify({ title: 'Quiz', items: [`help ${code} describe atoms`, 'Explain how salt dissolves'].map((skill) => ({ question: `${skill}?`, choices: ['a', 'b', 'c', 'd'], answer: 'A', skill })) }) };
     });
     const res = await run(await home(), { tool: 'make_test', args: { ...JOBS.make_test, title: 'Quiz', topic: 'Dela Cruz, Juan P.: atoms', instructions: '' } });
@@ -214,13 +235,13 @@ describe('no learner name or LRN in any prompt', () => {
     const many = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`5. Checked Papers/Rosales${'abcdefghijklmno'[i]}, Ana.docx`, new Uint8Array([1])]));
     many['6. Score Sheets/Grade 10 - Silang - Filipino.xlsx'] = await record('Filipino', Object.keys(many).map((p, i) => ({ name: p.split('/')[1].replace('.docx', ''), lrn: String(136512350000 + i), gender: 'F' })));
     const anon = '1. Learning Materials/Anonymous results.docx';
-    many[anon] = await buildDocx(normalizeDocumentSpec({ title: 'Results', blocks: [{ type: 'paragraph', text: 'Learner 12 got 5 and LearnerZ012 got 7.' }] }));
-    callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Summary', blocks: [{ type: 'paragraph', text: 'Learner 12 got 5, LearnerZ012 got 7, LearnerZ088 was absent.' }] }) }));
+    many[anon] = await buildDocx(normalizeDocumentSpec({ title: 'Results', blocks: [{ type: 'paragraph', text: 'Learner 12 got 5 and LearnerQX012 got 7.' }] }));
+    callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Summary', blocks: [{ type: 'paragraph', text: 'Learner 12 got 5, LearnerQX012 got 7, LearnerZQ088 was absent.' }] }) }));
     const ws = await home(many);
     const res = await run(ws, { tool: 'write_document', args: { docType: 'summary', title: 'Summary', sourcePaths: [anon] } }, { prompt: 'Summarize' });
     const file = res.createdFiles.find((f) => f.format === 'docx');
     const { text } = await readDocument({ bytes: await readFileBytes(ws.handle, file.path), name: file.name });
-    expect(text).toContain('Learner 12 got 5, LearnerZ012 got 7, a learner was absent.');
+    expect(text).toContain('Learner 12 got 5, LearnerQX012 got 7, a learner was absent.');
     expect(text).not.toContain('Rosales');
     expect(res.content).toContain('Please check:** the AI wrote a learner I could not match to a name');
   });
@@ -247,38 +268,41 @@ describe('no learner name or LRN in any prompt', () => {
   });
 });
 
+// What mask() gives, to read: #1 is the first code, #1a another way to write the same.
+const seen = (masked) => masked.replace(/\uFDD0(\d+):(\d+)\uFDD1/g, (_, n, form) => `#${n}${' abcdefghijklmnopqrt'[form].trim()}`);
+
 describe('the masker', () => {
   const masker = (...lists) => { const m = createNameMasker(); lists.forEach((l) => m.addKnown(l)); return m; };
 
   it('every order and case is the same learner, with one code; a surname, a first name and a place are not names', () => {
     const m = masker(['Dela Cruz, Juan P.', 'Santos, Maria L.', 'Rizal, Ana', 'Reyes, Jose Mari D. Jr.']);
     for (const s of ['Dela Cruz, Juan P.', 'Juan P. Dela Cruz', 'Juan Dela Cruz', 'DELA CRUZ, JUAN', 'Dela Cruz Juan P.', 'juan  dela cruz', 'Juan_Dela_Cruz', 'Juan Perez Dela Cruz', 'Dela Cruz,\nJuan']) {
-      expect(m.mask(`x ${s} y`), s).toMatch(/^x LearnerZ001[a-z]?(?:\s+LearnerZ001[a-z]?)? y$/);
+      expect(seen(m.mask(`x ${s} y`)), s).toMatch(/^x #1[a-z]?(?:\s+#1[a-z]?)? y$/);
       expect(m.unmask(m.mask(`x ${s} y`)), s).toBe(`x ${s} y`);
     }
-    expect(m.mask('Reyes, Jose Mari / Jose Mari D. Reyes Jr. / Jose Reyes')).toBe('LearnerZ002 / LearnerZ002a / LearnerZ002b');
+    expect(seen(m.mask('Reyes, Jose Mari / Jose Mari D. Reyes Jr. / Jose Reyes'))).toBe('#2 / #2a / #2b');
     const plain = 'Grade 7 Rizal, Barangay Santos, Dr. Jose Rizal, Juan and Maria; Reyes; Cruz';
     expect(m.mask(plain)).toBe(plain);
-    expect(m.mask('{"text":"Group:\\nJuan Dela Cruz\\nMaria Santos"}')).toMatch(/^\{"text":"Group:\\nLearnerZ001[a-z]?\\nLearnerZ003"\}$/);
-    expect(m.mask('Dela Cruz | Juan | 88')).toMatch(/^LearnerZ001[a-z] \| LearnerZ001[a-z] \| 88$/);
-    expect(m.mask('Absent: Maria Santos, Dela Cruz, Ju…')).toMatch(/^Absent: LearnerZ003, LearnerZ001[a-z]…$/);
+    expect(seen(m.mask('{"text":"Group:\\nJuan Dela Cruz\\nMaria Santos"}'))).toMatch(/^\{"text":"Group:\\n#1[a-z]?\\n#3"\}$/);
+    expect(seen(m.mask('Dela Cruz | Juan | 88'))).toMatch(/^#1[a-z] \| #1[a-z] \| 88$/);
+    expect(seen(m.mask('Absent: Maria Santos, Dela Cruz, Ju…'))).toMatch(/^Absent: #3, #1[a-z]…$/);
   });
 
   it('two learners of nearly one name keep their own codes; a name from a table is turned back as the table has it', () => {
     const m = createNameMasker();
     m.addNames(['Cruz, Ana', 'Cruz, Ana M.', 'Cruz, Ana Marie']);
-    expect(m.mask('Ana Cruz; Cruz, Ana M.; Ana Marie Cruz')).toBe('LearnerZ001a; LearnerZ002; LearnerZ003a');
+    expect(seen(m.mask('Ana Cruz; Cruz, Ana M.; Ana Marie Cruz'))).toBe('#1a; #2; #3a');
     const k = masker(['DELA CRUZ, JUAN P.']);
     expect(k.unmask(k.mask('write to juan dela cruz'))).toBe('write to juan dela cruz');
     k.addNames(['Dela Cruz, Juan P.']);
-    expect(k.unmask('LearnerZ001')).toBe('Dela Cruz, Juan P.');
+    expect(k.unmask('\uFDD01:0\uFDD1')).toBe('Dela Cruz, Juan P.');
   });
 
-  it('LRNs are hidden and come back; a "LearnerZ001" already in a file is nobody\'s code; more than 999 learners', () => {
+  it('LRNs are hidden and come back; more than 999 learners', () => {
     const m = masker(['Dela Cruz, Juan P.']);
-    const s = 'LearnerZ001 is the example. Juan Dela Cruz 136512340001 and 1365 1234 0001, total 1250';
+    const s = 'LearnerQX001 is the example. Juan Dela Cruz 136512340001 and 1365 1234 0001, total 1250';
     const hidden = m.mask(s);
-    expect(hidden).toBe('LearnerZ001 is the example. LearnerZ002 LRNZ001 and LRNZ002, total 1250');
+    expect(seen(hidden)).toBe('LearnerQX001 is the example. #1 #2 and #3, total 1250');
     expect(m.unmask(hidden)).toBe(s);
     const letters = (n) => [...String(n).padStart(4, '0')].map((d) => 'abcdefghij'[d]).join('');
     const big = createNameMasker();

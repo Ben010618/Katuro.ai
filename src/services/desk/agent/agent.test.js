@@ -153,7 +153,7 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
           tasks: [{ id: 't1', tool: 'analyze_scores', label: 'Item analysis – Rizal', args: { path: 'scores/quiz1_rizal.xlsx', testTitle: 'Quiz 1' } }],
         }),
       })
-      .mockResolvedValueOnce({ text: JSON.stringify({ remarks: ['Item 5 needs reteaching for LearnerZ001.'], interventions: ['Small-group drill.'] }) });
+      .mockResolvedValueOnce({ text: JSON.stringify({ remarks: ['Item 5 needs reteaching for LearnerQX001.'], interventions: ['Small-group drill.'] }) });
 
     const steps = [];
     const res = await runDeskAgentTurn({
@@ -431,8 +431,8 @@ describe('privacy masker', () => {
     m.addNames(['Dela Cruz, Juan P.', 'Santos, Maria']);
     const masked = m.mask('Juan Dela Cruz and DELA CRUZ, JUAN P. scored low; Maria Santos too.');
     expect(masked).not.toMatch(/Juan|Maria/);
-    expect(masked).toContain('LearnerZ001');
-    expect(m.unmask({ a: ['LearnerZ002 improved'] })).toEqual({ a: ['Santos, Maria improved'] });
+    expect(masked).toContain('\uFDD01:');
+    expect(m.unmask({ a: ['\uFDD02:0\uFDD1 improved'] })).toEqual({ a: ['Santos, Maria improved'] });
   });
 
   it('does nothing when disabled', () => {

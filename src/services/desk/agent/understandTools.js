@@ -83,7 +83,6 @@ export async function understandFile(path, ctx, { hint } = {}) {
       }
     }
     if (!map) throw new Error(`I can't read the structure of ${path} yet (supported: Word, Excel, CSV, PDF, photos).`);
-    ctx.masker.sees(mapTexts(map).all.join('\n'));
     const memory = ctx.templateMemory || sharedTemplateMemory();
     const { layout, source } = await recognizeMap(map, { name, ctx, memory, renderMapForAI: docmap.renderMapForAI, hint });
     const data = extractData(map, layout);
@@ -120,12 +119,6 @@ function mapTexts(map) {
     for (const c of (b.rows || []).flat()) if (c?.text) at.set(c.id, String(c.text));
   }
   return { all: [...at.values()], one: (e) => at.get(e?.id || `${e?.sheet}!${e?.cell}`) || '' };
-}
-
-/** A file read by its map, before any of it goes to the AI. */
-function hideMap(map, masker) {
-  masker.sees(mapTexts(map).all.join('\n'));
-  masker.addNames(harvestNames(map));
 }
 
 /** Asks the AI to pair the columns the code could not pair (by header meaning). */
@@ -549,14 +542,14 @@ export const UNDERSTAND_TOOLS = {
       report(`Reading ${path}…`);
       const docmap = await import('../docmap/index.js');
       const map = await docmap.buildMap(await ctx.readBytes(path), path.split('/').pop());
-      hideMap(map, ctx.masker);
+      ctx.masker.addNames(harvestNames(map));
       report('Working out the exact changes…');
       const isX = map.kind === 'xlsx';
       const raw = await ctx.llm({
         system: `${ctx.docPersona}\nYou edit school documents surgically: change only what the teacher asked, nothing else.`,
         prompt: `Return ONLY JSON {"edits": [...], "note": string}.
 ${isX ? 'Each edit: {"sheet": string, "cell": "F12", "value": number|string|null}. Numbers as JSON numbers. Do not write into cells that contain formulas.' : 'Each edit: {"id": "p3" | "t0.r5.c2", "text": string} to replace a paragraph/cell text, or {"find": string, "replace": string} to change words wherever they appear.'}
-Use only addresses from the map. Keep learner codes (LearnerZ and a number) exactly as written.
+Use only addresses from the map. Keep learner codes (Learner, two capital letters and a number, one word) exactly as written.
 Teacher's request: ${ctx.masker.mask(instructions)}
 
 Document map:
@@ -602,7 +595,7 @@ ${ctx.masker.mask(docmap.renderMapForAI(map, { maxRows: 150, maxChars: 30000 }))
       const bytes = await ctx.readBytes(templatePath);
       const docmap = await import('../docmap/index.js');
       const map = await docmap.buildMap(bytes, name);
-      hideMap(map, ctx.masker);
+      ctx.masker.addNames(harvestNames(map));
       const { text, visionParts } = await gatherSourceText(sourcePaths.filter((p) => p !== templatePath), ctx, { total: 20000 });
       report('Writing the new content into a copy of the template…');
       const raw = await ctx.llm({

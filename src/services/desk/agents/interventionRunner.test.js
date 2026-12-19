@@ -246,7 +246,7 @@ describe('the Intervention Teacher runs by itself', () => {
     const { ws, T } = await home();
     const manifest = JSON.parse(await text(ws, T));
     ws.handle.saveVirtualFile(T, JSON.stringify({ ...manifest, title: 'Re-test - Maria Santos' }));
-    const llm = vi.fn(async () => ({ skills: [{ id: 'S1', strategies: ['Pair LearnerZ001 with a buddy.'], worksheet: { items: ['Q'] } }] }));
+    const llm = vi.fn(async () => ({ skills: [{ id: 'S1', strategies: ['Pair LearnerQX001 with a buddy.'], worksheet: { items: ['Q'] } }] }));
     const { runner } = runnerFor(ws, { llm, privacy: () => true });
     ws.handle.saveVirtualFile('6. Score Sheets/Grade 9 - Mabini - English.xlsx', new TextEncoder().encode('not a workbook'));
     const done = await runner.runTest(T);
@@ -254,7 +254,7 @@ describe('the Intervention Teacher runs by itself', () => {
     expect(interventionNote({ ...done, lost: 1 }).content).toContain('the plan says "a learner" there');
     const sent = JSON.stringify(llm.mock.calls[0][0]);
     expect(sent).not.toMatch(/Maria|Santos/);
-    expect(sent).toMatch(/Re-test - LearnerZ\d{3}/);
+    expect(sent).toMatch(/Re-test - LearnerQX\d{3}/);
     // Also a learner of another class record, and an LRN.
     const { ws: ws3, T: T3 } = await home();
     const { buildClassRecordWorkbook } = await import('../generators/xlsxWriters');
@@ -263,7 +263,7 @@ describe('the Intervention Teacher runs by itself', () => {
     const llm3 = vi.fn(async () => AI_REPLY);
     await runnerFor(ws3, { llm: llm3 }).runner.runTest(T3);
     expect(JSON.stringify(llm3.mock.calls[0][0])).not.toMatch(/Abad|1365/i);
-    expect(await docText(ws, PLAN)).not.toMatch(/LearnerZ\d{3} with a buddy/);
+    expect(await docText(ws, PLAN)).not.toMatch(/LearnerQX\d{3} with a buddy/);
     // Off: sent as it is (the teacher's choice).
     const { ws: ws2, T: T2 } = await home();
     const m2 = JSON.parse(await text(ws2, T2));

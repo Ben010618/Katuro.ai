@@ -105,41 +105,93 @@ Rules:
 11. Think before you plan: re-read the teacher's message, the attached files and the folder index, and check that your tasks really produce what they asked for. Then fill: "understanding" = one short sentence, in plain words, of what the teacher wants; "confidence" = "high" when the request, files and details are clear, "medium" when you can act but had to assume something (list each assumption in "assumptions"), "low" when you would have to guess the file, class/section, subject, grade or the kind of output; "missing" = what you still need from the teacher (empty when nothing). With "low" or anything in "missing", return NO tasks and ask ONE clear question in "reply", and put up to 4 short possible answers the teacher can tap in "choices" (e.g. the matching file names, "Grade 5", "Adviser - whole section"). Otherwise "choices" is []. Never ask about something the teacher or the files already answered.`;
 }
 
-export function buildPlannerPrompt({ prompt, workspaceName, fileIndex, attachedPaths, activePath, activeArtifact, privacyOn, knowledge = '', answeringQuestion = false }) {
+export function buildPlannerPrompt({ prompt, workspaceName, fileIndex, attachedPaths, activePath, activeArtifact, privacyOn, namedFiles = [], knowledge = '', answeringQuestion = false }) {
   return [
     `Classroom folder: ${workspaceName || '(none opened)'} — ${fileIndex.count} files`,
     fileIndex.text ? `Folder index:\n${fileIndex.text}` : 'Folder index: (empty)',
     attachedPaths.length ? `Attached files: ${attachedPaths.join(', ')}` : '',
     activePath ? `Active file (selected in explorer): ${activePath}` : '',
     activeArtifact ? `Open in Canvas: "${activeArtifact.title}" (${activeArtifact.type})` : '',
-    privacyOn ? 'Learner names in file contents are replaced with codes (LearnerZ and a number, one word) for privacy; keep using the codes.' : '',
+    privacyOn ? 'Learner names in file contents are replaced with codes (Learner, two capital letters and a number, one word) for privacy; keep using the codes.' : '',
+    ...namedFiles.map(({ said, path, several }) => (path ? `In the teacher's message, "${said}" is the file ${path}` : `In the teacher's message, "${said}" may be one of these files (ask which): ${several.slice(0, 5).join(', ')}`)),
     knowledge ? `\n${knowledge}` : '',
     answeringQuestion ? '\nYour previous reply asked the teacher a question. Their message below answers it: combine it with their earlier request (see the conversation) instead of starting over.' : '',
     `\nTeacher's message: ${prompt}`,
   ].filter(Boolean).join('\n');
 }
 
-/** Resolves a path the model gave to a real workspace path (case/spacing tolerant). */
-export function resolvePath(candidate, flatFiles, extraPaths = []) {
-  if (!candidate || typeof candidate !== 'string') return null;
-  const all = [...extraPaths, ...flatFiles.map((f) => f.path)];
-  const norm = (s) => s.replace(/\\/g, '/').replace(/^\.?\/+/, '').toLowerCase().trim();
-  const c = norm(candidate);
-  const exact = all.find((p) => norm(p) === c);
-  if (exact) return exact;
-  const byBase = all.filter((p) => norm(p).split('/').pop() === c.split('/').pop());
-  return byBase.length === 1 ? byBase[0] : null;
+const FILE_END = /\.(?:docx?|xlsx?|xlsm|pptx?|pdf|jpe?g|png|heic|heif|txt|csv|rtf|md|json)$/i;
+const HIDDEN = /\uFDD0[\d:]+\uFDD1/g; // a learner or an LRN in the masker's plainPath
+const cleanPath = (s) => s.replace(/\\/g, '/').replace(/^\.?\/+/, '').replace(/\/+$/, '').toLowerCase().trim();
+
+/**
+ * The one place a path of the AI (or a file as the teacher names it) becomes a real one. maskPath: the masker's
+ * plainPath, so a learner written another way ("Juan Dela Cruz_Essay" for "JuanDelaCruz_Essay.docx") is the same one.
+ * The exact path first, then the same name in another folder, then the same but for learner spelling, capitals,
+ * spaces, dashes and the ending. A file of another learner is never taken.
+ * → resolve(candidate) → { path } | { several: [path] } | {}; resolve.folder(name) → a folder there is, or the name;
+ *   resolve.named(text) → [{ said, path, several }]: files a text names in one word, with a learner in it
+ */
+export function pathResolver(flatFiles = [], extraPaths = [], maskPath = (p) => p) {
+  const all = [...new Set([...extraPaths, ...flatFiles.map((f) => f.path)])];
+  const keyOf = (p) => maskPath(p.replace(/\\/g, '/').replace(/^\.?\/+/, '').replace(/\/+$/, '').trim().replace(FILE_END, ''))
+    .replace(HIDDEN, ' $& ').toLowerCase().split('/').map((s) => s.replace(/[\s_.,'’-]+/g, ' ').trim()).join('/');
+  const last = (p) => p.split('/').pop();
+  const who = (key) => key.match(HIDDEN) || [];
+  let keys = null; // read only when a path is not there as it is
+  const keyed = () => (keys ||= all.map((path) => ({ path, key: keyOf(path) })));
+  const resolve = (candidate) => {
+    if (!candidate || typeof candidate !== 'string') return {};
+    const c = cleanPath(candidate);
+    if (!c) return {};
+    const exact = all.find((p) => cleanPath(p) === c);
+    if (exact) return { path: exact };
+    const key = keyOf(candidate);
+    const own = who(key);
+    const backup = /^katuro backups\//.test(c); // a snapshot only when it is named as one
+    const its = keyed().filter((f) => (backup || !/^katuro backups\//i.test(f.path)) && own.every((x) => who(f.key).includes(x)));
+    const end = (p) => FILE_END.exec(p)?.[0].toLowerCase();
+    for (const same of [(f) => f.key === key && end(f.path) === end(c), (f) => last(cleanPath(f.path)) === last(c), (f) => f.key === key, (f) => last(f.key) === last(key) && end(f.path) === end(c), (f) => last(f.key) === last(key)]) {
+      const found = its.filter(same).map((f) => f.path);
+      if (found.length) return found.length === 1 ? { path: found[0] } : { several: found };
+    }
+    return {};
+  };
+  resolve.folder = (name) => {
+    const dirs = [...new Set(all.flatMap((p) => p.split('/').slice(0, -1).map((_, i, xs) => xs.slice(0, i + 1).join('/'))))];
+    const exact = dirs.find((d) => cleanPath(d) === cleanPath(name));
+    if (exact || !who(keyOf(name)).length) return exact || name;
+    const found = dirs.filter((d) => keyOf(d) === keyOf(name));
+    return found.length === 1 ? found[0] : name;
+  };
+  resolve.named = (text) => [...new Set(String(text || '').match(/[^\s"'“”‘’()[\]<>,;]{6,}/g) || [])].map((x) => x.replace(/[.:!?]+$/, ''))
+    .filter((said) => !all.some((p) => p.includes(said) && FILE_END.test(said)) && who(keyOf(said)).length)
+    .map((said) => ({ said, ...resolve(said) })).filter((x) => x.path || x.several);
+  return resolve;
 }
+
+/** The real path for one the model gave, or null. */
+export const resolvePath = (candidate, flatFiles, extraPaths = []) => pathResolver(flatFiles, extraPaths)(candidate).path || null;
 
 const PATH_ARG_KEYS = ['path', 'targetPath', 'sourcePath', 'templatePath', 'listPath', 'pathOld', 'pathNew', 'logoPath', 'answerKeyPath', 'quizPath', 'recordPath'];
 const PATH_LIST_KEYS = ['paths', 'sourcePaths'];
+// Found when they can be; the tool itself says when they are not there.
+const SOFT_PATH_KEYS = ['lessonPath', 'pathA', 'pathB', 'rubricPath'];
+const FOLDER_KEYS = ['folder', 'outputFolder'];
 
 /**
  * Validates and repairs the model's plan: unknown tools dropped, paths resolved,
  * ids made unique. Returns { tasks, problems }.
  */
-export function sanitizePlan(plan, flatFiles, extraPaths = []) {
+export function sanitizePlan(plan, flatFiles, extraPaths = [], resolve = pathResolver(flatFiles, extraPaths)) {
   const problems = [];
+  /** The real path, or null with the teacher told. */
+  const real = (said) => {
+    const { path, several } = resolve(said);
+    if (several) problems.push(`Which file do you mean by "${said}"? I found ${several.length}: ${several.slice(0, 5).join('; ')}${several.length > 5 ? '; …' : ''}.`);
+    else if (!path) problems.push(`I couldn't find "${said}" in your folder.`);
+    return path || null;
+  };
   const tasks = [];
   const seen = new Set();
   for (const [i, raw] of (Array.isArray(plan?.tasks) ? plan.tasks : []).slice(0, MAX_TASKS).entries()) {
@@ -154,20 +206,21 @@ export function sanitizePlan(plan, flatFiles, extraPaths = []) {
     let bad = false;
     for (const key of PATH_ARG_KEYS) {
       if (args[key] === undefined) continue;
-      const resolved = resolvePath(args[key], flatFiles, extraPaths);
-      if (!resolved) {
-        problems.push(`I couldn't find "${args[key]}" in your folder.`);
-        bad = true;
-      } else args[key] = resolved;
+      const resolved = real(args[key]);
+      if (resolved) args[key] = resolved;
+      else bad = true;
     }
     for (const key of PATH_LIST_KEYS) {
       if (!Array.isArray(args[key])) continue;
-      const resolved = args[key].map((p) => resolvePath(p, flatFiles, extraPaths));
-      resolved.forEach((r, j) => {
-        if (!r) problems.push(`I couldn't find "${args[key][j]}" in your folder.`);
-      });
-      args[key] = resolved.filter(Boolean);
+      args[key] = args[key].map(real).filter(Boolean);
     }
+    for (const key of SOFT_PATH_KEYS) {
+      if (!args[key] || typeof args[key] !== 'string') continue;
+      const { path, several } = resolve(args[key]);
+      if (several) bad = !real(args[key]);
+      else args[key] = path || args[key];
+    }
+    for (const key of FOLDER_KEYS) if (args[key] && typeof args[key] === 'string') args[key] = resolve.folder(args[key]);
     if (bad) continue;
     tasks.push({
       id,

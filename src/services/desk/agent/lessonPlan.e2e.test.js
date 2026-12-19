@@ -181,7 +181,7 @@ describe('the teacher\'s own template', () => {
     await run(ws, { ...ARGS, templatePath: TEMPLATE });
     expect(callGeminiProxy).toHaveBeenCalledTimes(2);
     const again = promptOf(callGeminiProxy.mock.calls[1]);
-    expect(again).toMatch(/took out or renamed these headings[^.]*Follow-up of LearnerZ\d{3}/);
+    expect(again).toMatch(/took out or renamed these headings[^.]*Follow-up of LearnerQX\d{3}/);
     expect(again).not.toMatch(/Juan Miguel/);
   });
 

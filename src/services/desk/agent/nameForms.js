@@ -79,6 +79,23 @@ function readForms(name) {
   return out;
 }
 
+/** A link's "Juan%20Dela%20Cruz" or "Pe%C3%B1a+Ana" as it reads, with where each letter is in the text. */
+function decoded(text) {
+  let out = '';
+  const at = [];
+  let from = 0;
+  const add = (s, i, step) => { for (let k = 0; k < s.length; k += 1) at.push(i + (step ? k : 0)); out += s; };
+  for (const m of text.matchAll(/(?:%[0-9a-f]{2})+|(?<=\S)\+(?=\S)/gi)) {
+    let said = ' ';
+    try { if (m[0] !== '+') said = decodeURIComponent(m[0]); } catch { continue; }
+    add(text.slice(from, m.index), from, true);
+    add(said, m.index, false);
+    from = m.index + m[0].length;
+  }
+  add(text.slice(from), from, true);
+  return { out, at: [...at, text.length] };
+}
+
 /** The words of a text, "JuanDelaCruz" as three. → [{ word, at, end }] */
 function tokensOf(text) {
   const out = [];
@@ -218,6 +235,10 @@ export function nameIndex() {
     },
     /** Left to right, the longest first. others: the other people the same words fit just as little (loose > 0). file: the text is a path. */
     find(text, { file = false } = {}) {
+      if (/%[0-9a-f]{2}|\S\+\S/i.test(text)) {
+        const d = decoded(text);
+        if (d.out !== text) return this.find(d.out, { file }).map((h) => ({ ...h, at: d.at[h.at], end: d.at[h.end] }));
+      }
       const words = tokensOf(text);
       const cutText = text.includes('…');
       const out = [];

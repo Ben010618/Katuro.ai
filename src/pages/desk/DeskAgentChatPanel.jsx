@@ -232,7 +232,7 @@ export default function DeskAgentChatPanel({
             onClick={() => setPrivacyMode(!privacyMode)}
             title={
               privacyMode
-                ? 'Privacy mode ON: the names of the learners in your class records (6. Score Sheets) and in the class lists it reads, and 12-digit LRNs, are replaced with codes (LearnerZ001…) before going to the AI, and restored in your files. A first name or nickname alone, half of a double surname, a learner in none of those lists, photos, scans and voice are sent as they are.'
+                ? 'Privacy mode ON: the names of the learners in your class records (6. Score Sheets) and in the class lists it reads, and 12-digit LRNs, are replaced with codes (LearnerQX001…) before going to the AI, and restored in your files. A first name or nickname alone, half of a double surname, a learner in none of those lists, photos, scans and voice are sent as they are.'
                 : 'Privacy mode OFF: learner names are sent to the AI as written.'
             }
             className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border transition ${

@@ -15,7 +15,7 @@ import { callDeskLLM, AIUnavailableError } from './llm.js';
 import { createNameMasker } from './privacy.js';
 import { runTaskGraph, TASK_CONCURRENCY } from './runner.js';
 import { TOOLS } from './registry.js';
-import { buildFileIndex, buildPlannerSystem, buildPlannerPrompt, sanitizePlan, planOffline, extractPartialReply } from './planner.js';
+import { buildFileIndex, buildPlannerSystem, buildPlannerPrompt, sanitizePlan, pathResolver, planOffline, extractPartialReply } from './planner.js';
 import { fastRoute } from './fastRoute.js';
 import { readDocument } from '../readers/index.js';
 import {
@@ -359,7 +359,7 @@ export async function runDeskAgentTurn({
     async readParsed(path, options) {
       const parsed = await ctx.readFile(path, options);
       // A class list or a score sheet: its learners are hidden before any of it goes to the AI.
-      if (masker.enabled) { masker.addKnown(rosterNames(parsed)); masker.sees(parsed?.text); }
+      if (masker.enabled) masker.addKnown(rosterNames(parsed));
       return parsed;
     },
     async readFile(path, { full = true } = {}) {
@@ -483,8 +483,8 @@ export async function runDeskAgentTurn({
 
   // The learners of the class records, before anything is sent: in the request, the files, their names and paths.
   const { unread } = await hideKnownLearners(masker, ctx.allFiles(), (p) => ctx.readParsed(p));
-  [prompt, ...history.map((m) => m.content), activeArtifact?.spec && JSON.stringify(activeArtifact.spec)].forEach((t) => masker.sees(t));
-  masker.mask(prompt, { hold: false }); // first, so the replies write a name as the teacher did
+  masker.mask(prompt); // first, so the replies write a name as the teacher did
+  const resolve = pathResolver(flat, attachedPaths, masker.plainPath);
   let sentUnread = false;
   let askedAi = false;
 
@@ -492,10 +492,10 @@ export async function runDeskAgentTurn({
   let check = null; // the planner's self-check (understanding, confidence, missing, choices)
   if (confirmedPlan) {
     reply = '';
-    ({ tasks, problems } = sanitizePlan({ tasks: confirmedPlan.tasks }, flat, attachedPaths));
+    ({ tasks, problems } = sanitizePlan({ tasks: confirmedPlan.tasks }, flat, attachedPaths, resolve));
   } else if (fast) {
     reply = fast.reply;
-    ({ tasks, problems } = sanitizePlan({ tasks: fast.tasks }, flat, attachedPaths));
+    ({ tasks, problems } = sanitizePlan({ tasks: fast.tasks }, flat, attachedPaths, resolve));
   } else try {
     const fileIndex = buildFileIndex(tree, { attachedPaths, activePath, describe: folderIndex ? (p) => folderIndex.describe(p) : undefined });
     const cards = ruleCards ?? await loadRuleCards();
@@ -512,6 +512,7 @@ export async function runDeskAgentTurn({
         activePath,
         activeArtifact,
         privacyOn: privacyMode,
+        namedFiles: masker.enabled ? resolve.named(prompt) : [],
         knowledge: [plannerKnowledge(prompt, history, ctx.schoolYear, today, cards), rulesBrief(ruleEnv.stored, ruleEnv.teaching, ruleEnv.classes)].filter(Boolean).join('\n\n'),
         answeringQuestion: lastReplyAsked(history),
       }),
@@ -527,7 +528,7 @@ export async function runDeskAgentTurn({
       },
     });
     reply = cleanReply(plan?.reply || '');
-    ({ tasks, problems } = sanitizePlan(plan, flat, attachedPaths));
+    ({ tasks, problems } = sanitizePlan(plan, flat, attachedPaths, resolve));
     check = readPlanCheck(plan);
   } catch (err) {
     // The plan JSON could not be read, but the answer text arrived: show the answer

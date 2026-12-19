@@ -1180,7 +1180,6 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       if (fixTypos || String(instructions).trim()) {
         const office = await T.collectOffice(bytes, 'pptx');
         if (!office.items.length) throw needsInfo(`I found no text in ${fileName} to edit.`);
-        ctx.masker.sees(office.items.map((it) => it.source).join('\n'));
         const tokenOf = new Map();
         const written = [];
         const hide = (s) => ctx.masker.replaceNames(s, (m) => { if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); } return `⟪${tokenOf.get(m)}⟫`; });
@@ -1478,7 +1477,6 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       // Each learner name, exactly as written, → a ⟪n⟫ token the AI must keep; back word for word afterwards.
       const tokenOf = new Map();
       const written = [];
-      ctx.masker.sees(sources.join('\n'));
       const hide = (s) => ctx.masker.replaceNames(s, (m) => {
         if (!tokenOf.has(m)) { written.push(m); tokenOf.set(m, written.length); }
         return `⟪${tokenOf.get(m)}⟫`;

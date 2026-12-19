@@ -72,7 +72,7 @@ Rules:
 - firstRow/lastRow are the first and last LEARNER rows (data), not headers. Rows with MALE/FEMALE/TOTAL inside the range are fine; they are skipped automatically.
 - The field "location" points at the cell/paragraph that holds the VALUE (e.g. the cell to the right of "School Name:"), or the same cell if label and value share it.
 - List every meaningful column (each school day, each quiz item, each score). For attendance, give each day column its "day" (and "date" if the month/year is known).
-- Learner names may appear as codes, LearnerZ and a number (privacy masking) — treat them as names.
+- Learner names may appear as codes: Learner, two capital letters and a number, one word (privacy masking) — treat them as names.
 - Only use addresses that exist in the map. If something is not in the document, leave it out.`;
 
 /** Removes anything the map cannot back up (AI mistakes) and fills safe defaults. */
