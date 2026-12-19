@@ -428,6 +428,26 @@ describe('a run lost when KaTuroDesk closed or the teacher signed out', () => {
     expect((await flatFiles(ws)).filter((f) => / \(2\)/.test(f.path))).toEqual([]);
   });
 
+  it('files that cannot be saved: the AI part is kept and not asked again, backing off, then the teacher is told', async () => {
+    const { ws, T } = await home();
+    const t = { now: Date.now() };
+    const notes = [];
+    const { runner, llm } = runnerFor(ws, { now: () => t.now, onDone: (r) => notes.push(r) });
+    const save = ws.handle.saveVirtualFile;
+    ws.handle.saveVirtualFile = (p, ...rest) => { if (p === PLAN) throw new Error('open in Word'); return save.call(ws.handle, p, ...rest); };
+    expect((await runner.runTest(T)).status).toBe('error');
+    expect(await runner.retryPending()).toEqual([]); // not its time yet
+    for (let i = 0; i < 6; i += 1) { t.now += 13 * 3600 * 1000; await runner.retryPending(); }
+    expect(llm).toHaveBeenCalledTimes(1);
+    expect(notes.map((n) => [n.status, n.unsaved])).toEqual([['gave_up', true]]);
+    ws.handle.saveVirtualFile = save;
+    expect(await runner.retryPending()).toEqual([]); // given up: only when the teacher asks
+    const r = await runner.runTest(T, { force: true });
+    expect([r.status, r.aiPending]).toEqual(['done', false]);
+    expect(llm).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(await text(ws, `${FOLDER}/${STATE_FILE}`)).ai).toBeUndefined();
+  });
+
   it('a plan whose AI part waits keeps its own time: catchUp does not try it early', async () => {
     const { ws, ask, T } = await home();
     const offline = vi.fn(async () => { throw new Error('offline'); });

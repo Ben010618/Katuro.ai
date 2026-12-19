@@ -27,7 +27,7 @@ export function interventionNote(r) {
   if (r?.status === 'gave_up') {
     return {
       title: `Intervention Teacher: ${r.testName}`,
-      content: `**Intervention Teacher:** the AI couldn't write the plan for **${r.testName}**. The item analysis and the learners who need help are saved in **${r.folder}**. Tap Try again, or ask me "write the intervention plan for ${r.className || r.testName}" to try again.`,
+      content: r.unsaved ? `**Intervention Teacher:** I could not save the plan for **${r.testName}** in **${r.folder}**. Close its files in Word or Excel, then tap Try again.` : `**Intervention Teacher:** the AI couldn't write the plan for **${r.testName}**. The item analysis and the learners who need help are saved in **${r.folder}**. Tap Try again, or ask me "write the intervention plan for ${r.className || r.testName}" to try again.`,
       deskActions: [{ kind: 'interventionRetry', testPath: r.testPath, label: 'Try again' }],
     };
   }

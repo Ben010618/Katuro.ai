@@ -23,22 +23,21 @@
  *   doc()             → Promise of { header, meta, signatures, fullName, eSignature } from the teacher's profile
  *                     (About you) and the saved e-signature (PNG bytes, or null): the plan's header and sign-off
  *   onDone(result)    one note per test (interventionAuto.js): new results, the AI part just written, or
- *                     status 'gave_up' (the AI could not write it after MAX_TRIES; the teacher can try again)
+ *                     status 'gave_up' (the AI could not write it after MAX_TRIES, or its files could not be
+ *                     saved: `unsaved`; the teacher can try again)
  */
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, writeFileToDirectory, fileExists, getAvailablePath, sha256Hex } from '../../localFileSystem.js';
 import { loadTest, liveSheets, listTests } from '../bubble/tests.js';
 import { checkedNameOf } from '../bubble/scanResults.js';
 import { INTERVENTION_DIR, LESSON_PLANS_DIR, TEMPLATES_DIR } from '../katuroFolders.js';
 import { MASTERY_THRESHOLD } from './learnerLog.js';
+import { MAX_TRIES, isDue, retryAfter } from '../backoff.js';
 import { analyzeTest, resultsFingerprintText, lessonsFor, aiRequest, cleanAiPlan, planSpec, materialsSpec, MAX_WEAK } from './testIntervention.js';
 
+export { MAX_TRIES };
 export const STATE_FILE = 'KaTuro intervention.json';
 const STATE_KIND = 'katuro-intervention';
 const MAX_LESSON_FILES = 80;
-/** The AI part is tried again after 10 minutes, then 20, 40… at most 12 hours apart; after MAX_TRIES the teacher is told. */
-export const MAX_TRIES = 5;
-const FIRST_BACKOFF_MS = 10 * 60 * 1000;
-const MAX_BACKOFF_MS = 12 * 3600 * 1000;
 /**
  * When the Intervention Teacher first ran by itself (the KaTuro folder's root, hidden from the Explorer like the
  * move log; electron/readTree.cjs). At start, tests recorded after it with no plan for their results are done
@@ -170,19 +169,23 @@ export function createInterventionRunner({
 
     const fingerprint = await sha256Hex(new TextEncoder().encode(resultsFingerprintText(quiz, answerKey, sheets, decisions)));
     const { folder, state } = await folderFor(testPath, quiz, paths);
-    const sameResults = state?.fingerprint === fingerprint && !state.writing;
+    const same = state?.fingerprint === fingerprint;
+    const redo = same && Boolean(state.writing); // its files were never all saved
+    const sameResults = same && !redo;
     if (sameResults && !state.aiPending) return { status: 'unchanged', testPath, testName, folder };
-    // Its AI part waits (given up, or not its time yet): only the teacher's Try again, or its time (retryPending).
-    if (sameResults && !force && (state.gaveUp || (state.retryAt && Date.parse(state.retryAt) > now()))) return { status: 'waiting', testPath, testName, folder };
+    // It waits (given up, or not its time yet): only the teacher's Try again, or its time (retryPending).
+    if (same && !force && (state.gaveUp || !isDue(state.retryAt, now()))) return { status: 'waiting', testPath, testName, folder };
 
     // The AI part: never waited for (no answer → the code part is saved, tried again later, backing off).
     const weak = result.groups.slice(0, MAX_WEAK);
     const lessons = weak.length ? lessonsFor(weak, await lessonPlans(paths)) : new Map();
-    const ai = weak.length ? await askAi({ quiz, result, lessons, weak }) : null;
+    // Written before the files stopped: used again, the AI is not asked twice.
+    const ai = redo && state.ai ? new Map(state.ai) : weak.length ? await askAi({ quiz, result, lessons, weak }) : null;
     const aiPending = Boolean(weak.length && !ai);
-    const tries = aiPending ? (sameResults && !force ? (state.tries || 0) : 0) + 1 : 0;
-    const gaveUp = aiPending && tries >= MAX_TRIES;
-    const retryAt = aiPending && !gaveUp ? new Date(now() + Math.min(FIRST_BACKOFF_MS * 2 ** (tries - 1), MAX_BACKOFF_MS)).toISOString() : null;
+    const before = same && !force ? state.tries || 0 : 0;
+    const tries = aiPending ? before + 1 : 0;
+    const retryAt = aiPending ? retryAfter(tries, now()) : null;
+    const gaveUp = aiPending && !retryAt;
     const base = { testPath, testName, className: quiz.className || '', folder, needHelp: result.help.length, checked: result.checked, reteach: weak.map((g) => g.skill), aiPending, gaveUp };
     if (sameResults && aiPending) {
       // A retry that changed nothing: only when to try next (no files, no note, unless it is given up now).
@@ -214,11 +217,18 @@ export function createInterventionRunner({
 
     // The state first, with the hashes the files will have: a quit between the two leaves files the next
     // run still knows as its own (their old hash is kept as `was`), never a "(2)" beside them. `writing` until
-    // they are all saved: that next run does the test again.
+    // they are all saved: that next run does the test again, backing off like the AI part, with the AI part kept.
     const next = { kind: STATE_KIND, version: 1, testPath, fingerprint, aiPending, tries, retryAt, gaveUp, madeAt: new Date(now()).toISOString(), needHelp: result.help.length, reteach: base.reteach, files };
     const saveState = (st) => writeFileToDirectory(handle, `${folder}/${STATE_FILE}`, JSON.stringify(st, null, 2), 'application/json');
-    await saveState({ ...next, writing: true });
-    for (const f of Object.values(made)) await writeFileToDirectory(handle, f.path, f.bytes, f.mime);
+    const writes = (redo ? before : 0) + 1;
+    const again = retryAfter(writes, now());
+    await saveState({ ...next, writing: true, ai: ai && [...ai], tries: writes, retryAt: again, gaveUp: !again });
+    try {
+      for (const f of Object.values(made)) await writeFileToDirectory(handle, f.path, f.bytes, f.mime);
+    } catch (err) {
+      if (!again || force) tell({ ...base, status: 'gave_up', unsaved: true, files: [] });
+      throw err;
+    }
     // The plan's skills and learners, as plan_intervention keeps them: "a re-test from the intervention plan" uses the newest.
     if (quiz.className) {
       const { planFileName } = await import('../agent/interventionTools.js');
@@ -291,14 +301,14 @@ export function createInterventionRunner({
     },
     /** One test now. force: the teacher asked ("Try again"), even after the AI was given up on. */
     runTest: (testPath, opts) => runSafe(testPath, opts),
-    /** The plans whose AI part waits and whose time to try again came. */
+    /** The plans whose AI part (or files) wait and whose time to try again came. */
     retryPending: () => serial(async () => {
       await startFrom();
       if (!enabled()) return [];
       const out = [];
       for (const p of (await allPaths()).filter((x) => x.startsWith(`${INTERVENTION_DIR}/`) && x.endsWith(`/${STATE_FILE}`))) {
         const state = parseState(await readIf(p));
-        if (!state?.testPath || (!state.writing && (!state.aiPending || state.gaveUp || (state.retryAt && Date.parse(state.retryAt) > now())))) continue;
+        if (!state?.testPath || !(state.writing || state.aiPending) || state.gaveUp || !isDue(state.retryAt, now())) continue;
         out.push(await runTest(state.testPath).catch((err) => ({ status: 'error', testPath: state.testPath, message: err?.message })));
       }
       return out;
