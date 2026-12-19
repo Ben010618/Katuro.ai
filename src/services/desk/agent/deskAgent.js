@@ -48,7 +48,7 @@ import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
 import { detectClassRecords } from '../records/recordDetect.js';
 import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
-import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, latestLessonPath, lessonAsked, lessonPathsFor, robotNotes, rulesBrief } from '../agents/agentRules.js';
+import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, isLessonFile, lessonFileLabel, latestLessonPath, lessonAsked, lessonPathsFor, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps, lessonsOf } from '../agents/lessonHandoff.js';
 import { weeksIn } from '../teaching/learningAreas.js';
@@ -612,11 +612,13 @@ export async function runDeskAgentTurn({
       const all = readRequest(prompt);
       unsure = all.weeks.some((w) => !jobs.includes(w)) || (all.unsure && new Set(jobs.filter(Boolean)).size < 2);
     }
-    const has = handed ? lessonsOf(handed).map((l) => l.title) : [args.lessonPath].filter(Boolean).map((p) => p.split('/').pop());
+    // The lesson plans the teacher attached are followed like the ones found by week.
+    const attached = !named || handed || reTest ? [] : (args.sourcePaths || []).filter((p) => p !== args.lessonPath && attachedPaths.includes(p) && isLessonFile(p));
+    const has = handed ? lessonsOf(handed).map((l) => l.title) : [args.lessonPath, ...attached].filter(Boolean).map((p) => p.split('/').pop());
     const hasWeeks = has.flatMap((x) => weeksIn(x.replace(/_+/g, ' ')));
     // The weeks the work covers: those of the plans it has, and of the plans found below.
-    let covered = hasWeeks.length || !asked ? hasWeeks : has.length ? asked.weeks : [];
-    if (has.length && asked) asked.weeks = asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
+    let covered = attached.length ? hasWeeks.filter((w) => asked?.weeks.includes(w)) : hasWeeks.length || !asked ? hasWeeks : has.length ? asked.weeks : [];
+    if (has.length && asked) asked.weeks = attached.length || asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
     if (asked && (!has.length || asked.weeks.length)) {
       const made = createdFiles.map((f, i) => ({ path: f.path, lastModified: Date.now() + i }));
       const at = ruled.findLessonIn.lastIndexOf('/');
@@ -636,15 +638,14 @@ export async function runDeskAgentTurn({
         warning = `I found no lesson plan for ${when} in ${dir}, so I did not use one: this follows the topic only.`;
       }
     }
+    if (attached.length) args.lessonPaths = [...new Set([...attached, ...(args.lessonPaths || []), args.lessonPath].filter(Boolean))];
     covered = [...new Set(covered)].sort((a, b) => a - b);
     const plan = has[0] || args.lessonPath?.split('/').pop();
-    if (unsure) {
+    if (named?.vague && !handed && !reTest && !has.length) {
+      warning = [warning, plan ? `I could not tell which week you meant, so I used ${plan.replace(/\.docx$/i, '')}. Tell me the week to change it.` : 'I could not tell which week you meant, and I used no lesson plan. Tell me the week (for example "week 3").'].filter(Boolean).join(' ');
+    } else if (unsure) {
       warning = [warning, `${covered.length || plan ? `I used ${covered.length ? weeksLabel(covered) : `"${plan.replace(/\.docx$/i, '')}"`} only; tell me the weeks if you meant more` : 'I am not sure which weeks you mean; please tell me'} (for example "weeks 1 to 4").`].filter(Boolean).join(' ');
     }
-    // Always said when the request names a week, so a week read wrongly is seen.
-    const weeksLine = !named || !(named.weeks.length || named.unsure) ? ''
-      : covered.length ? `Weeks covered: ${weeksList(covered)}.`
-        : named.weeks.length ? `Weeks in your request: ${weeksList(named.weeks)} (no lesson plan of ${named.weeks.length > 1 ? 'those weeks' : 'that week'} was used).` : '';
     if (ruled.materials) {
       try {
         const { pickMaterials } = await import('../teaching/prepareLesson.js');
@@ -653,6 +654,16 @@ export async function runDeskAgentTurn({
         const picked = await pickMaterials(ruled.materials, { text: words }, workspace, ctx.readParsed);
         if (picked.length) args.sourcePaths = picked;
       } catch { /* the job goes on without them */ }
+    }
+    // Always said when the request names a week, from the lesson plans really used, so a week read wrongly is seen.
+    let weeksLine = '';
+    if (named && (named.weeks.length || named.vague)) {
+      const sources = (args.sourcePaths || []).filter(isLessonFile);
+      const from = (xs) => `lesson plan${xs.length > 1 ? 's' : ''}: ${xs.map(lessonFileLabel).join('; ')}.`;
+      const mine = [...new Set([...attached, ...[args.lessonPath].filter(Boolean), ...sources])].filter((p) => attachedPaths.includes(p) && isLessonFile(p));
+      const others = sources.filter((p) => !mine.includes(p) && p !== args.lessonPath && !args.lessonPaths?.includes(p));
+      weeksLine = [covered.length && `Weeks covered: ${weeksList(covered)}.`, mine.length && `From the attached ${from(mine)}`, others.length && `Also read, the ${from(others)}`].filter(Boolean).join(' ')
+        || (named.weeks.length && !plan ? `Weeks in your request: ${weeksList(named.weeks)} (no lesson plan of ${named.weeks.length > 1 ? 'those weeks' : 'that week'} was used).` : '');
     }
     return { args, warning, weeksLine };
   }
@@ -681,7 +692,7 @@ export async function runDeskAgentTurn({
         // A folder the tool names itself (make_test: the test's own folder) wins over the default.
         // Tools that build sub-folders from getOutputFolder() (copy_per_learner, organize_folder) stay inside it too.
         // Each robot's AI power: lite and fast, more power for the Presentation Maker (roster.aiTierOf).
-        const taskCtx = { ...ctx, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
+        const taskCtx = { ...ctx, weeksLine, llm: (opts) => ctx.llm(robotLLMOptions(task.tool, opts)) };
         if (folder) {
           Object.assign(taskCtx, {
             saveOutput: (n, b, f, own) => { if (!savedIn.has(task.id)) savedIn.set(task.id, own || folder); return ctx.saveOutput(n, b, f, own || folder); },
@@ -689,8 +700,7 @@ export async function runDeskAgentTurn({
           });
         }
         const done = await tool.run(args, taskCtx, report, deps);
-        const told = weeksLine ? { ...done, summary: `${String(done.summary || '').replace(/([^.!?])$/, '$1.')} ${weeksLine}`.trim() } : done;
-        return warning ? { ...told, warnings: [...(told.warnings || []), warning] } : told;
+        return warning ? { ...done, warnings: [...(done.warnings || []), warning] } : done;
       },
       {
         concurrency: TASK_CONCURRENCY,

@@ -398,7 +398,7 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      competencies go to the test. With more than it has items, each week gets its turn and the ones left out are named. Several weeks
      ("weeks 1 to 4", "linggo 1 hanggang 4") take the plan of each, the reply lists the plans, and a week with none is told. The wordings it reads are in
      `teaching/requestWeeks.test.js`; when a number may be a week or a count, the reply says "I used Week 1 only", and
-     every test or deck asked for by week says "Weeks covered: 1, 2 and 3." Weeks of two terms are asked about. And the interventions read the class's own lesson plans first.
+     every test or deck asked for by week says "Weeks covered: 1, 2 and 3." and names the attached lesson plans. A week it could not tell is said too, with the plan used. Weeks of two terms are asked about. And the interventions read the class's own lesson plans first.
      A class finds its folder by subject, not spelling. At most 30 classes: the 31st is refused with a message.
    - **Multigrade classes** (Grades 1 to 6, at most three in one class). My classes: choose the grade, then tick the others in the class;
      its grade is "Grade 5 and 6" and its folder "Science 5 and 6". One lesson plan has the competencies of every grade, each from its own

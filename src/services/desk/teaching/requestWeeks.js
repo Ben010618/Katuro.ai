@@ -33,8 +33,8 @@ const LEX = [
   ['week', /(?:week|wk\.?|linggo(?:ng)?)(?![a-z])|w(?= ?\d)/y],
   ['not', /(?:except(?: for)?|excluding|without|but not|not including|skip(?:ping)?|maliban(?: sa)?|puwera|hindi kasama(?: ang)?)\b/y],
   ['to', /(?:up to|to|through|thru|until|till|hanggang(?: sa)?)(?![a-z])|[-–—]/y],
-  ['and', /(?:, ?)?(?:(?:and|plus|at|pati)(?![a-z])|[&+])|\//y],
-  ['comma', /,/y],
+  ['and', /(?:, ?)?(?:(?:and|plus|at|pati)(?![a-z])|[&+])|(?<! )\//y],
+  ['comma', /[,/]/y],
   ['nth', /(\d{1,2})(?:st|nd|rd|th)\b|ika-? ?(\d{1,2})(?:ng)?\b/y],
   ['num', /\d+/y],
   ['word', /[a-zñ]+(?:-[a-zñ]+)*/y],
@@ -73,7 +73,7 @@ function tokensOf(t) {
     const count = list.length === 1 && list[0].n === 1 && (out[j]?.k === 'num' ? out[j].n : COUNT_ONLY.get(out[j]?.w));
     if (count) j += 1;
     if (out[j]?.w === 'na') j += 1;
-    const unit = list.length && out[j]?.k === 'week' && out[j + 1]?.k !== 'num' ? out[j] : null;
+    const unit = list.length && out[j]?.k === 'week' ? out[j] : null; // a number after it is how many ("the 3rd week 20 items")
     if (unit) {
       if (count) list.push({ k: 'to', w: 'to' }, { ...list[0], n: count });
       list.at(-1).end = unit.end; // what follows the number is what follows "week"
@@ -88,7 +88,8 @@ const termOf = (token) => periodsIn(token.w.replace(/^(term|quarter)s/, '$1'))[0
 const kind = (term) => term.split(' ')[0];
 
 /**
- * → { weeks: [in order], terms: [the terms said with weeks], several (weeks or a list of more than one term), unsure }
+ * → { weeks: [in order], terms: [the terms said with weeks], several (weeks or a list of more than one term), unsure, vague }
+ * vague: a week is in the words and none was understood ("this week", "every week so far").
  * unsure: several weeks are in the words and fewer were understood, or a number that may be a week was left out.
  */
 export function readRequest(text) {
@@ -99,6 +100,7 @@ export function readRequest(text) {
   const terms = new Set();
   let several = false;
   let unsure = false;
+  let all = false; // "every week so far", "lahat ng linggo"
   const k = (i) => T[i]?.k;
   const small = (i) => { while (T[i] && SMALL.has(T[i].w)) i += 1; return i; };
   const follow = (i) => {
@@ -153,7 +155,7 @@ export function readRequest(text) {
       if (joint.k === 'to') {
         const always = unit || (many && len === 1); // "weeks 1 to 4 questions": "weeks" needs two
         if (n > LAST_WEEK) { if (many || (then !== 'counted' && !dash)) unsure = true; } else if (always) week = true;
-        else if (then === 'counted' || then === 'tied' || n <= last || (joint.w === '-' && t[joint.at - 1] === ' ' && then === 'word')) { if (then !== 'counted' || !dash) left(); } else week = true;
+        else if (then === 'counted' || then === 'tied' || n <= last || (joint.w === '-' && t[joint.at - 1] === ' ' && then !== 'end')) { if (then !== 'counted' || !dash) left(); } else week = true;
       } else if (n < 1 || n > LAST_WEEK) week = false; // a number of items
       else if (unit) week = true;
       else if (then === 'counted') week = false;
@@ -162,26 +164,28 @@ export function readRequest(text) {
         if (!week && then !== 'item' && !soon(j)) left();
       } else if (isRange) week = true;
       else if (soon(j) && then !== 'end' && (closed || range || (!many && n !== last + 1))) week = false;
+      else if (then === 'tied') left();
       else if (joint.w === '/' && !many && n !== last + 1) left();
       else if (then === 'end') week = true;
+      else if (soon(j) && len > 1) { week = n === last + 1; left(); } // "weeks 1, 2 and 3 essay questions"
       else {
         const listed = len > 1 && !closed && !range; // "week 1, 3 and 5 essay"
         const and = joint.k === 'and';
         const near = n - last <= 3;
         if (then === 'item') {
           // "5 essay" is five essays or Week 5; "multiple choice" never comes in threes.
-          const few = /^m/.test(T[small(j + 1)].w) && n < 5 && !closed && !range;
-          week = (many && len === 1) || (near && (few || listed || (n === last + 1 && (and || len === 1)) || (and && range && !closed)));
-          if (!week && (near || and)) left();
+          const few = and && /^(?:mcq?|multiple)/.test(T[small(j + 1)].w) && n < 5 && !closed && !range;
+          week = (many && len === 1) || (near && (few || (n === last + 1 && and) || (listed && and) || (and && range && !closed)));
+          if (week ? range : near || and) left(); // "weeks 1 to 3 and 5 essay": used, and told
         } else {
-          week = and ? many || len > 1 || n === last + 1 : (many && !closed && !range) || (listed && n === last + 1);
-          if (!week) left();
+          week = and ? !closed && (many || len > 1 || n === last + 1) : many && len === 1;
+          if (!week || range) left();
         }
       }
       if (!week) break;
       if (joint.k === 'to') for (let w = Math.min(last, n); w <= Math.max(last, n); w += 1) into.add(w); else into.add(n);
       range = joint.k === 'to';
-      closed = unit ? false : closed || joint.k === 'and';
+      closed = closed || joint.k === 'and';
       many = many || Boolean(unit?.many);
       last = n;
       len += 1;
@@ -215,9 +219,10 @@ export function readRequest(text) {
     }
     if (x.k === 'nth' && ['to', 'and'].includes(k(i + 1)) && k(small(i + 2)) === 'term' && /^(?:\d|[a-z-]+ (?:na )?(?:term|quarter|markahan|grading))/.test(T[small(i + 2)].w)) several = true; // "1st and 2nd quarter"
     if (x.k !== 'week') { i += 1; continue; }
+    if (/^(?:all|every|each|whole|entire|bawat|buong|lahat)$/.test(T[i - 1]?.w === 'ng' || T[i - 1]?.w === 'the' ? T[i - 2]?.w : T[i - 1]?.w)) all = true;
     let j = i + 1;
     if (['stop', 'to'].includes(k(j)) && /^[-:#]$/.test(T[j].w)) j += 1;
-    if (['no', 'number', 'ng', 'bilang'].includes(T[j]?.w)) { j += 1; if (T[j]?.w === '.') j += 1; }
+    if (['no', 'nos', 'number', 'numbers', 'ng', 'bilang'].includes(T[j]?.w)) { j += 1; if (T[j]?.w === '.') j += 1; }
     const many = x.many;
     if (k(j) !== 'num') {
       // "weeks uno to kwatro", "all the weeks so far"; not "in two weeks", "weeks 13-17 July"
@@ -236,9 +241,10 @@ export function readRequest(text) {
     i = readList(j, many, weeks, term);
   }
   for (const n of off) weeks.delete(n);
+  if (all && weeks.size === 1) unsure = true;
   const said = [...terms];
   several = several || ['Term', 'Quarter'].some((u) => said.filter((x) => kind(x) === u).length > 1);
-  return { weeks: [...weeks].sort((a, b) => a - b), terms: said, several, unsure };
+  return { weeks: [...weeks].sort((a, b) => a - b), terms: said, several, unsure, vague: !weeks.size && T.some((x) => x.k === 'week') };
 }
 
 /** Every week a request names, in order. */

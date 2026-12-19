@@ -611,7 +611,7 @@ export const TOOLS = {
         }
       }
       return {
-        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${handoutLine}${followedText(lesson)}`,
+        summary: `Created ${file.name} (${spec.slides.length} slides${moving})${handoutLine}${followedText(lesson)}${ctx.weeksLine ? `. ${ctx.weeksLine}` : ''}`,
         warnings,
         artifacts,
       };

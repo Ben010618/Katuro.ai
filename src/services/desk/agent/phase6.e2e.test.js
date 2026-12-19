@@ -362,7 +362,7 @@ describe('a test or slides over several weeks', () => {
     expect(one.content).toContain('I used Week 1 only; tell me the weeks if you meant more');
     callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Review', slides: [{ title: 'Atoms', bullets: ['x'] }] }), finishReason: 'STOP' });
     const slides = (prompt, topic = 'Review') => plans().then(home).then((ws) => turn(ws, [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic, subject: 'Science', gradeLevel: 'Grade 7' } }], prompt));
-    expect((await slides('Slides for weeks uno to kwatro')).content).toMatch(/I used "Lesson Plan - [^"]+" only; tell me the weeks/);
+    expect((await slides('Slides for weeks uno to kwatro')).content).toMatch(/I could not tell which week you meant, so I used Lesson Plan - [^.]+\. Tell me the week to change it\./);
     expect((await slides('Slides for week 2')).content).not.toContain('if you meant more');
   });
   it('the weeks are always said when the request names one, for a test and for slides', async () => {
@@ -376,6 +376,39 @@ describe('a test or slides over several weeks', () => {
     callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Salt', slides: [{ title: 'Salt', bullets: ['x'] }] }), finishReason: 'STOP' });
     const slides = await turn(await home(await plans()), [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic: 'Salt', subject: 'Science', gradeLevel: 'Grade 7' } }], 'Slides for weeks 1 to 2');
     expect(slides.content).toContain('Weeks covered: 1 and 2.');
+  });
+  it('an ordinal week before a number of items is that week; a week not understood names the plan used', async () => {
+    answer([all[2]]);
+    const say = async (prompt, topic = 'Quiz') => (await test(await home(await plans()), { topic, items: 1 }, prompt)).content;
+    const second = await say('Make a quiz for the 2nd week 20 items');
+    // Right after the plan followed, before the files and the printing.
+    expect(second).toContain(`following ${nameOf(2)}. Weeks covered: 2. The test paper`);
+    for (const t of ['A quiz on every week so far', 'Quiz sa lahat ng linggo', 'Quiz sa huling dalawang linggo']) expect(await say(t), t).toContain(`I could not tell which week you meant, so I used ${nameOf(4)}. Tell me the week to change it.`);
+    expect(await say('A quiz on weeks nos. 1 to 2')).toContain('Weeks covered: 1 and 2.');
+  });
+  it('the lesson plans the teacher attached are followed and named, of two terms or of another week', async () => {
+    const other = `${W}/Lesson Plan - Grade 7 - Science - Term 2 Week 1.docx`;
+    const files = { ...await plans(), [other]: await buildDocx(normalizeDocumentSpec({ title: 'x', blocks: [{ type: 'table', columns: ['', 'Session 1'], rows: [['Learning Competency', 'Measure speed']] }] })) };
+    const four = `${W}/${nameOf(4)}.docx`;
+    const attach = async (prompt, paths) => {
+      callGeminiProxy.mockReset();
+      clearAnswerMemory();
+      answer([all[3], 'Measure speed']);
+      return (await runDeskAgentTurn({ prompt, attachedPaths: paths, workspace: await home(files), user: { uid: 'u1' }, profile: { fullName: 'Ana Reyes', school: 'Rizal NHS' }, autoApprove: true, confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'make_test', label: 'Test', args: { recordPath: RECORD, column: 'Written Work 2', topic: 'Review', items: 2, sourcePaths: paths } }] } })).content;
+    };
+    const two = await attach('A test on Term 1 week 4 to Term 2 week 1', [other, four]);
+    expect(two).toContain('following 2 lesson plans');
+    expect(two).toContain('From the attached lesson plans: Term 2 Week 1; Term 1 Week 4.');
+    expect(two).not.toMatch(/no lesson plan|Needs your input/);
+    expect(sent()).toMatch(/Separate sand and water[^]*Measure speed/);
+    // Week 2 was asked and Week 4 attached: both are used, and both are named.
+    const both = await attach('A test on week 2', [four]);
+    expect(both).toContain('Weeks covered: 2. From the attached lesson plan: Term 1 Week 4.');
+    const none = await attach('A test on week 3', [four]);
+    expect(none).toContain('From the attached lesson plan: Term 1 Week 4.');
+    expect(none).toContain('I found no lesson plan for Week 3');
+    expect(none).not.toContain('was used');
+    expect(await attach('A test from this', [four])).toContain(`following ${nameOf(4)}.`);
   });
   it('weeks of two terms: asked, nothing made', async () => {
     const res = await test(await home(await plans()), { topic: 'Atoms', items: 2 }, 'A test on Term 1 week 3 to Term 2 week 2');

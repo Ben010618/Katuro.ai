@@ -8,10 +8,10 @@
  */
 import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
-import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
+import { LESSON_PLANS_DIR, MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { folderClass, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
-import { readRequest } from '../teaching/requestWeeks.js';
+import { readRequest, weeksLabel } from '../teaching/requestWeeks.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -280,17 +280,26 @@ export function lessonPlaces(cls) {
 // "Lesson Logistics" does not.
 const LESSON_NAME = /\b(dl[lp]|lesson ?plans?|lesson ?log(?!istic)|daily lesson|banghay)/i;
 export const isLessonName = (name) => LESSON_NAME.test(String(name || '').replace(/[_-]+/g, ' '));
+/** True for a lesson plan's file: by its name, or in 2. Lesson Plans (not a template). */
+export const isLessonFile = (path) => /\.(?:docx|pdf)$/i.test(path) && !isUnder(path, TEMPLATES_DIR) && (isLessonName(path.split('/').pop()) || isUnder(path, LESSON_PLANS_DIR));
+/** A lesson plan in short, by its file's name: "Term 1 Week 7", else the name. */
+export function lessonFileLabel(path) {
+  const name = path.split('/').pop().replace(/\.[^.]+$/, '');
+  const said = name.replace(/_+/g, ' ');
+  const weeks = weeksIn(said);
+  return weeks.length ? [periodsIn(said)[0], weeksLabel(weeks)].filter(Boolean).join(' ') : name;
+}
 /** A daily lesson LOG (DLL), not a detailed plan (DLP), by its name. */
 const isLessonLogName = (name) => /\b(dll|lesson ?log(?!istic))/i.test(String(name || '').replace(/[_-]+/g, ' '));
 
 /** A section named in a text, as a whole word; a very short one ("A") only where a section is ("Grade 7 A", "section A"). */
 const says = (text, name) => Boolean(name) && new RegExp(`${String(name).length > 2 ? '(?<![\\p{L}\\p{N}])' : '(?:section|\\d|,)\\s*-?\\s*'}${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text);
-/** What the teacher's words say about which lesson plan: { weeks (every one named), week (the first), several, unsure (requestWeeks), term, section, sections (all of that class's) }. A bare number is not a week. */
+/** What the teacher's words say about which lesson plan: { weeks (every one named), week (the first), several, unsure, vague (requestWeeks), term, section, sections (all of that class's) }. A bare number is not a week. */
 export function lessonAsked(text, args = {}, classes = []) {
   const { subject = '', gradeLevel = '', section = '' } = recordClass(args.recordPath) || args; // a test's class is its record's
-  const { weeks, terms, several, unsure } = readRequest(text);
+  const { weeks, terms, ...read } = readRequest(text);
   const sections = classes.filter((c) => c.section && subjectKey(c.subject) === subjectKey(subject) && gradeNo(c.grade) === gradeNo(gradeLevel)).map((c) => c.section);
-  return { weeks, week: weeks[0] || 0, several, unsure, term: terms[0] || periodsIn(text)[0] || '', section: section || sections.find((x) => says(text, x)) || '', sections };
+  return { weeks, week: weeks[0] || 0, ...read, term: terms[0] || periodsIn(text)[0] || '', section: section || sections.find((x) => says(text, x)) || '', sections };
 }
 /** True when a job's topic says what it is about, not only its class and week ("Science 7 Week 5 quiz" does not). */
 export function hasTopic(topic, { subject = '' } = {}, classes = []) {

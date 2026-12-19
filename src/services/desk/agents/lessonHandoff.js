@@ -12,7 +12,7 @@
  */
 
 import { needsInfo } from '../agent/needsInfo.js';
-import { gradeKey, weeksIn } from '../teaching/learningAreas.js';
+import { gradeKey, periodsIn, weeksIn } from '../teaching/learningAreas.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const GRADE_TAG = / \(Grade [1-6]\)$/;
@@ -178,8 +178,8 @@ export async function findLesson({ lessonPath = '', lessonPaths = [], deps, ctx 
   const handed = lessonsOf(lessonFromDeps(deps));
   const paths = [...new Set([...(handed.length ? [] : [lessonPath]), ...lessonPaths].filter((p) => clean(p) && !handed.some((l) => l.path === p)))];
   const read = await Promise.all(paths.map((p) => lessonOfFile(p, ctx)));
-  const week = (l) => weeksIn(l.title.replace(/_+/g, ' '))[0] || 0;
-  return joinLessons(lessonPaths.length ? [...handed, ...read].sort((a, b) => week(a) - week(b)) : [...handed, ...read]);
+  const at = (l) => { const t = l.title.replace(/_+/g, ' '); return (periodsIn(t)[0] || '').replace(/\D/g, '') * 100 + (weeksIn(t)[0] || 0); }; // by term, then week
+  return joinLessons(lessonPaths.length ? [...handed, ...read].sort((a, b) => at(a) - at(b)) : [...handed, ...read]);
 }
 async function lessonOfFile(lessonPath, ctx) {
   let parsed;
