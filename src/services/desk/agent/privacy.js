@@ -16,7 +16,8 @@
 import { nameIndex, wordsOf } from './nameForms.js';
 
 const SENTENCE = /^(\p{Lu}\S*\s+.*?\p{L}\.?)\s+(?!(?:de|del|dela|delos|delas|la|las|los|ng|y|van|von)\s)\p{Ll}{2,}\s+\S.*$/u;
-const LRN = /(?<!\d)(?<!(?<!\d)0\.)(?:\d{12}|[1-5]\d{5}[ -]\d{6}|[1-5]\d{3}[ -]\d{4}[ -]\d{4})(?!\d)/g;
+// Not inside a longer number or a 0.xxx decimal; right after an encoded mark of a link (%20) it is one.
+const LRN = /(?:(?<!\d)|(?<=%[0-9a-f]{2}))(?<!(?<!\d)0\.)(?:\d{12}|[1-5]\d{5}[ \u00a0\u2013-]\d{6}|[1-5]\d{3}[ \u00a0\u2013-]\d{4}[ \u00a0\u2013-]\d{4})(?!\d)/gi;
 const OPEN = '\uFDD0'; // characters that Unicode keeps out of every text
 const CLOSE = '\uFDD1';
 const TOKEN = /\uFDD0(\d+):(\d+)\uFDD1/g;

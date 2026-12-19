@@ -313,14 +313,14 @@ describe('codes', () => {
 
   it('an LRN beside any mark is hidden; decimals and longer numbers are not; all to the letter', async () => {
     const marks = [',', '.', '\t', ';', '|', '"', ':', '#', '(', ')', '[', ']', ' ', '\n', "'", '/', '='];
-    const rows = ['1,136512340001,Juan Dela Cruz,88', '1.136512340001 Ana', '88,136512340001', '1,136512-340001', '10.136512340001', ...marks.flatMap((x) => [`88${x}136512340001${x}90`, `1${x}1365-1234-0001${x}`, `a${x}136512 340001${x}b`])];
+    const rows = ['1,136512340001,Juan Dela Cruz,88', '1.136512340001 Ana', '88,136512340001', '1,136512-340001', '10.136512340001', 'https://x.sharepoint.com/Documents/SF10%20136512340001.pdf', 'https://x.ph/?id=%23136512340001', '%28136512340001%29', '1365\u20131234\u20130001', '136512\u00a0340001', ...marks.flatMap((x) => [`88${x}136512340001${x}90`, `1${x}1365-1234-0001${x}`, `a${x}136512 340001${x}b`])];
     for (const row of rows) {
       const { seen: o, back } = await echo(made(), { prompt: row });
       expect(o.prompt, row).toMatch(/LRNQX\d{3}/);
       expect(o.prompt, row).not.toMatch(/1365/);
       expect(back[0]).toBe(row);
     }
-    for (const row of ['0.136512340001', '0.3333333333333 and 12.5', '1365123400012', '136512340001136512340001', '1,250.75', '09171234567']) {
+    for (const row of ['0.136512340001', '0.3333333333333 and 12.5', '1365123400012', '136512340001136512340001', '50%201365123400012', '7136512340001', '1,250.75', '09171234567']) {
       const { seen: o, back } = await echo(made(), { prompt: row });
       expect([o.prompt, back[0]]).toEqual([row, row]);
     }
