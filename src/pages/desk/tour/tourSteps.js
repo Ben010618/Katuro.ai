@@ -103,6 +103,16 @@ export const WHATS_NEW = [
         title: 'The Intervention Teacher runs by itself',
         body: 'A few minutes after a test\'s scores are recorded, the Intervention Teacher works out the item analysis, the learners below 75% on a competency and the competencies to re-teach (with their lessons from 2. Lesson Plans, when a lesson plan names them), then writes the intervention plan and short learning materials with the AI. Everything is saved in 7. Intervention Plans › the test\'s name, and you get one note. Only the competencies and the class\'s numbers go to the AI, never your learners\' names. With no internet the analysis is saved now and the plan is written later. A file you changed is never overwritten. Turn it off in Intervention Teacher › Runs by itself after scores are recorded.',
       },
+      {
+        target: 'folder',
+        title: 'Your Competency library',
+        body: 'Put your curriculum guides and Budgets of Work in 1. Learning Materials › Competency library, then open KaturoBot Automation › Lesson Plan Maker. Each guide is read once into a list (subject, grade, term, week, code and competency; a guide for several grades is split). Correct or remove what is wrong and tap Confirm. Only confirmed competencies are used; a guide you change is read again and needs a new Confirm.',
+      },
+      {
+        target: 'team',
+        title: 'The week\'s lesson plan, from a short form',
+        body: 'In the Lesson Plan Maker, choose your class (or the subject and grade), the term, the week and a template: ILAW, or your own from 2. Lesson Plans › Lessonplan templates (a copy is filled, yours never changes). You see the week\'s competencies before you start. They go in word for word, and your name, school, signatories and e-signature are filled in. In the chat, "make my Science 7 lesson plan for week 3" does the same and asks for what is missing. With no confirmed guide it stops and tells you which one to add: competencies are never made up.',
+      },
     ],
   },
   {

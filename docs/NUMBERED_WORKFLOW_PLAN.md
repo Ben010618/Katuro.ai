@@ -304,14 +304,17 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      (`.katuro-intervention-start.json`, hidden from the Explorer like the move log). A minute after each
      start, every test recorded since then whose results have no plan is done (`catchUp`; the fingerprint
      keeps it cheap; a plan whose AI part waits keeps its own time, a given-up one is left); tests from
-     before it are never sent. Quitting (the window's beforeunload) starts the waiting runs, best effort.
+     before it are never sent. The time is written only while `autoRun` is on, and switching it back on moves
+     it to now (tests recorded while it was off are not sent in a burst). Quitting (the window's beforeunload) starts the waiting runs, best effort.
      Signing out or another account cancels them (no note goes into the next account's chat); the next
      start's catchUp does them.
    - **Output.** `7. Intervention Plans/<test name>/` (the name of 4. Tests and 5. Checked Papers; a folder
      of that name with other files → " (2)"): `- Item Analysis.xlsx`, `- Intervention Plan.docx` (profile
      header and sign-off, the e-signature placed when saved), `- Learning Materials.docx`. A re-run writes
      over its own files only while their hash is what it wrote; a file the teacher changed stays and the new
-     one is saved beside it (" (2)").
+     one is saved beside it (" (2)"). The state file is written first, with the files' new hashes (and the old
+     one, `was`) and `writing: true` until they are all saved, so a run that stopped halfway is done again
+     over its own files.
    - **Re-test.** The plan's skills and learners are also saved as plan_intervention's
      `KaTuro intervention plan - <class>.json`: "a re-test from the intervention plan" uses the newest.
    - **Notice.** One chat note per test (learners needing help, competencies to re-teach, the files), the
@@ -320,3 +323,39 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    term and week, ILAW by default or the template in Lessonplan templates (copied, followed exactly);
    the e-signature and About you filled in. Competencies come only from the Competency library
    (read once, shown to the teacher to confirm, then picked by subject, grade and week); never invented.
+   *Built:* `src/services/desk/teaching/competencyLibrary.js` (reading, the saved library, the review, picking),
+   `learningAreas.js` (subjects, grades, terms and weeks as teachers write them),
+   `src/services/desk/agent/lessonPlanTools.js` (`make_lesson_plan`), `src/pages/desk/agents/LessonPlanPanel.jsx`
+   (the form and the review), tests beside them and in `agent/lessonPlan.e2e.test.js`.
+   - **Form.** Class (My classes) fills subject, grade, section and sessions, or the dropdowns (DepEd's learning
+     areas, the SHS subjects for Grades 11 and 12, "Other…"; Kindergarten to Grade 12). Term 1 to 3 or Quarter 1
+     to 4, because the older guides and the K to 12 codes are by quarter; a quarter is never taken for a term. It
+     shows the week's competencies before anything is made, then runs the tool in the chat.
+   - **Chat.** A class and a week, with no DLL or DLP named → `make_lesson_plan` (planner rule 9lp, `rulesBrief`).
+     Subject, grade, term and week must be in the teacher's own words (`missingDetails`), else KaTuro asks. A
+     topic lesson plan, a DLL or DLP asked by name, and the lessons prepared from My classes work as before.
+   - **Reading.** By code first: tables with a competency column (Word, Excel; the quarter, week, grade, subject
+     and code columns, merged cells carried down, "Quarter 1" / "Grade 8" band rows), then paragraphs that carry
+     one code. K to 12 codes tell the grade, quarter and weeks (S7MT-Ia-1). Word rows with merged columns are left
+     out and counted. Only other text goes to the AI, which copies; an item is kept when its whole text and its
+     code are in the file. A scan is refused with the reason.
+   - **Library.** `1. Learning Materials/Competency library/.katuro-competencies.json` (hidden from the desk's
+     lists and the phone), per guide: time, size, status, competencies. A guide with the same path, time and size
+     is never read again; a changed one is not used until read and confirmed again; a removed one leaves. Confirm
+     needs a subject and grade on every competency.
+   - **Picking.** `pickCompetencies`: the confirmed ones of that subject, grade, term and week. No weeks in the
+     guide, or none for that week → the term's list in order, the teacher chooses. Another term → asked. None
+     confirmed → it stops and says which guide to add and where. No AI call is made before this.
+   - **Never invented.** Code prints the competencies (ILAW rows; in a template the AI only marks the place with
+     `{{COMPETENCIES}}` or `{{C1}}`, and nothing is saved when it does not). Any other code is removed.
+   - **ILAW.** The website's layout (Intentions, Learning Experience, Assessment, Ways Forward; one column per
+     session) as a KaTuroDesk document. The sign-off comes from About you; the e-signature goes above the
+     teacher's own name only. The PDF rule works for ILAW; a template gives Word only.
+   - **Output.** `2. Lesson Plans/Science 7/Lesson Plan - Grade 7 Rizal - Science - Term 1 Week 3.docx`: the folder
+     rule of phase 4 stays (one folder per subject and grade, sections share their lessons, and the slides and the
+     test look there), and the file name carries the class the way a test's name does.
+   - **Tests.** `data.lesson` hands over exactly the confirmed competencies, and the file gives the same ones when
+     it is read later (several in one cell are "• " lines), so a test's skills and the interventions match them.
+   - **Future.** One library, looked up by subject + grade + term + week; nothing is linked to a class, a section's
+     pace or a multigrade class. A full design for teachers with several subjects, grades and sections will be
+     proposed after 1.35.0. It can build on this: every competency already has its own subject and grade.

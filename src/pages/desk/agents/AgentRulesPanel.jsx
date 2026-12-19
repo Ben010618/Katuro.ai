@@ -4,6 +4,7 @@ import { useDeskStore } from '../../../store/deskStore';
 import { AGENT_RULES, ROBOTS_WITH_SCHEDULES, resolveRules, classOf, lessonPlaces, cleanValue } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import AgentAvatar from './AgentAvatar';
+import LessonPlanPanel from './LessonPlanPanel';
 import { FileRule, ClassFilesRule, NotesBox, RobotSchedules } from './RobotExtras';
 
 const SECTIONS = [
@@ -77,9 +78,10 @@ function RuleRow({ rule, value, onChange, example }) {
 
 /**
  * One robot's rules (KaturoBot Automation → click a robot): where it gets its information, the rules it
- * follows, where it saves. Set once; every job after that uses them. See docs/AGENT_RULES_PLAN.md.
+ * follows, where it saves. The Lesson Plan Maker's form and Competency library come first. onStart: a job
+ * was started here (the screen closes, so the teacher sees it work in the chat). Set once; every job after that uses them. See docs/AGENT_RULES_PLAN.md.
  */
-export default function AgentRulesPanel({ agent, onClose }) {
+export default function AgentRulesPanel({ agent, onClose, onStart = onClose }) {
   const stored = useDeskStore((s) => s.agentRules);
   const teaching = useDeskStore((s) => s.teachingSettings);
   const classes = useDeskStore((s) => s.myClasses);
@@ -162,6 +164,7 @@ export default function AgentRulesPanel({ agent, onClose }) {
         {forClass && <p className="kt-rules-note">Only the test parts can differ for one class. The rest is the same for all your classes.</p>}
 
         <div className="kt-rules-body">
+          {agent.id === 'lesson-plan' && <LessonPlanPanel onStart={onStart} />}
           {SECTIONS.map(([part, title, Icon]) => {
             const rows = spec[part].filter(shown);
             if (!rows.length) return null;

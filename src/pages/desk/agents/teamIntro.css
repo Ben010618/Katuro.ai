@@ -151,6 +151,15 @@
   padding: 10px 12px; border-radius: 12px; background: var(--neu-bg); box-shadow: var(--neu-raised-xs);
 }
 .kt-rule-row.is-stacked { flex-direction: column; align-items: stretch; }
+/* The Lesson Plan Maker's form and the review of a guide's competencies. */
+.kt-field {
+  width: 100%; min-width: 0; border: 0; border-radius: 10px; padding: 6px 8px; font-size: 12.5px; line-height: 1.35;
+  color: var(--neu-text); background: var(--neu-well); box-shadow: var(--neu-inset-sm);
+}
+.kt-field:focus-visible { outline: 2px solid var(--agent); outline-offset: 1px; }
+.kt-comp { display: flex; align-items: flex-start; gap: 4px; padding: 6px 8px; border-radius: 10px; background: var(--neu-well); }
+.kt-comp.is-open { display: block; }
+.kt-comp .kt-field { background: var(--neu-bg); }
 /* A file rule (Browse for the template) and the notes box. */
 .kt-file-pick { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .kt-rule-notes {

@@ -141,7 +141,7 @@ export default function DeskTeamIntro({ user, profile, onClose }) {
   return (
     <div ref={dialogRef} className={`kt-layer kt-team z-[70] overflow-hidden ${closing ? 'kt-team-closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="kt-team-title">
 
-      {rulesFor && <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={closeRules} />}
+      {rulesFor && <AgentRulesPanel key={rulesFor.id} agent={rulesFor} onClose={closeRules} onStart={close} />}
       <div className="relative h-full overflow-y-auto" inert={Boolean(rulesFor)}>
         <div className="mx-auto max-w-6xl px-5 sm:px-8 py-6 sm:py-8 min-h-full flex flex-col">
           <div className="my-auto">
