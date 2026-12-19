@@ -317,6 +317,7 @@ describe('a test or slides over several weeks', () => {
       for (const x of all) expect(sent()).toContain(x);
       expect(res.content).toContain(`following 3 lesson plans: ${[1, 2, 4].map(nameOf).join('; ')}`);
       expect(res.content).toMatch(/Please check:\*\* I found no lesson plan for Week 3 in/);
+      expect(res.content).toContain('Weeks covered: 1, 2 and 4.');
       const files = flattenFileTree(ws.handle.getFiles()).map((f) => f.path);
       const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, files.find((f) => f.endsWith(QUIZ_FILE)))));
       expect(manifest.skills).toEqual([...all, all[0]]);
@@ -363,6 +364,18 @@ describe('a test or slides over several weeks', () => {
     const slides = (prompt, topic = 'Review') => plans().then(home).then((ws) => turn(ws, [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic, subject: 'Science', gradeLevel: 'Grade 7' } }], prompt));
     expect((await slides('Slides for weeks uno to kwatro')).content).toMatch(/I used "Lesson Plan - [^"]+" only; tell me the weeks/);
     expect((await slides('Slides for week 2')).content).not.toContain('if you meant more');
+  });
+  it('the weeks are always said when the request names one, for a test and for slides', async () => {
+    answer([all[2]]);
+    const say = async (prompt, files, args = {}) => (await test(await home(files), { topic: 'Salt', items: 1, ...args }, prompt)).content;
+    expect(await say('A quiz on salt, week 2', await plans())).toContain('Weeks covered: 2.');
+    expect(await say('A quiz on salt, week 2 and 4 essay', await plans())).toMatch(/Weeks covered: 2\.[^]*I used Week 2 only/);
+    expect(await say('A quiz on salt, week 3', await plans())).toContain('Weeks in your request: 3 (no lesson plan of that week was used).');
+    expect(await say('A quiz on salt, week 3', {})).toContain('Weeks in your request: 3 (no lesson plan');
+    expect(await say('A quiz on salt', await plans())).not.toMatch(/Weeks (?:covered|in your)/);
+    callGeminiProxy.mockResolvedValue({ text: JSON.stringify({ title: 'Salt', slides: [{ title: 'Salt', bullets: ['x'] }] }), finishReason: 'STOP' });
+    const slides = await turn(await home(await plans()), [{ id: 's1', tool: 'make_slides', label: 'Slides', args: { topic: 'Salt', subject: 'Science', gradeLevel: 'Grade 7' } }], 'Slides for weeks 1 to 2');
+    expect(slides.content).toContain('Weeks covered: 1 and 2.');
   });
   it('weeks of two terms: asked, nothing made', async () => {
     const res = await test(await home(await plans()), { topic: 'Atoms', items: 2 }, 'A test on Term 1 week 3 to Term 2 week 2');

@@ -8,7 +8,8 @@
 import { weekPlansAsked } from './weekPlansRequest.js';
 import { matchLearningArea, gradeNumber } from '../knowledge/gradingRules.js';
 import { classNameOfRecord } from '../records/classRecords.js';
-import { periodLabel, periodsIn, weeksAsked, weeksIn } from '../teaching/learningAreas.js';
+import { periodLabel, periodsIn, weeksIn } from '../teaching/learningAreas.js';
+import { weeksAsked } from '../teaching/requestWeeks.js';
 
 /** Documents for a class's lessons (they need its learning area and grade; they go in its folders). */
 export const LESSON_DOCS = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);

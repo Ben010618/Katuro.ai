@@ -51,7 +51,8 @@ import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
 import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, hasTopic, latestLessonPath, lessonAsked, lessonPathsFor, robotNotes, rulesBrief } from '../agents/agentRules.js';
 import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps, lessonsOf } from '../agents/lessonHandoff.js';
-import { severalTerms, weeksAsked, weeksIn, weeksLabel, weeksUnsure } from '../teaching/learningAreas.js';
+import { weeksIn } from '../teaching/learningAreas.js';
+import { readRequest, weeksAsked, weeksLabel, weeksList } from '../teaching/requestWeeks.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
 export const OUTPUT_ROOT = 'KaTuro Outputs';
@@ -598,21 +599,23 @@ export async function runDeskAgentTurn({
     const ownWeeks = tasks.length > 1 && weeksAsked(about).length > 0; // "a quiz on week 1 and a quiz on week 2": two jobs
     const said = ownWeeks ? about : [about, prompt].filter(Boolean).join(' . ');
     // A re-test on skills named is made from those, not from the newest lesson plan.
-    const reTest = task.tool === 'make_test' && (args.fromPlan || args.skills?.length) && !weeksAsked(said).length;
-    let asked = ruled.findLessonIn && !reTest ? lessonAsked(said, args, ruleEnv.classes) : null;
-    if (asked && !handed && severalTerms(said) && (asked.weeks.length || !hasTopic(args.topic, args, ruleEnv.classes))) {
+    const named = ['make_slides', 'make_test'].includes(task.tool) ? lessonAsked(said, args, ruleEnv.classes) : null;
+    const reTest = task.tool === 'make_test' && (args.fromPlan || args.skills?.length) && !named.weeks.length;
+    let asked = ruled.findLessonIn && !reTest ? { ...named } : null;
+    if (asked && !handed && asked.several && (asked.weeks.length || !hasTopic(args.topic, args, ruleEnv.classes))) {
       if (!attachedPaths.length) throw needsInfo('I can follow the lesson plans of one term at a time, and this names more than one. Which term and weeks should I use (for example "Term 1, weeks 3 to 10")? Or attach the lesson plans you want me to use.');
       asked = null; // the attached ones
     }
-    // Several weeks in the teacher's words, and fewer understood: never in silence.
-    let unsure = asked && weeksUnsure(said, asked.weeks);
+    let unsure = Boolean(asked?.unsure);
     if (asked && ownWeeks) {
       const jobs = tasks.flatMap(({ args: x = {} }) => [...weeksAsked([x.topic, x.title, x.instructions].filter(Boolean).join(' . ')), Number(x.week) || 0]);
-      unsure = weeksAsked(prompt).some((w) => !jobs.includes(w)) || (weeksUnsure(prompt) && new Set(jobs.filter(Boolean)).size < 2);
+      const all = readRequest(prompt);
+      unsure = all.weeks.some((w) => !jobs.includes(w)) || (all.unsure && new Set(jobs.filter(Boolean)).size < 2);
     }
     const has = handed ? lessonsOf(handed).map((l) => l.title) : [args.lessonPath].filter(Boolean).map((p) => p.split('/').pop());
     const hasWeeks = has.flatMap((x) => weeksIn(x.replace(/_+/g, ' ')));
-    const usedWeeks = asked ? [...new Set([...hasWeeks, ...asked.weeks])].sort((a, b) => a - b) : [];
+    // The weeks the work covers: those of the plans it has, and of the plans found below.
+    let covered = hasWeeks.length || !asked ? hasWeeks : has.length ? asked.weeks : [];
     if (has.length && asked) asked.weeks = asked.weeks.some((w) => hasWeeks.includes(w)) ? asked.weeks.filter((w) => !hasWeeks.includes(w)) : [];
     if (asked && (!has.length || asked.weeks.length)) {
       const made = createdFiles.map((f, i) => ({ path: f.path, lastModified: Date.now() + i }));
@@ -622,6 +625,7 @@ export async function runDeskAgentTurn({
       const { paths, missing } = lessonPathsFor(all, dir, { ...asked, week: asked.weeks[0] || 0 });
       const newest = paths[0] || latestLessonPath(all, dir);
       if (paths.length || has.length) {
+        covered = [...covered, ...asked.weeks.filter((w) => !missing.includes(w))];
         if (paths.length && !has.length) [args.lessonPath] = paths;
         if (paths.length > 1 || has.length) args.lessonPaths = paths;
         if (missing.length) warning = `I found no lesson plan for ${[asked.term, weeksLabel(missing)].filter(Boolean).join(' ')} in ${dir}, so ${missing.length > 1 ? 'those weeks are' : 'that week is'} not covered. Make ${missing.length > 1 ? 'their lesson plans' : 'its lesson plan'} first, then ask me again.`;
@@ -632,9 +636,15 @@ export async function runDeskAgentTurn({
         warning = `I found no lesson plan for ${when} in ${dir}, so I did not use one: this follows the topic only.`;
       }
     }
-    if (unsure && (args.lessonPath || handed)) {
-      warning = [warning, `I used ${usedWeeks.length ? weeksLabel(usedWeeks) : `"${(has[0] || args.lessonPath).split('/').pop().replace(/\.docx$/i, '')}"`} only; tell me the weeks if you meant more (for example "weeks 1 to 4").`].filter(Boolean).join(' ');
+    covered = [...new Set(covered)].sort((a, b) => a - b);
+    const plan = has[0] || args.lessonPath?.split('/').pop();
+    if (unsure) {
+      warning = [warning, `${covered.length || plan ? `I used ${covered.length ? weeksLabel(covered) : `"${plan.replace(/\.docx$/i, '')}"`} only; tell me the weeks if you meant more` : 'I am not sure which weeks you mean; please tell me'} (for example "weeks 1 to 4").`].filter(Boolean).join(' ');
     }
+    // Always said when the request names a week, so a week read wrongly is seen.
+    const weeksLine = !named || !(named.weeks.length || named.unsure) ? ''
+      : covered.length ? `Weeks covered: ${weeksList(covered)}.`
+        : named.weeks.length ? `Weeks in your request: ${weeksList(named.weeks)} (no lesson plan of ${named.weeks.length > 1 ? 'those weeks' : 'that week'} was used).` : '';
     if (ruled.materials) {
       try {
         const { pickMaterials } = await import('../teaching/prepareLesson.js');
@@ -644,7 +654,7 @@ export async function runDeskAgentTurn({
         if (picked.length) args.sourcePaths = picked;
       } catch { /* the job goes on without them */ }
     }
-    return { args, warning };
+    return { args, warning, weeksLine };
   }
 
   // ── 2. Run tasks (parallel where independent) ─────────────
@@ -660,7 +670,7 @@ export async function runDeskAgentTurn({
       async (task, deps, report) => {
         const tool = TOOLS[task.tool];
         const handed = lessonFromDeps(deps);
-        const { args, warning } = await withAgentRules(task, handed);
+        const { args, warning, weeksLine } = await withAgentRules(task, handed);
         // The class folder: the job's own class, else the class of the lesson it was handed.
         const className = classFolderOf(args, ruleEnv.classes)
           || (handed ? classFolderOf({ subject: handed.subject, gradeLevel: handed.gradeLevel }, ruleEnv.classes) : '')
@@ -679,7 +689,8 @@ export async function runDeskAgentTurn({
           });
         }
         const done = await tool.run(args, taskCtx, report, deps);
-        return warning ? { ...done, warnings: [...(done.warnings || []), warning] } : done;
+        const told = weeksLine ? { ...done, summary: `${String(done.summary || '').replace(/([^.!?])$/, '$1.')} ${weeksLine}`.trim() } : done;
+        return warning ? { ...told, warnings: [...(told.warnings || []), warning] } : told;
       },
       {
         concurrency: TASK_CONCURRENCY,
