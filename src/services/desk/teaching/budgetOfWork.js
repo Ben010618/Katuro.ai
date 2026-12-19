@@ -9,16 +9,24 @@
  * "Subdomain" for "Week" (no weeks: KaTuro asks) and its competencies have no bullets.
  */
 import { extractCodes } from '../agent/grounding.js';
-import { gradeIn, periodsIn, subjectIn, weeksIn } from './learningAreas.js';
+import { gradeIn, periodsIn, subjectIn, subjectNear, weeksIn } from './learningAreas.js';
 
-const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const BULLET = /^[●•▪■○◦]\s*/;
 const WEEK_HEAD = /^(?:weeks?|linggo)$/i;
 const ROW_HEAD = /^(?:weeks?|linggo|subdo(?:main|meyn))$/i;
-const TEXT_HEAD = /^(?:(?:most essential )?learning competenc(?:y|ies)|(?:mga )?kasanayan(?:g pampagkatuto| sa pagkatuto))$/i;
-const PAGE_TEXT = /^(?:budget of work$|page \d+ of \d+|pahina \d+ ng \d+|last updated|huling na-update)/i;
-const PAGE_HEAD = /(?:grade|baitang)\s*\d{1,2}\s*\|\s*\S/i; // "Grade 7 | TLE: AFA / FCS / IA"
+export const TEXT_HEAD = /^(?:(?:most essential )?learning competenc(?:y|ies)|(?:mga )?kasanayan(?:g pampagkatuto| sa pagkatuto))$/i;
+export const PAGE_TEXT = /^(?:budget of work$|page \d+ of \d+|pahina \d+ ng \d+|last updated|huling na-update)/i;
+export const PAGE_HEAD = /(?:grade|baitang)\s*\d{1,2}\s*\|\s*\S/i; // "Grade 7 | TLE: AFA / FCS / IA"
 const TABLE_END = /^(?:suggested|mungkahing|content standard|performance (?:standard|task)|pamantayan)/i;
+
+const TERM_TITLE = /^\w+ term(?:ino)?:/i; // "First Term: EFFECTIVE COMMUNICATION IN …"
+const DAYS = /^\(?\d* ?(?:days?|araw|sessions?|meetings?|weeks?|linggo|to|-|–)\)?$/i;
+const NOTE = /^(?:note\s*:|\*)/i;
+const STRAND = /^(?:agriculture and fishery arts|family and consumer science|industrial arts|information and communications? technology|music and arts|physical education and health)\b/i;
+
+/** "Grade 7 | Science" → its grade and subject. */
+export const classOf = (text) => ({ grade: gradeIn(text), subject: subjectIn(text.split('|')[1]) || subjectNear(text.split('|')[1]) || clean(text.split('|')[1]) });
 
 /** The words of a page that touch on a line, in the file's order, its header and footer left out: [{ x, y, end, text }]. */
 function pieces(items) {
@@ -36,19 +44,22 @@ function pieces(items) {
 
 /**
  * pages: [{ items: [{ str, x, y, w }] }]. → [{ subject, grade, term, weeks, code: '', text, topic }], or null when it
- * is not that layout (a guide with other columns is never guessed at)
+ * is not that layout (a guide with other columns is never guessed at). seen.unclear: how many are under something
+ * that is no week ("Midterm"): they are listed with no week
  */
-export function readBudgetOfWork(pages = [], base = {}) {
+export function readBudgetOfWork(pages = [], base = {}, seen = {}) {
   const entries = [];
   const named = pages.flatMap((p) => pieces(p.items || [])).find((p) => PAGE_HEAD.test(p.text))?.text || '';
-  const classOf = (text) => ({ grade: gradeIn(text), subject: subjectIn(text.split('|')[1]) || clean(text.split('|')[1]) });
   let now = { subject: '', grade: '', term: base.term || '', weeks: [], topic: '', ...(named ? classOf(named) : {}) }; // the first page has no such line
-  let table = null; // { weeks: it has a Week column, left: where the first column ends, right: where the third starts, bullet }
+  let table = null; // { weeks: it has a Week column, left: where the first column ends, right: where the third starts, bullet, alone: no first column }
+  let before = null; // the last Week table: the next term's may not repeat its heading row
+  let strand = false; // the line before is the row's strand
   let entry = null;
   let heading = false; // the last line was a topic's: the next one may go on with it
+  let reopens = false;
   let last = null; // the line before (Filipino's table)
   const finish = () => {
-    if (entry) entries.push({ ...entry, text: clean(entry.text).replace(/ ([.,;:)])/g, '$1').replace(/\( /g, '(') });
+    if (entry?.text) entries.push({ ...entry, text: clean(entry.text).replace(/ ([.,;:)])/g, '$1').replace(/\( /g, '(') });
     entry = null;
     heading = false;
   };
@@ -56,9 +67,15 @@ export function readBudgetOfWork(pages = [], base = {}) {
     const list = pieces(page.items || []);
     for (const [i, p] of list.entries()) {
       if (PAGE_HEAD.test(p.text)) { now = { ...now, ...classOf(p.text) }; continue; }
-      const term = p.text.length < 25 ? periodsIn(p.text) : [];
-      if (term.length === 1 && !weeksIn(p.text).length && (!table || p.x > table.left)) { finish(); table = null; now = { ...now, term: term[0], weeks: [], topic: '' }; continue; }
+      const term = p.text.length < 25 || TERM_TITLE.test(p.text) ? periodsIn(p.text.split(':')[0]) : [];
       const next = list[i + 1];
+      if (term.length === 1 && !weeksIn(p.text).length && (!table || p.x > table.left)) { finish(); table = null; now = { ...now, term: term[0], weeks: [], topic: '' }; reopens = Boolean(before); continue; }
+      if (TEXT_HEAD.test(p.text) && !list.some((q) => q !== p && Math.abs(q.y - p.y) < 8)) { // a heading over plain bullets, no table
+        finish();
+        table = { weeks: true, left: 0, right: Infinity, bullet: 0, headY: null, alone: true };
+        continue;
+      }
+      if (!table && reopens && p.x < before.left && weeksIn(p.text, true).length) table = { ...before, headY: null };
       if (next && ROW_HEAD.test(p.text) && TEXT_HEAD.test(next.text) && Math.abs(next.y - p.y) < 8 && next.x > p.end) { // the heading row
         finish();
         const third = list.slice(i + 2).find((q) => Math.abs(q.y - p.y) < 8 && q.x > next.end);
@@ -66,6 +83,8 @@ export function readBudgetOfWork(pages = [], base = {}) {
         // The third column starts left of its centred heading: at its first bullet.
         const right = third ? Math.min(third.x, ...pages.flatMap((g) => g.items || []).filter((t) => BULLET.test(t.str.trim()) && t.x > next.end).map((t) => t.x)) - 2 : Infinity;
         table = { weeks: WEEK_HEAD.test(p.text), left: p.end + 10, right, bullet: 0, headY: p.y };
+        before = table.weeks ? table : null;
+        reopens = false;
         now = { ...now, weeks: [], topic: '' };
         last = null;
         continue;
@@ -73,32 +92,96 @@ export function readBudgetOfWork(pages = [], base = {}) {
       if (!table || (table.headY !== null && Math.abs(p.y - table.headY) < 2)) continue;
       table.headY = null;
       if (p.x < table.left) {
-        if (TABLE_END.test(p.text)) { finish(); table = null; } else if (table.weeks && weeksIn(p.text, true).length) { finish(); now = { ...now, weeks: weeksIn(p.text, true), topic: '' }; } else if (!table.weeks) finish(); // a subdomain's row begins
+        const weeks = table.weeks ? weeksIn(p.text, true) : [];
+        if (TABLE_END.test(p.text)) { finish(); table = null; } else if (!table.weeks) finish(); // a subdomain's row begins
+        else if (weeks.length || !DAYS.test(p.text)) { finish(); now = { ...now, weeks: weeks.length ? weeks : null, topic: '' }; } // null: "Midterm"
         continue;
       }
       if (p.x >= table.right) continue;
+      if (table.alone && NOTE.test(p.text)) { finish(); table = null; continue; }
       const bullet = BULLET.test(p.text);
       const words = p.text.replace(BULLET, '');
       if (table.weeks) {
         if (bullet) table.bullet ||= p.x;
+        const strandLine = !bullet && STRAND.test(words);
+        if (!bullet && !table.bullet && strand && !strandLine && !list.some((q) => BULLET.test(q.text) && q.x > p.x && q.x < p.x + 40)) { // TLE with no bullets: the strand, then one competency
+          if (entry) entry.text += ` ${words}`; else entry = { ...now, code: '', text: words };
+          continue;
+        }
+        strand = strandLine;
         if (bullet && p.x < table.bullet + 6) { finish(); entry = { ...now, code: '', text: words }; } else if (!bullet && (!table.bullet || p.x < table.bullet - 6)) {
-          const topic = heading ? `${now.topic} ${words}` : words;
+          const topic = heading ? `${now.topic}${STRAND.test(now.topic) && !now.topic.includes(':') ? ':' : ''} ${words}` : words;
           finish();
           now = { ...now, topic };
           heading = true;
-        } else if (entry) entry.text += ` ${bullet ? '•' : ''}${words}`;
+        } else if (entry && bullet && p.x > table.bullet + 6 && /\.$/.test(entry.text.trim())) finish(); // the content under a finished competency
+        else if (entry) entry.text += ` ${bullet ? '•' : ''}${words}`;
       } else {
         table.bullet ||= p.x; // the competencies' own edge
         // A competency starts at the edge with a capital, after a wide gap, a nested list or a finished sentence.
         const starts = !bullet && p.x < table.bullet + 6 && /^\p{Lu}/u.test(words) && (!entry || !last || Math.abs(last.y - p.y) > 2)
-          && (!entry || !last || (last.y - p.y > 18) || last.x > table.bullet + 6 || /[.;]$/.test(entry.text.trim()));
+          && (!entry || !last || last.y - p.y > 15 || (last.y < p.y && /^Na/.test(words)) || last.x > table.bullet + 6 || /[.;]$/.test(entry.text.trim()));
         if (starts) { finish(); entry = { ...now, code: '', text: words }; } else if (entry) entry.text += ` ${bullet ? '•' : ''}${words}`;
         if (!last || Math.abs(last.y - p.y) > 2) last = p; // the line's first word
       }
     }
   }
   finish();
-  return entries.length && entries.every((e) => e.term) ? entries.map(({ topic, ...e }) => ({ ...e, subject: e.subject || base.subject || '', grade: e.grade || base.grade || '', ...(topic ? { topic } : {}) })) : null;
+  if (!entries.length || !entries.every((e) => e.term)) return null;
+  return weeksSure(entries, seen).map(({ topic, ...e }) => ({ ...e, subject: e.subject || base.subject || '', grade: e.grade || base.grade || '', ...(topic ? { topic } : {}) }));
+}
+
+const weeksSure = (entries, seen) => {
+  seen.unclear = entries.filter((e) => !e.weeks).length;
+  return entries.map((e) => ({ ...e, weeks: e.weeks || [] }));
+};
+
+/**
+ * GMRC and Values Education: for each week or weeks a block with its standards and value, then "Kasanayang
+ * Pampagkatuto" with one numbered competency and its a, b, c. The check: 1, 2, 3… in every term.
+ */
+export function readValuesGuide(pages = [], base = {}, seen = {}) {
+  const entries = [];
+  let now = { subject: base.subject || '', grade: base.grade || '', term: base.term || '' };
+  let weeks = null;
+  let entry = null;
+  let inside = false;
+  for (const p of pages.flatMap((g) => pieces(g.items || []))) {
+    const term = p.text.length < 25 ? periodsIn(p.text) : [];
+    const cell = p.x < 130 ? weeksIn(p.text.replace(/\(\d+ (?:days?|araw)\)/i, ''), true) : [];
+    if (PAGE_HEAD.test(p.text)) now = { ...now, ...classOf(p.text) };
+    else if (term.length === 1) { now = { ...now, term: term[0] }; weeks = null; inside = false; } else if (/^kasanayang pampagkatuto/i.test(p.text)) { inside = true; entry = null; } else if (cell.length) { weeks = cell; inside = false; } else if (/^(?:pamantayan|lilinanging|week$|linggo$|note\s*:|\*)/i.test(p.text)) inside = false;
+    else if (inside && !/^\(learning competenc/i.test(p.text)) {
+      const n = p.text.match(/^(\d{1,2})\.\s*(?!\d)/);
+      if (n) {
+        if (Number(n[1]) !== entries.filter((e) => e.term === now.term).length + 1) return null;
+        entries.push(entry = { ...now, weeks, code: '', text: p.text.slice(n[0].length) });
+        weeks = null; // a block without its own week has none
+      } else if (entry) entry.text += ` ${p.text}`; else return null;
+    }
+  }
+  const grade = entries.find((e) => e.grade)?.grade || ''; // the first page does not say it
+  return entries.length > 3 && entries.every((e) => e.term) ? weeksSure(entries, seen).map((e) => ({ ...e, grade: e.grade || grade, subject: e.subject || entries.find((x) => x.subject)?.subject || '', text: clean(e.text) })) : null;
+}
+
+const PERIOD_LINE = /^(?:(?:first|second|third|fourth|unang|ikalawang|ikatlong|ika-?apat na) (?:term|termino|quarter|markahan)|(?:term|quarter) [1-4])\b\s*(?::|$)/i;
+const sentence = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
+/**
+ * What a list read from a guide does not have although the file names it: a term or quarter with no competency, and
+ * (a Budget of Work with weeks) weeks with none. lines: the file's. → "Term 2, and weeks 4 and 5 of Term 3", or ''
+ */
+export function missingFrom(lines, entries) {
+  if (!entries.some((e) => e.term)) return ''; // no term at all: the review asks for it
+  const named = [...new Set(lines.filter((l) => PERIOD_LINE.test(l)).map((l) => periodsIn(l.split(':')[0])[0]).filter(Boolean))].sort();
+  const out = named.filter((t) => !entries.some((e) => e.term === t) && entries.some((e) => e.term.split(' ')[0] === t.split(' ')[0]));
+  for (const t of named.filter((x) => x.startsWith('Term'))) {
+    const own = entries.filter((e) => e.term === t);
+    const weeks = new Set(own.flatMap((e) => e.weeks));
+    if (!weeks.size) continue;
+    const none = Array.from({ length: Math.max(8, ...weeks) }, (_, i) => i + 1).filter((w) => !weeks.has(w)); // a term has 8 weeks or more
+    if (none.length) out.push(`week${none.length > 1 ? 's' : ''} ${sentence(none)} of ${t}`);
+  }
+  return sentence(out);
 }
 
 const TERM_LEAD = /^(?:grade|quarter|first|second|third|fourth|unang|ikalawang|ikatlong|ikaapat)\b/i;

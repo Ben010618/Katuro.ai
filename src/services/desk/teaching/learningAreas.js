@@ -12,7 +12,7 @@ export const SUBJECTS = Object.freeze([
 
 /** Senior High School subjects: the strengthened curriculum's core subjects first, then the K to 12 core and applied ones. */
 export const SHS_SUBJECTS = Object.freeze([
-  'Effective Communication', 'Life and Career Skills', 'General Mathematics', 'General Science', 'Pag-aaral ng Kasaysayan at Lipunang Pilipino',
+  'Effective Communication', 'Mabisang Komunikasyon', 'Life and Career Skills', 'General Mathematics', 'General Science', 'Pag-aaral ng Kasaysayan at Lipunang Pilipino',
   'Oral Communication', 'Reading and Writing', 'Komunikasyon at Pananaliksik', 'Pagbasa at Pagsusuri', '21st Century Literature',
   'Contemporary Philippine Arts', 'Media and Information Literacy', 'Statistics and Probability', 'Earth and Life Science', 'Physical Science',
   'Understanding Culture, Society and Politics', 'Introduction to the Philosophy of the Human Person', 'Personal Development',
@@ -77,6 +77,17 @@ export function subjectIn(text) {
   if (named) return named;
   const short = { math: 'Mathematics', maths: 'Mathematics', ap: 'Araling Panlipunan', sci: 'Science', fil: 'Filipino', eng: 'English', pe: 'Physical Education' };
   return Object.keys(short).filter((k) => t.includes(` ${k} `)).map((k) => short[k])[0] || '';
+}
+
+const oneOff = (a, b) => {
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i += 1;
+  return [[1, 0], [0, 1], [1, 1]].some(([x, y]) => a.slice(i + x) === b.slice(i + y));
+};
+/** A file's own heading with one letter wrong ("Life and Career Skils") → the subject it means, or ''. */
+export function subjectNear(text) {
+  const t = plain(text);
+  return t.length < 8 ? '' : [...SHS_SUBJECTS, ...SUBJECTS].find((s) => !/\d/.test(s) && oneOff(t, plain(s))) || '';
 }
 
 const ORDINAL = { first: 1, second: 2, third: 3, fourth: 4, unang: 1, una: 1, ikalawang: 2, ikalawa: 2, pangalawang: 2, ikatlong: 3, ikatlo: 3, ikaapat: 4, 'ika-apat': 4, i: 1, ii: 2, iii: 3, iv: 4, one: 1, two: 2, three: 3, four: 4 };

@@ -197,7 +197,7 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     const own = shareOut(items, used.filter(Boolean));
     return used.map((u) => (u ? linesOf(own.shift()) : ''));
   };
-  const nothingSaved = () => needsInfo(`I could not put the learning competency in its place in ${fileNameOf(templatePath)}, so I saved nothing. Add a line or a cell "Learning Competency" to the template, or choose ILAW.`);
+  const nothingSaved = () => needsInfo(`I could not put the learning competency in its place in ${fileNameOf(templatePath)}, so I saved nothing. Add a line "Learning Competency:" (plain text, outside any form field or content control) to your copy of the template, then ask me again. Or choose ILAW.`);
   // The competencies go in by code, word for word. The template's own place for them belongs to the app: the AI may
   // only say which goes in which cell. With no such place, the AI marks one (and is asked once more if it did not).
   const strict = async (opts) => {
@@ -244,6 +244,7 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     ].filter(Boolean).join('\n'),
   }, { ...finish, saveOutput, llm: strict }, report);
   const warnings = [...(made.warnings || [])];
+  if (!places.length) warnings.push('Please check the competency part: your template has no "Learning Competency" label, so the AI chose where it goes, and an old competency may still be there. Add that label to your template and the app will always put it in the right place.');
   const allowed = new Set(extractCodes(allowedText).map((c) => c.toLowerCase()));
   const left = extractCodes((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text).filter((c) => !allowed.has(c.toLowerCase()));
   if (left.length) warnings.push(`The template still has ${list(left)}, which is not one of this week's competencies. Please check it.`);

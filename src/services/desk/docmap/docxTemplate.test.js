@@ -40,6 +40,14 @@ const docXml = async (bytes) => (await JSZip.loadAsync(bytes)).file('word/docume
 const text = async (bytes) => (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value.replace(/\n+/g, '\n').trim();
 
 describe('a new document from a copy of the teacher\'s template', () => {
+  it('a bold label beside a plain value: both keep their look', async () => {
+    const line = (...runs) => new Paragraph({ children: runs.map((r) => new TextRun(r)) });
+    const tpl = new Uint8Array(await Packer.toBuffer(new Document({ sections: [{ children: [line({ text: 'Learning Competency: ', bold: true }, { text: 'Old one' }), line({ text: 'Use the ' }, { text: 'bold', bold: true }, { text: ' word.' })] }] })));
+    const xml = await docXml((await applyTemplateEdits(tpl, [{ id: 'p0', text: 'Learning Competency: First\nSecond' }, { id: 'p1', text: 'Use the plain one.' }])).bytes);
+    const runs = [...xml.matchAll(/<w:r>(.*?)<\/w:r>/gs)].map(([, r]) => [r.replace(/<[^>]+>/g, ''), /<w:b\/>/.test(r)]);
+    expect(runs).toEqual([['Learning Competency:', true], [' First', false], ['Second', false], ['Use the plain one.', false]]);
+  });
+
   it('rewrites the content and keeps the template\'s margins, fonts, sizes, header and table design', async () => {
     const tpl = await lessonPlanTemplate();
     const map = await buildDocxMap(tpl);

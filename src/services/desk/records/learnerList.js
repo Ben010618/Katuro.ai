@@ -12,6 +12,8 @@ const WORD = "(?:\\p{Lu}[\\p{L}.'’-]*|de|del|dela|delos|la|las|los|ng|y)";
 // "12. DELA CRUZ, Juan P. M 123…": a line or a cell that is a name and nothing else (but its number, sex and scores).
 const NAME_LINE = new RegExp(`^(?:\\d{1,3}[.)]?\\s+)?(${WORD}(?: ${WORD}){0,3}, ?\\p{Lu}[\\p{L}.'’-]*(?: ${WORD}){0,4})(?:\\s+(?:M|F|Male|Female))?[\\s\\d./%-]*$`, 'u');
 const isPerson = (s) => NAME_LINE.test(s) || new RegExp(`^${WORD}(?: ${WORD}){1,5}$`, 'u').test(s);
+// "1. REYES ANA M.", "Ana Reyes", "Juan Dela Cruz,90": a list of these alone is a class too.
+const PLAIN_NAME = new RegExp(`^(?:\\d{1,3}[.)]?\\s+)?${WORD}(?: ${WORD}){1,5}(?:[\\s,;]+(?:M|F|Male|Female|[\\d./%-]+))*$`, 'u');
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -22,7 +24,8 @@ export function learnersInFile(parsed, name = '') {
   const names = new Set(lines.map((l) => l.match(NAME_LINE)?.[1]).filter(Boolean));
   const rosters = tables.map((rows) => learnersFromRows(rows).learners.filter((l) => l.lrn || isPerson(l.name))).filter((l) => l.length >= 2);
   rosters.flat().forEach((l) => names.add(l.name));
-  const isList = Boolean(rosters.length || names.size >= 5 || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
+  const plain = lines.filter((l) => PLAIN_NAME.test(l)).length;
+  const isList = Boolean(rosters.length || names.size >= 5 || (plain >= 3 && plain * 2 >= lines.length) || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
     || TITLE.test(name.replace(/_+/g, ' ')) || TITLE.test(lines.slice(0, 12).join('\n')));
   return { isList, names: [...names] };
 }

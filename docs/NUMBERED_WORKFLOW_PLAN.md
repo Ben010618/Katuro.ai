@@ -339,11 +339,17 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      one code. K to 12 codes tell the grade, quarter and weeks (S7MT-Ia-1; one recogniser, `extractCodes`). Word
      rows with merged columns are left out and counted. DepEd's own PDFs are read by the place of their words
      (`budgetOfWork.js`, `readDocument({ positions: true })`, guides only): the three-term Budget of Work with its
-     terms, weeks and TLE strands, and the MATATAG guides whose competencies are coded or numbered (the numbers must
-     be in order, or code does not read them). Only other text goes to the AI, which copies; an item is kept when its
-     whole text and its code are in the file. A scan is refused with the reason.
+     terms, weeks and TLE strands; the GMRC and Values Education blocks; the tables of check marks (`budgetMatrix.js`:
+     English, Filipino 3, where the column of a mark says the grade and term and there are no weeks); and the MATATAG
+     guides whose competencies are coded or numbered (the numbers must be in order, or code does not read them). Never
+     half a list without saying so: a Budget of Work with a whole term missing is not read by code, and the review
+     tells which terms and weeks the file names but the list lacks (`missingFrom`), the pages that could not be opened,
+     and how many could not be read clearly. Only other text goes to the AI, which copies; an item is kept when its
+     whole text and its code are in the file. A scan is refused with the reason. The subject or grade of a whole list
+     is corrected in one step.
    - **Privacy.** Before the AI, a file that looks like a class list or class record (a learner table, LRNs, name
-     lines; `records/learnerList.js`) is refused, and names are masked by the "Names protected" setting. When the
+     lines, plain names; `records/learnerList.js`) is refused, and so is any text that says nothing a guide says
+     (competency, standard, quarter, week… or a code); names are masked by the "Names protected" setting. When the
      AI stops, the parts it copied are kept and it goes on later (`backoff.js`) or at Read again.
    - **Library.** `1. Learning Materials/Competency library/.katuro-competencies.json` (hidden from the desk's
      lists and the phone), per guide: time, size, status, competencies. A guide with the same path, time and size
@@ -354,9 +360,9 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      guide, or none for that week → the term's list in order, the teacher chooses. Another term → asked. TLE with more
      than one strand in the week → asked. None confirmed → it stops and says which guide to add and where. No AI call is made before this.
    - **Never invented.** Code prints the competencies (ILAW rows). In a template, the cells and lines labelled
-     Learning Competency or Kasanayan are code's own (`competencyPlaces.js`): the AI may only say which goes where
+     Learning Competency, MELC, LC or Kasanayan, with every row and line that belongs to them, are code's own (`competencyPlaces.js`): the AI may only say which goes where
      with `{{COMPETENCIES}}` or `{{C1}}`; invented or old text there is replaced or cleared. With no such label the
-     AI marks the place, and nothing is saved when it does not. Any other code is removed.
+     AI marks the place, the teacher is told to check it, and nothing is saved when it does not. Any other code is removed.
    - **ILAW.** The website's layout (Intentions, Learning Experience, Assessment, Ways Forward; one column per
      session) as a KaTuroDesk document. The sign-off comes from About you; the e-signature goes above the
      teacher's own name only. The PDF rule works for ILAW; a template gives Word only.

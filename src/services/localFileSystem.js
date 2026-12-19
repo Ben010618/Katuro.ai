@@ -166,11 +166,14 @@ export async function fileExists(dirHandle, relPath) {
     try {
       await dir.getFileHandle(name);
       return true;
-    } catch {
+    } catch (err) {
+      if (!['NotFoundError', 'TypeMismatchError'].includes(err?.name)) throw err;
       await dir.getDirectoryHandle(name);
       return true;
     }
-  } catch {
+  } catch (err) {
+    // Only "not there" is a no: a file that cannot be reached now may well be there.
+    if (['NotAllowedError', 'NotReadableError', 'SecurityError', 'InvalidStateError'].includes(err?.name)) throw err;
     return false;
   }
 }

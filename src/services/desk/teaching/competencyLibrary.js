@@ -13,9 +13,10 @@
  *
  * LIBRARY_FILE (a hidden file beside the guides; electron/readTree.cjs leaves it out of the lists, the phone
  * never sees dot files):
- *   { kind, version, note?, files: { [path]: { mtime, size, readId, status, how, unclear, error?, entries: [entry] } } }
+ *   { kind, version, note?, files: { [path]: { mtime, size, readId, status, how, unclear, missing?, warnings?, error?, entries: [entry] } } }
  *   readId: this reading of the file. status: 'review' (read, not confirmed) | 'confirmed' | 'failed'
  *   retry, tries, retryAt: a failed one the AI is asked about again (backoff.js); part: what it already copied
+ *   missing: the terms and weeks the file names and nothing was read for; warnings: the reader's (a page it could not open)
  *   note: something the teacher must know (the library file was damaged)
  *   entry:  { id, subject, grade ('7' | 'K'), term ('Term 1' | 'Quarter 1' | ''), weeks: [3], code, text, topic? }
  *   topic: the guide's heading over it (in TLE its strand: "Industrial Arts")
@@ -25,7 +26,8 @@ import { extractCodes as codesIn } from '../agent/grounding.js';
 import { createNameMasker } from '../agent/privacy.js';
 import { MAX_TRIES, isDue, retryAfter } from '../backoff.js';
 import { learnersInFile } from '../records/learnerList.js';
-import { readBudgetOfWork, readCodedGuide, readNumberedGuide } from './budgetOfWork.js';
+import { readBudgetMatrix } from './budgetMatrix.js';
+import { missingFrom, readBudgetOfWork, readCodedGuide, readNumberedGuide, readValuesGuide } from './budgetOfWork.js';
 import { subjectKey, subjectIn, gradeKey, gradeIn, gradeLabel, periodsIn, weeksIn } from './learningAreas.js';
 
 export const LIBRARY_FILE = `${COMPETENCY_DIR}/.katuro-competencies.json`;
@@ -154,6 +156,7 @@ function readTable(rows, base, { pad = false } = {}) {
     }
     if (at('week')) now = { ...now, weeks: weeksIn(at('week'), cols.week !== cols.term) };
     if (!isCompetency(at('text'))) continue;
+    if (at('week') && !now.weeks.length) unclear += 1; // "Midterm": listed with no week
     for (const it of splitCell(at('text'), at('code'))) {
       if (!isCompetency(it.text)) continue;
       const own = readCode(it.code);
@@ -175,16 +178,26 @@ const placeOf = (name, base = {}) => {
 /** What a code says, without what it does not. */
 const told = (code) => Object.fromEntries(Object.entries(code || {}).filter(([, v]) => v && v.length !== 0));
 
+const linesOf = (parsed) => (parsed?.pages?.some((p) => p.items) ? parsed.pages.flatMap((p) => (p.items || []).map((i) => i.str)) : String(parsed?.text || '').split(/\n+/)).map(clean);
+
 /**
- * A parsed file's competencies, by code. → { entries, unclear } (entries empty: code cannot read this file)
- * unclear: table rows whose columns could not be told apart (left out; the teacher is told).
+ * A parsed file's competencies, by code. → { entries, unclear, missing } (entries empty: code cannot read this file)
+ * unclear: table rows whose columns could not be told apart and parts with no check mark (left out), and competencies
+ * under something that is no week (listed with none); missing: terms or weeks the file has and the list has not. The teacher is told of both.
  */
 export function readCompetencies(parsed, name = '') {
   const base = placeOf(String(name).replace(/\.[^.]+$/, ''));
   // DepEd's own PDFs (readDocument with `positions`).
   const pages = parsed?.pages?.some((p) => p.items) ? parsed.pages : null;
-  const official = pages && (readBudgetOfWork(pages, base) || readCodedGuide(pages)?.map((e) => ({ ...base, weeks: [], ...told(readCode(e.code)), ...e })) || readNumberedGuide(pages, base));
-  if (official) return { entries: unique(official.map((e) => (!e.code && codesIn(e.text).length === 1 ? { ...e, code: codesIn(e.text)[0], text: withoutCode(e.text, codesIn(e.text)[0]) } : e))), unclear: 0 };
+  const seen = {};
+  const lines = linesOf(parsed);
+  const done = (all, unclear = 0) => { const entries = unique(all); return { entries, unclear, missing: missingFrom(lines, entries) }; };
+  const budget = pages && (readBudgetMatrix(pages, base, seen) || readValuesGuide(pages, base, seen) || readBudgetOfWork(pages, base, seen));
+  // A whole term not read means the layout was not understood: the AI copies it instead of a part of it.
+  const whole = budget && !/(?:^|, | and )Term \d/.test(missingFrom(lines, budget)) ? budget : null;
+  if (!whole) seen.unclear = 0;
+  const official = whole || (pages && !budget && (readCodedGuide(pages)?.map((e) => ({ ...base, weeks: [], ...told(readCode(e.code)), ...e })) || readNumberedGuide(pages, base)));
+  if (official) return done(official.map((e) => (!e.code && codesIn(e.text).length === 1 ? { ...e, code: codesIn(e.text)[0], text: withoutCode(e.text, codesIn(e.text)[0]) } : e)), seen.unclear);
   const tables = [
     ...(parsed?.tables || []).map((t) => readTable(Array.isArray(t) ? t : t?.rows || [], base)),
     ...(parsed?.sheets || []).map((s) => readTable(s.rows || [], placeOf(s.name, base), { pad: true })),
@@ -210,8 +223,7 @@ export function readCompetencies(parsed, name = '') {
       }
     }
   }
-  entries = unique(entries);
-  return { entries, unclear };
+  return done(entries, unclear);
 }
 
 const entryKey = (e) => [subjectKey(e.subject), gradeKey(e.grade), e.term, e.weeks.join(), e.code, textKey(e.text)].join('|');
@@ -315,6 +327,9 @@ export function updateLibrary(io, change) {
 export const libraryFiles = (files = []) => files.filter((f) => isUnder(f.path, COMPETENCY_DIR) && READABLE.test(f.path) && !/^[.~]/.test(f.path.split('/').pop()));
 const sameFile = (rec, f) => Boolean(rec) && rec.mtime === (f.lastModified || 0) && rec.size === (f.size || 0);
 
+// What every guide says somewhere: nothing else is ever sent to the AI (a plain list of names says none of these).
+const GUIDE_WORDS = /curriculum|budget of work|competenc(?:y|ies)|kasanayan|standard|pamantayan|\b(?:quarter|term|termino|markahan|weeks?|linggo)\b/i;
+
 /** One guide, read by code, else copied by the AI. before: its record of the same file, if any (a try to go on with). → its record */
 async function readGuide({ path, readParsed, llm, masker, before, asked }) {
   const name = path.split('/').pop();
@@ -323,16 +338,18 @@ async function readGuide({ path, readParsed, llm, masker, before, asked }) {
   try {
     const parsed = await readParsed(path);
     const byCode = readCompetencies(parsed, name);
-    if (byCode.entries.length) return { status: 'review', how: 'code', unclear: byCode.unclear, entries: byCode.entries };
+    const told = (missing) => ({ ...(missing ? { missing } : {}), ...(parsed?.warnings?.length ? { warnings: parsed.warnings.slice(0, 5) } : {}) });
+    if (byCode.entries.length) return { status: 'review', how: 'code', unclear: byCode.unclear, ...told(byCode.missing), entries: byCode.entries };
     if (parsed?.needsVision || clean(parsed?.text).length < 40) return { status: 'failed', error: 'It has no text to read (a scan or pictures). Use the Word, Excel or text PDF version.' };
     const learners = learnersInFile(parsed, name);
     if (learners.isList) return { status: 'failed', error: "It looks like a class list or class record (it has learners' names or LRNs), so it was not sent to the AI. Keep only curriculum guides and Budgets of Work here." };
+    if (!GUIDE_WORDS.test(parsed.text) && !codesIn(parsed.text).length) return { status: 'failed', error: 'This does not look like a curriculum guide or Budget of Work, so it was not sent to the AI. Keep only those here.' };
     if (!llm) return { status: 'failed', retry: true, error: 'It has no table or codes KaTuroDesk can read by itself, and the AI is not available now.' };
     masker.addNames(learners.names);
     const ai = await copyWithAI({ text: parsed.text, name, llm, masker, from: before?.part });
     if (ai.error) return later(`The AI stopped after ${ai.done} of its ${ai.total} parts (${ai.error}). Tap Read again to go on${tries < MAX_TRIES ? ', or it is tried again later' : ''}.`, { part: { done: ai.done, dropped: ai.dropped, entries: ai.entries } });
     return ai.entries.length
-      ? { status: 'review', how: 'ai', unclear: ai.dropped, cut: ai.cut, entries: ai.entries }
+      ? { status: 'review', how: 'ai', unclear: ai.dropped, cut: ai.cut, ...told(missingFrom(linesOf(parsed), ai.entries)), entries: ai.entries }
       : { status: 'failed', error: 'No learning competencies were found in it.' };
   } catch (err) {
     return later(`It could not be read: ${err?.message || err}`, before?.part ? { part: before.part } : {});
@@ -370,7 +387,7 @@ export async function syncLibrary({ io, files = [], readParsed, llm = null, mask
   if (prune && Object.keys(lib.files).length) {
     lib = await updateLibrary(io, async (now) => {
       const gone = [];
-      for (const p of Object.keys(now.files)) if (!(await io.exists(p))) gone.push(p);
+      for (const p of Object.keys(now.files)) if (!(await io.exists(p).catch(() => true))) gone.push(p); // not sure: it stays
       return gone.length ? { ...now, files: Object.fromEntries(Object.entries(now.files).filter(([p]) => !gone.includes(p))) } : now;
     });
   }
@@ -404,8 +421,11 @@ const tidy = (e) => ({
 /** The teacher's corrections of the listed competencies (ids), all with the same patch. */
 export const editEntries = (lib, path, ids, patch) => onFile(lib, path, (f) => ({ ...f, entries: f.entries.map((e) => (ids.includes(e.id) ? tidy({ ...e, ...patch }) : e)) }));
 export const removeEntry = (lib, path, id) => onFile(lib, path, (f) => ({ ...f, entries: f.entries.filter((e) => e.id !== id) }));
-/** Confirmed by the teacher, only when every competency says its subject and grade. */
-export const confirmFile = (lib, path) => onFile(lib, path, (f) => (f.entries.length && !f.entries.some((e) => entryGaps(e).length) ? { ...f, status: 'confirmed', error: undefined } : f));
+/** Confirmed by the teacher, only when every competency says its subject and grade; the damaged file's note is then done with. */
+export const confirmFile = (lib, path) => {
+  const next = onFile(lib, path, (f) => (f.entries.length && !f.entries.some((e) => entryGaps(e).length) ? { ...f, status: 'confirmed', error: undefined } : f));
+  return next.files[path]?.status === 'confirmed' ? { ...next, note: undefined } : next;
+};
 /** Back to the review (its competencies are not used until it is confirmed again). */
 export const reopenFile = (lib, path) => onFile(lib, path, (f) => (f.status === 'confirmed' ? { ...f, status: 'review' } : f));
 

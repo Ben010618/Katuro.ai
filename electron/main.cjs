@@ -473,6 +473,8 @@ ipcMain.handle('fs:exists', async (_, filePath) => {
     await fs.promises.access(resolveInsideRoot(filePath));
     return true;
   } catch (e) {
+    // Only "not there" (or outside the folder) is a no: a busy or locked file is there.
+    if (e.syscall && !['ENOENT', 'ENOTDIR'].includes(e.code)) throw e;
     return false;
   }
 });

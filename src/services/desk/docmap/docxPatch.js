@@ -1,7 +1,7 @@
 // Write paragraph / table-cell text back into the ORIGINAL .docx bytes.
 // Only the targeted <w:p>/<w:tc> (or individual <w:t>) elements are rewritten;
 // every other zip entry keeps its exact uncompressed bytes.
-import { parseXml, kids, kid, raw, openTag, hasDesc, descendants, escapeText, applySplices, pfx } from './xml';
+import { parseXml, kids, kid, raw, openTag, hasDesc, descendants, escapeText, applySplices, pfx, textOf } from './xml';
 import { loadZip, readText, writeZip, toUint8 } from './zip';
 import { walkContainer, indexBlocks, partContainer, loadDocxParts, walkParagraphText } from './docxMap';
 
@@ -47,6 +47,19 @@ function templateRPr(xml, p) {
   return markRPr ? rebuildWithout(xml, markRPr, PARA_MARK_ONLY) : '';
 }
 
+/** "Learning Competency: old" with a bold label and a plain value: [label, its rPr, the value's rPr], or null. */
+function labelled(xml, p) {
+  const parts = [];
+  for (const r of descendants(p, 'r', NO_ENTER)) {
+    const text = kids(r, 't').map((t) => textOf(xml, t)).join('');
+    const rPr = kid(r, 'rPr') ? raw(xml, kid(r, 'rPr')) : '';
+    const last = parts.at(-1);
+    if (last && (last.rPr === rPr || !text.trim())) last.text += text; else parts.push({ text, rPr });
+  }
+  const label = parts[0]?.text.trim() || '';
+  return parts.length > 1 && (/.:$/.test(label) || (label && /^\s*:/.test(parts[1].text))) ? { label, rPr: parts[0].rPr, value: parts[1].rPr } : null;
+}
+
 function isComplex(p) {
   return hasDesc(p, COMPLEX);
 }
@@ -82,8 +95,12 @@ export function setParagraphXml(xml, p, text, { clone = false } = {}) {
     } else if (CONTENT.has(c.name)) seen = true;
     else if (!clone) after.push(raw(xml, c));
   }
-  const run = `<${P}r>${templateRPr(xml, p)}${runContent(text, P)}</${P}r>`;
-  return `${tag}${pPr}${before.join('')}${run}${after.join('')}</${p.qname}>`;
+  // A label that stays keeps its own look, and so does the value after it.
+  const run = (rPr, t) => `<${P}r>${rPr}${runContent(t, P)}</${P}r>`;
+  const own = labelled(xml, p);
+  const rest = own && String(text).startsWith(own.label) && !/^[\p{L}\p{N}]/u.test(String(text).slice(own.label.length)) ? String(text).slice(own.label.length) : null;
+  const runs = rest !== null ? run(own.rPr, own.label) + (rest ? run(own.value, rest) : '') : run(own ? own.value : templateRPr(xml, p), text);
+  return `${tag}${pPr}${before.join('')}${runs}${after.join('')}</${p.qname}>`;
 }
 
 /** New XML for cell `tc`: first paragraph keeps pPr/rPr, extra lines clone it. */

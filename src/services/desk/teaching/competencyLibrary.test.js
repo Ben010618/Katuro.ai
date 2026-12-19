@@ -151,6 +151,14 @@ describe('the library: read once, confirmed, read again when changed', () => {
     expect((await syncLibrary({ io, files: [], readParsed, prune: true })).lib.files).toEqual({});
   });
 
+  it('a guide that cannot be reached now is not gone; what the reader could not open is told', async () => {
+    const { io, readParsed } = await setup();
+    const { lib } = await syncLibrary({ io, files: [file(BOW, 100, 1)], readParsed: async (p) => ({ ...(await readParsed(p)), warnings: ['Page 2: damaged'] }) });
+    expect(lib.files[BOW].warnings).toEqual(['Page 2: damaged']);
+    const busy = { ...io, exists: async (p) => { if (p === BOW) throw new Error('EBUSY'); return io.exists(p); } };
+    expect((await syncLibrary({ io: busy, files: [], readParsed, prune: true })).lib.files[BOW]).toBeTruthy();
+  });
+
   it('Confirm is only for the reading that was shown', async () => {
     const { io, readParsed } = await setup();
     const files = [file(BOW, 100, 1)];
@@ -180,6 +188,7 @@ describe('the library: read once, confirmed, read again when changed', () => {
     expect(text.get(DAMAGED_FILE)).toBe('{"kind":"katuro-comp');
     expect((await loadLibrary(io)).note).toMatch(/damaged.*confirm them again/);
     expect(lib.files[BOW].status).toBe('review');
+    expect((await updateLibrary(io, (l) => confirmFile(l, BOW))).note).toBeUndefined(); // seen and confirmed again
     text.set(LIBRARY_FILE, JSON.stringify({ kind: lib.kind, version: 1, files: { [BOW]: { status: 'confirmed', mtime: 1, size: 100 } } }));
     expect(pickCompetencies(await loadLibrary(io), want).status).toBe('none');
   });
@@ -201,7 +210,7 @@ describe('the library: read once, confirmed, read again when changed', () => {
   it('an unstructured file waits for the AI, and is tried again when it is back', async () => {
     const { io } = folder();
     const files = [file('1. Learning Materials/Competency library/English Grade 5.txt', 9, 1)];
-    const readParsed = vi.fn(async () => ({ kind: 'text', text: 'The learners should be able to use compound sentences to show cause and effect.' }));
+    const readParsed = vi.fn(async () => ({ kind: 'text', text: 'Week 1. The learners should be able to use compound sentences to show cause and effect.' }));
     const first = await syncLibrary({ io, files, readParsed });
     expect(first.lib.files[files[0].path]).toMatchObject({ status: 'failed', retry: true });
     const llm = async () => ({ items: [{ text: 'use compound sentences to show cause and effect' }] });
@@ -213,7 +222,7 @@ describe('the library: read once, confirmed, read again when changed', () => {
     const { io } = folder();
     const path = '1. Learning Materials/Competency library/English Grade 5.txt';
     const files = [file(path, 9, 1)];
-    const long = `The learners use compound sentences to show cause and effect.\n${'About teaching.\n'.repeat(1400)}The learners infer the meaning of unfamiliar words using context clues.`;
+    const long = `Quarter 1. The learners use compound sentences to show cause and effect.\n${'About teaching.\n'.repeat(1400)}The learners infer the meaning of unfamiliar words using context clues.`;
     const readParsed = async () => ({ kind: 'text', text: long });
     const say = (text) => ({ items: [{ text }] });
     const llm = vi.fn().mockResolvedValueOnce(say('use compound sentences to show cause and effect')).mockRejectedValueOnce(new Error('busy')).mockResolvedValue(say('infer the meaning of unfamiliar words using context clues'));
@@ -241,6 +250,10 @@ describe('the library: read once, confirmed, read again when changed', () => {
       { kind: 'docx', text: `Class List\n${pad}` },
     ];
     for (const [i, parsed] of lists.entries()) expect(await read(parsed, llm, undefined, i + 1)).toMatchObject({ status: 'failed', error: expect.stringMatching(/class list or class record/) });
+    // No surname-comma-name, no label: still only names; and anything that says nothing a guide says.
+    const people = ['REYES ANA M.', 'DELA CRUZ JUAN P.', 'SANTOS MARIA L.'];
+    for (const [i, text] of [people.map((x, n) => `${n + 1}. ${x}`).join('\n'), 'Quarter 1\nAna Reyes\nPedro Ramos\nJose Garcia', people.map((x) => `${x},90`).join('\n')].entries()) expect(await read({ kind: 'text', text: `${text}\n` }, llm, undefined, i + 20)).toMatchObject({ status: 'failed', error: expect.stringMatching(/class list or class record/) });
+    expect(await read({ kind: 'text', text: `${pad}Juan ninety, Ana eighty-five, Pedro seventy-eight.` }, llm, undefined, 30)).toMatchObject({ status: 'failed', error: expect.stringMatching(/does not look like a curriculum guide or Budget of Work/) });
     expect(llm).not.toHaveBeenCalled();
     const guide = { kind: 'pdf', text: 'Budget of Work\nReyes, Ana M.\nExplain why mixtures can be separated\nFor any question call 09171234567 or +639171234567.' };
     expect(await read(guide, llm, undefined, 9)).toMatchObject({ status: 'review' });

@@ -278,6 +278,31 @@ function FillBlanks({ entries, options, onFill }) {
   );
 }
 
+/** A subject and grade of a guide; both can be corrected for all of its competencies at once (onSave). */
+function GroupHead({ group, options, onSave }) {
+  const [draft, setDraft] = useState(null);
+  if (draft) {
+    return (
+      <div className="kt-comp is-open">
+        <div className="grid grid-cols-2 gap-1.5">
+          <Field label={`Subject of all ${group.entries.length}`}><SubjectSelect label="Subject of all" value={draft.subject} onChange={(subject) => setDraft({ ...draft, subject })} options={options} /></Field>
+          <Field label={`Grade of all ${group.entries.length}`}><GradeSelect label="Grade of all" value={draft.grade} onChange={(grade) => setDraft({ ...draft, grade })} /></Field>
+        </div>
+        <div className="flex justify-end gap-1 mt-1">
+          <button type="button" className="kt-rules-ghost" onClick={() => setDraft(null)}>Cancel</button>
+          <button type="button" className="kt-rules-ghost" disabled={!draft.subject.trim() || !draft.grade} onClick={() => { onSave(draft); setDraft(null); }}><Check size={13} /> Change all {group.entries.length}</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <span className="flex items-center text-[11.5px] font-bold kt-team-body">
+      {group.title}
+      {onSave && <button type="button" className="kt-rules-ghost" aria-label={`Change the subject or grade of all ${group.entries.length} in ${group.title}`} title="Change the subject or grade of all of these" onClick={() => setDraft({ subject: group.subject, grade: group.grade })}><Pencil size={13} /></button>}
+    </span>
+  );
+}
+
 const STATUS = { review: ['Please check', 'kt-rules-warn'], confirmed: ['Confirmed', 'kt-team-accent'], failed: ['Could not be read', 'kt-rules-warn'] };
 
 function Guide({ path, rec, options, onChange, onReadAgain }) {
@@ -293,7 +318,9 @@ function Guide({ path, rec, options, onChange, onReadAgain }) {
           <span className={`block text-[11.5px] ${tone}`}>{label}{rec.entries.length ? ` · ${rec.entries.length} competencies (${groups.map((g) => g.title).join('; ')})` : ''}</span>
           {rec.error && <span className="block text-[11.5px] kt-team-muted">{rec.error}</span>}
           {rec.status === 'review' && rec.how === 'ai' && <span className="block text-[11.5px] kt-team-muted">The AI copied these from the text; KaTuroDesk kept only the ones that are word for word in the file.</span>}
-          {rec.status === 'review' && rec.unclear > 0 && <span className="block text-[11.5px] kt-rules-warn">{rec.unclear} more could not be read clearly and {rec.unclear === 1 ? 'was' : 'were'} left out. Compare with your guide.</span>}
+          {rec.status === 'review' && rec.unclear > 0 && <span className="block text-[11.5px] kt-rules-warn">{rec.unclear} could not be read clearly: left out, or listed with no week. Compare with your guide.</span>}
+          {rec.status === 'review' && rec.missing && <span className="block text-[11.5px] kt-rules-warn">No competency was read for {rec.missing} of this file. Compare with your guide before you confirm.</span>}
+          {rec.status === 'review' && rec.warnings?.map((w) => <span key={w} className="block text-[11.5px] kt-rules-warn">{w}</span>)}
           {rec.cut && <span className="block text-[11.5px] kt-rules-warn">The file is very long: only its first part was read. Split it by grade or quarter.</span>}
         </span>
         <button type="button" className="kt-rules-ghost" onClick={onReadAgain} aria-label={`Read ${nameOf(path)} again`} title="Read it again (your corrections start over)"><RefreshCw size={13} /></button>
@@ -312,7 +339,7 @@ function Guide({ path, rec, options, onChange, onReadAgain }) {
           {rec.status !== 'confirmed' && <FillBlanks entries={rec.entries} options={options} onFill={(ids, patch) => onChange((lib) => editEntries(lib, path, ids, patch))} />}
           {groups.map((g) => (
             <div key={g.key}>
-              <span className="block text-[11.5px] font-bold kt-team-body">{g.title}</span>
+              <GroupHead group={g} options={options} onSave={rec.status === 'confirmed' ? null : (patch) => onChange((lib) => editEntries(lib, path, g.entries.map((e) => e.id), patch))} />
               <ul className="space-y-1">
                 {g.entries.map((e) => (rec.status === 'confirmed'
                   ? <li key={e.id} className="kt-comp"><span className="min-w-0"><span className="block text-[12px] leading-snug kt-team-strong">{competencyLine(e)}</span><span className="block text-[11px] kt-team-muted">{[e.topic, e.term || 'no term', e.weeks.length ? `week ${e.weeks.join(', ')}` : 'no week'].filter(Boolean).join(' · ')}</span></span></li>
