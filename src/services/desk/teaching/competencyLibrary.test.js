@@ -210,7 +210,7 @@ describe('the library: read once, confirmed, read again when changed', () => {
   it('an unstructured file waits for the AI, and is tried again when it is back', async () => {
     const { io } = folder();
     const files = [file('1. Learning Materials/Competency library/English Grade 5.txt', 9, 1)];
-    const readParsed = vi.fn(async () => ({ kind: 'text', text: 'Week 1. The learners should be able to use compound sentences to show cause and effect.' }));
+    const readParsed = vi.fn(async () => ({ kind: 'text', text: 'Curriculum guide. Week 1. The learners should be able to use compound sentences to show cause and effect.' }));
     const first = await syncLibrary({ io, files, readParsed });
     expect(first.lib.files[files[0].path]).toMatchObject({ status: 'failed', retry: true });
     const llm = async () => ({ items: [{ text: 'use compound sentences to show cause and effect' }] });
@@ -222,7 +222,7 @@ describe('the library: read once, confirmed, read again when changed', () => {
     const { io } = folder();
     const path = '1. Learning Materials/Competency library/English Grade 5.txt';
     const files = [file(path, 9, 1)];
-    const long = `Quarter 1. The learners use compound sentences to show cause and effect.\n${'About teaching.\n'.repeat(1400)}The learners infer the meaning of unfamiliar words using context clues.`;
+    const long = `Learning competencies, Quarter 1. The learners use compound sentences to show cause and effect.\n${'About teaching.\n'.repeat(1400)}The learners infer the meaning of unfamiliar words using context clues.`;
     const readParsed = async () => ({ kind: 'text', text: long });
     const say = (text) => ({ items: [{ text }] });
     const llm = vi.fn().mockResolvedValueOnce(say('use compound sentences to show cause and effect')).mockRejectedValueOnce(new Error('busy')).mockResolvedValue(say('infer the meaning of unfamiliar words using context clues'));
@@ -254,6 +254,8 @@ describe('the library: read once, confirmed, read again when changed', () => {
     const people = ['REYES ANA M.', 'DELA CRUZ JUAN P.', 'SANTOS MARIA L.'];
     for (const [i, text] of [people.map((x, n) => `${n + 1}. ${x}`).join('\n'), 'Quarter 1\nAna Reyes\nPedro Ramos\nJose Garcia', people.map((x) => `${x},90`).join('\n')].entries()) expect(await read({ kind: 'text', text: `${text}\n` }, llm, undefined, i + 20)).toMatchObject({ status: 'failed', error: expect.stringMatching(/class list or class record/) });
     expect(await read({ kind: 'text', text: `${pad}Juan ninety, Ana eighty-five, Pedro seventy-eight.` }, llm, undefined, 30)).toMatchObject({ status: 'failed', error: expect.stringMatching(/does not look like a curriculum guide or Budget of Work/) });
+    // "Week", "quarter", "term" or "standard" alone do not make a guide.
+    for (const [i, text] of ['Ana was absent for a week and needs help in reading this quarter.', 'For the 2nd term, Juan is still below standard; his mother was called on Week 3.', 'Si Pedro ay hindi pumasok ng dalawang linggo ngayong markahan; kulang ang kasanayan niya sa pagbasa.'].entries()) expect(await read({ kind: 'text', text }, llm, undefined, i + 40)).toMatchObject({ status: 'failed', error: expect.stringMatching(/does not look like/) });
     expect(llm).not.toHaveBeenCalled();
     const guide = { kind: 'pdf', text: 'Budget of Work\nReyes, Ana M.\nExplain why mixtures can be separated\nFor any question call 09171234567 or +639171234567.' };
     expect(await read(guide, llm, undefined, 9)).toMatchObject({ status: 'review' });

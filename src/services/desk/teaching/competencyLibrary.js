@@ -327,8 +327,8 @@ export function updateLibrary(io, change) {
 export const libraryFiles = (files = []) => files.filter((f) => isUnder(f.path, COMPETENCY_DIR) && READABLE.test(f.path) && !/^[.~]/.test(f.path.split('/').pop()));
 const sameFile = (rec, f) => Boolean(rec) && rec.mtime === (f.lastModified || 0) && rec.size === (f.size || 0);
 
-// What every guide says somewhere: nothing else is ever sent to the AI (a plain list of names says none of these).
-const GUIDE_WORDS = /curriculum|budget of work|competenc(?:y|ies)|kasanayan|standard|pamantayan|\b(?:quarter|term|termino|markahan|weeks?|linggo)\b/i;
+// What every guide says somewhere: nothing else is ever sent to the AI. "Week", "quarter" or "standard" alone are in remarks about a child too.
+const GUIDE_WORDS = /\bcurriculum\b|budget of work|learning competenc(?:y|ies)|kasanayang? (?:pampagkatuto|sa pagkatuto)|(?:content|performance) standards?|\bpamantayan/i;
 
 /** One guide, read by code, else copied by the AI. before: its record of the same file, if any (a try to go on with). → its record */
 async function readGuide({ path, readParsed, llm, masker, before, asked }) {

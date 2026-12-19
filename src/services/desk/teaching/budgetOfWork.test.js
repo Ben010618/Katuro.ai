@@ -35,6 +35,16 @@ describe('the three-term Budget of Work', () => {
     expect(entries[4].code).toBe('S7LT-IIa-1');
   });
 
+  it('a footer is never a part of a competency, however it is written', () => {
+    for (const footer of ['Last updated April 8, 2026', 'Huling na-update noong April 8, 2026', 'Huling inupdate noong June 29, 2026', 'Huling in-update noong Abril 8, 2026', '`Page 1 of 10', 'Page 1 of 10', 'Pahina 1 ng 6']) {
+      const entries = read([
+        page([192, 530, 'Baitang 6 | Araling Panlipunan'], [389, 500, 'Unang Termino'], [99, 480, 'Week'], [248, 480, 'Learning Competency'], [112, 440, '1'], [184, 440, '●'], [202, 440, 'Natatalakay ang mga patakaran na nakatali sa'], [646, 39, footer]),
+        page([192, 530, 'Baitang 6 | Araling Panlipunan'], [202, 500, 'neokolonyalismo'], [112, 440, '2'], [184, 440, '●'], [202, 440, 'Nasusuri ang epekto nito'], [646, 39, footer]),
+      ], 'ap.pdf');
+      expect(entries.map((e) => e.text)).toEqual(['Natatalakay ang mga patakaran na nakatali sa neokolonyalismo', 'Nasusuri ang epekto nito']);
+    }
+  });
+
   it('TLE: the activities column is left out; two strands in one week are asked about, never mixed', () => {
     const row = (y, week, strand, text) => [[112, y, week], [166, y + 10, strand], [184, y, '●'], [202, y, text], [493, y, '●'], [511, y, 'A fun activity']];
     const entries = read([page([192, 530, 'Grade 7 | TLE: AFA / FCS / IA'], [389, 413, 'First Term'], [99, 299, 'Week'], [248, 299, 'Learning Competency'], [556, 299, 'Suggested Activities'], ...row(260, '1', 'Agriculture and Fishery Arts', 'Discuss farm careers'), ...row(220, '2', 'Agriculture and Fishery Arts', 'Discuss farm safety'), ...row(180, '1', 'Industrial Arts', 'Discuss shop careers'))], 'tle.pdf');

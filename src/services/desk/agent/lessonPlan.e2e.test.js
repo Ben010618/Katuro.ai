@@ -8,7 +8,9 @@ import { runDeskAgentTurn, clearAnswerMemory } from './deskAgent';
 import { resetTaskActionSupport } from './llm';
 import { useDeskStore } from '../../../store/deskStore';
 import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem';
+import { Document, Packer, Paragraph } from 'docx';
 import { buildDocx } from '../generators/docxFromSpec';
+import { buildMap } from '../docmap/index';
 import { readDocument } from '../readers/index';
 import { lessonFromParsed, lessonSkills } from '../agents/lessonHandoff';
 import { applyAgentRules, latestLessonPath, rulesBrief } from '../agents/agentRules';
@@ -141,15 +143,29 @@ describe('the teacher\'s own template', () => {
     expect(callGeminiProxy).toHaveBeenCalledTimes(1);
   });
 
-  it('a template with no such label, and the AI never says where the competency goes: asked once more, then nothing is saved', async () => {
+  it('a template with no such label: the teacher is asked to add it, the AI is not asked, and nothing is saved', async () => {
     const ws = await home();
     ws.handle.saveVirtualFile(TEMPLATE, await buildDocx({ title: 'PLAN', blocks: [{ type: 'table', columns: ['Part', 'Content'], rows: [['Target', 'Old'], ['Objectives', 'Old objective']] }] }));
     ws.files = ws.handle.getFiles();
-    callGeminiProxy.mockResolvedValue(answer({ ops: [{ id: 't0.r1.c1', text: 'Study solutions' }] }));
     const out = await run(ws, { ...ARGS, templatePath: TEMPLATE });
     expect(out.createdFiles).toEqual([]);
-    expect(out.content).toMatch(/could not put the learning competency in its place in School format\.docx, so I saved nothing/);
-    expect(callGeminiProxy).toHaveBeenCalledTimes(2);
+    expect(out.content).toMatch(/School format\.docx has no "Learning Competency" label[\s\S]*Add a line "Learning Competency:"/);
+    expect(callGeminiProxy).not.toHaveBeenCalled();
+  });
+
+  it('a line that may be an old competency stays as it is, and the teacher is told', async () => {
+    const ws = await home();
+    const maybe = 'Explain how salt dissolves';
+    ws.handle.saveVirtualFile(TEMPLATE, new Uint8Array(await Packer.toBuffer(new Document({ sections: [{ children: ['Learning Competency: Old one', '', maybe, 'Motivation', 'Show a glass'].map((x) => new Paragraph(x)) }] }))));
+    ws.files = ws.handle.getFiles();
+    const { blocks } = await buildMap(await readFileBytes(ws.handle, TEMPLATE), 'x.docx');
+    const id = (t) => blocks.find((b) => b.text === t).id;
+    callGeminiProxy.mockResolvedValue(answer({ ops: [{ id: id(maybe), text: 'An invented one' }, { id: id('Show a glass'), text: 'Show salt water' }] }));
+    const out = await run(ws, { ...ARGS, templatePath: TEMPLATE });
+    const { text } = await read(ws, ILAW);
+    for (const t of [SATURATED, EXPRESS, maybe, 'Motivation', 'Show salt water']) expect(text).toContain(t);
+    expect(text).not.toMatch(/Old one|invented/);
+    expect(out.content).toContain(`**Please check:** I left this line of your template as it is, because I am not sure it is an old competency: "${maybe}"`);
   });
 
   it('the robot\'s chosen template, its PDF switch and My classes fill what is left out; ILAW by name wins', () => {

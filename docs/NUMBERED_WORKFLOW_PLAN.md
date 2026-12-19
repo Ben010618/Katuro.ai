@@ -362,7 +362,8 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
    - **Never invented.** Code prints the competencies (ILAW rows). In a template, the cells and lines labelled
      Learning Competency, MELC, LC or Kasanayan, with every row and line that belongs to them, are code's own (`competencyPlaces.js`): the AI may only say which goes where
      with `{{COMPETENCIES}}` or `{{C1}}`; invented or old text there is replaced or cleared. With no such label the
-     AI marks the place, the teacher is told to check it, and nothing is saved when it does not. Any other code is removed.
+     teacher is asked to add it, and nothing is made. Nothing else of the template is taken out: a line near the
+    label that may not be an old competency stays, and the teacher is told. Any other code is removed.
    - **ILAW.** The website's layout (Intentions, Learning Experience, Assessment, Ways Forward; one column per
      session) as a KaTuroDesk document. The sign-off comes from About you; the e-signature goes above the
      teacher's own name only. The PDF rule works for ILAW; a template gives Word only.

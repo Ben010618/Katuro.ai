@@ -72,6 +72,14 @@ function walkTable(xml, tbl, id) {
   return { id, type: 'table', rows, rowNodes, text, node: tbl };
 }
 
+const isOn = (el) => Boolean(el) && !/^(?:0|false|off)$/i.test(getAttr(el, 'val') || '');
+/** How a paragraph looks, when it is all bold or in a Word list: { bold?, list? (its numId) }. */
+function lookOf(p) {
+  const runs = kids(p, 'r').filter((r) => kid(r, 't'));
+  const list = getAttr(kid(kid(kid(p, 'pPr'), 'numPr'), 'numId'), 'val');
+  return { ...(runs.length && runs.every((r) => isOn(kid(kid(r, 'rPr'), 'b'))) ? { bold: true } : {}), ...(list && list !== '0' ? { list } : {}) };
+}
+
 // Blocks of a body / cell / header, with nodes attached (used by the patcher).
 export function walkContainer(xml, container, prefix = '') {
   const blocks = [];
@@ -81,7 +89,7 @@ export function walkContainer(xml, container, prefix = '') {
     if (c.name === 'p') {
       const text = paragraphText(xml, c);
       const style = getAttr(kid(kid(c, 'pPr'), 'pStyle'), 'val') || null;
-      blocks.push({ id: `${prefix}p${pi++}`, type: 'paragraph', text, style, isEmpty: text.trim() === '', node: c });
+      blocks.push({ id: `${prefix}p${pi++}`, type: 'paragraph', text, style, isEmpty: text.trim() === '', ...lookOf(c), node: c });
     } else {
       blocks.push(walkTable(xml, c, `${prefix}t${ti++}`));
     }
@@ -108,9 +116,10 @@ export function indexBlocks(blocks, out = new Map()) {
   return out;
 }
 
+const look = (p) => ({ ...(p.bold ? { bold: true } : {}), ...(p.list ? { list: p.list } : {}) });
 export function stripNodes(blocks) {
   return blocks.map((b) => {
-    if (b.type === 'paragraph') return { id: b.id, type: b.type, text: b.text, style: b.style, isEmpty: b.isEmpty };
+    if (b.type === 'paragraph') return { id: b.id, type: b.type, text: b.text, style: b.style, isEmpty: b.isEmpty, ...look(b) };
     return {
       id: b.id,
       type: 'table',
@@ -120,7 +129,7 @@ export function stripNodes(blocks) {
           text: c.text,
           gridSpan: c.gridSpan,
           vMerge: c.vMerge,
-          paragraphs: c.paragraphs.map((p) => ({ id: p.id, text: p.text })),
+          paragraphs: c.paragraphs.map((p) => ({ id: p.id, text: p.text, ...look(p) })),
         };
         if (c.tables.length) cell.tables = stripNodes(c.tables);
         return cell;

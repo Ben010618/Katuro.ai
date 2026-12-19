@@ -15,7 +15,7 @@ import { normalizeDocumentSpec } from '../docSpec.js';
 import { skillLabel } from '../agents/lessonHandoff.js';
 import { readDocument } from '../readers/index.js';
 import { gradeLabel, periodLabel, weeksIn } from '../teaching/learningAreas.js';
-import { ownPlaces, placesIn, wrongPlaces } from '../teaching/competencyPlaces.js';
+import { keptLines, ownPlaces, placesIn, wrongPlaces } from '../teaching/competencyPlaces.js';
 import { competencyLine, loadLibrary, pickCompetencies, syncLibrary, textKey } from '../teaching/competencyLibrary.js';
 
 const LIBRARY_PLACE = '1. Learning Materials › Competency library';
@@ -190,6 +190,7 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
   const allowedText = [all, instructions].join('\n');
   const { buildMap } = await import('../docmap/index.js');
   const places = placesIn((await buildMap(await ctx.readBytes(templatePath), fileNameOf(templatePath))).blocks);
+  if (!places.length) throw needsInfo(`${fileNameOf(templatePath)} has no "Learning Competency" label, so I do not know where the competency goes and I made nothing. Add a line "Learning Competency:" (plain text, outside any form field or content control) to your copy of the template, then ask me again. Or choose ILAW.`);
   const named = (s) => [/\{\{\s*COMPETENC/i.test(s) && items.map((_, i) => `C${i + 1}`), s.match(/\{\{\s*C\d{1,2}\s*\}\}/gi)].flat().filter(Boolean).join(' ');
   // One for each place, every competency at least once; the places past the week's sessions are left blank.
   const share = (said) => {
@@ -197,34 +198,27 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     const own = shareOut(items, used.filter(Boolean));
     return used.map((u) => (u ? linesOf(own.shift()) : ''));
   };
+  const left = keptLines(places);
   const nothingSaved = () => needsInfo(`I could not put the learning competency in its place in ${fileNameOf(templatePath)}, so I saved nothing. Add a line "Learning Competency:" (plain text, outside any form field or content control) to your copy of the template, then ask me again. Or choose ILAW.`);
-  // The competencies go in by code, word for word. The template's own place for them belongs to the app: the AI may
-  // only say which goes in which cell. With no such place, the AI marks one (and is asked once more if it did not).
+  // The template's own place for the competencies belongs to the app: they go in by code, word for word, and the AI
+  // may only say which goes in which cell.
+  let written = '';
   const strict = async (opts) => {
-    if (places.length) {
-      const raw = await ctx.llm(opts);
-      const said = (Array.isArray(raw?.ops) ? raw.ops : []).filter((o) => o && typeof o.id === 'string');
-      if (!said.length) return raw;
-      const ops = ownPlaces(said, places, share);
-      if (!ops) throw nothingSaved();
-      return { ...raw, ops: verifySpec(mapText(ops, fill), { allowedText }).spec };
-    }
-    for (let again = false; ; again = true) {
-      const raw = await ctx.llm(again ? { ...opts, prompt: `${opts.prompt}\n\nYour last answer had no {{COMPETENCIES}} in it. Put it in the paragraph or cell where the template has its learning competency.` } : opts);
-      const ops = verifySpec(mapText(Array.isArray(raw?.ops) ? raw.ops : [], fill), { allowedText }).spec;
-      const said = [];
-      mapText(ops, (s) => { said.push(s); return s; });
-      const words = textKey(said.join('\n'));
-      if (items.every((c) => words.includes(textKey(c.text)))) return { ...raw, ops };
-      if (again) throw nothingSaved();
-    }
+    const raw = await ctx.llm(opts);
+    const said = (Array.isArray(raw?.ops) ? raw.ops : []).filter((o) => o && typeof o.id === 'string');
+    if (!said.length) return raw;
+    const own = ownPlaces(said, places, share);
+    if (!own) throw nothingSaved();
+    const { ops } = verifySpec({ ops: mapText(own, fill) }, { allowedText }).spec;
+    mapText(ops, (s) => { written += `${s}\n`; return s; });
+    return { ...raw, ops };
   };
   const finish = finishing(ctx, name, state);
   // Looked at before it is saved: a place that could not be written (a content control, a picture) saves nothing.
   const saveOutput = async (n, bytes, ...rest) => {
     const { blocks } = await buildMap(bytes, n);
     const words = textKey(blocks.map((b) => b.text ?? b.rows.flat().map((c) => c.text).join('\n')).join('\n'));
-    if (wrongPlaces(blocks, items.map(competencyLine)).length || !items.every((c) => words.includes(textKey(c.text)))) throw nothingSaved();
+    if (wrongPlaces(blocks, [...items.map(competencyLine), ...written.split('\n'), ...left]).length || !items.every((c) => words.includes(textKey(c.text)))) throw nothingSaved();
     return finish.saveOutput(n, bytes, ...rest);
   };
   const made = await UNDERSTAND_TOOLS.use_template.run({
@@ -244,10 +238,12 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     ].filter(Boolean).join('\n'),
   }, { ...finish, saveOutput, llm: strict }, report);
   const warnings = [...(made.warnings || [])];
-  if (!places.length) warnings.push('Please check the competency part: your template has no "Learning Competency" label, so the AI chose where it goes, and an old competency may still be there. Add that label to your template and the app will always put it in the right place.');
+  const after = textKey((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text);
+  const still = left.filter((t) => after.includes(textKey(t)));
+  if (still.length) warnings.push(`I left ${still.length === 1 ? 'this line' : 'these lines'} of your template as ${still.length === 1 ? 'it is' : 'they are'}, because I am not sure ${still.length === 1 ? 'it is' : 'they are'} an old competency: ${still.slice(0, 3).map((t) => `"${t.length > 90 ? `${t.slice(0, 90)}…` : t}"`).join(', ')}${still.length > 3 ? ` and ${still.length - 3} more` : ''}. Delete ${still.length === 1 ? 'it' : 'them'} in Word if so.`);
   const allowed = new Set(extractCodes(allowedText).map((c) => c.toLowerCase()));
-  const left = extractCodes((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text).filter((c) => !allowed.has(c.toLowerCase()));
-  if (left.length) warnings.push(`The template still has ${list(left)}, which is not one of this week's competencies. Please check it.`);
+  const codes = extractCodes((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text).filter((c) => !allowed.has(c.toLowerCase()));
+  if (codes.length) warnings.push(`The template still has ${list(codes)}, which is not one of this week's competencies. Please check it.`);
   return { files: made.artifacts[0].files, warnings, artifacts: made.artifacts, objectives: made.data?.lesson?.objectives || [] };
 }
 

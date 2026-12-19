@@ -656,7 +656,7 @@ export async function runDeskAgentTurn({
       if (r?.status === 'done') {
         if (r.result?.data && typeof r.result.data === 'object') facts.push(r.result.data);
         lines.push(`**Done** — ${t.label}: ${r.result?.summary || 'finished'}`);
-        for (const w of r.result?.warnings || []) lines.push(`**Please check:** ${w}`);
+        for (const w of r.result?.warnings || []) lines.push(`**Please check:** ${String(w).replace(/^please check:?\s+/i, '')}`);
         if (r.result?.reply) extraReplies.push(cleanReply(r.result.reply));
         for (const a of r.result?.artifacts || []) {
           artifacts.push({ id: `art-${Date.now()}-${artifacts.length}`, createdAt: Date.now(), sourceTool: t.tool, ...a });

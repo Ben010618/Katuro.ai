@@ -16,7 +16,7 @@ const BULLET = /^[●•▪■○◦]\s*/;
 const WEEK_HEAD = /^(?:weeks?|linggo)$/i;
 const ROW_HEAD = /^(?:weeks?|linggo|subdo(?:main|meyn))$/i;
 export const TEXT_HEAD = /^(?:(?:most essential )?learning competenc(?:y|ies)|(?:mga )?kasanayan(?:g pampagkatuto| sa pagkatuto))$/i;
-export const PAGE_TEXT = /^(?:budget of work$|page \d+ of \d+|pahina \d+ ng \d+|last updated|huling na-update)/i;
+export const PAGE_TEXT = /^[^\p{L}\p{N}]*(?:budget of work$|page \d+ of \d+|pahina \d+ ng \d+|last updated|huling (?:na-?|in-?)?update)/iu; // also "`Page 1 of 10"
 export const PAGE_HEAD = /(?:grade|baitang)\s*\d{1,2}\s*\|\s*\S/i; // "Grade 7 | TLE: AFA / FCS / IA"
 const TABLE_END = /^(?:suggested|mungkahing|content standard|performance (?:standard|task)|pamantayan)/i;
 
