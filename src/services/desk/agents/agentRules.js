@@ -40,12 +40,12 @@ export const AGENT_RULES = {
   },
   'lesson-plan': {
     info: [
-      { key: 'guide', type: 'info', label: 'Your curriculum guide', text: 'The competencies of each class (import the guide in My classes).' },
+      { key: 'guide', type: 'info', label: 'Your Competency library', text: 'For a week\'s lesson plan: the competencies you confirmed, from your guides in 1. Learning Materials › Competency library. Lessons prepared from your schedule follow My classes.' },
       { key: 'materials', type: 'switch', label: "The class's Materials folder", text: '1. Learning Materials › Learning Materials › <class> › Materials, if you keep your books, modules and LAS there.', default: true },
     ],
     rules: [
-      { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
-      { key: 'template', type: 'file', label: 'Your lesson plan template', text: 'The Word file every lesson plan fills. None chosen: a template in 2. Lesson Plans › Lessonplan templates that fits, else the DepEd layout.', accept: /\.docx$/i, default: '' },
+      { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', text: 'For a topic. A lesson plan for a week is made as in the form above.', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
+      { key: 'template', type: 'file', label: 'Your lesson plan template', text: 'The Word file every lesson plan fills. None chosen: ILAW for a week\'s lesson plan; for the others, a template in 2. Lesson Plans › Lessonplan templates that fits, else the DepEd layout.', accept: /\.docx$/i, default: '' },
       { key: 'objectives', type: 'number', label: 'Objectives per lesson', text: 'Measurable, with Bloom\'s verbs.', default: 3, min: 1, max: 5 },
       { key: 'language', type: 'choice', label: 'Language', default: 'subject', options: [['subject', 'By subject (Filipino, AP and EsP in Filipino)'], ['en', 'English'], ['fil', 'Filipino']] },
       { key: 'pdf', type: 'switch', label: 'Also save a PDF', default: false },
@@ -333,6 +333,18 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     if (tool === 'write_document' && r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
     const places = placesFor(cls);
     if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
+    if (tool === 'make_lesson_plan') {
+      if (r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
+      // The teacher's chosen template, unless the teacher asked for ILAW or named another one.
+      if (r.template && !has(args.templatePath) && args.format !== 'ilaw') out.templatePath = r.template;
+      // A week has as many sessions as the class meets (My classes).
+      const own = classes.find((c) => c.id && c.id === cls?.id);
+      if (own?.days?.length && !has(args.sessions)) out.sessions = own.days.length;
+      if (own?.section && !has(args.section)) out.section = own.section;
+      // Its materials are looked up with the week's competencies, once they are known.
+      if (extra.materials) out.materialsFolder = extra.materials;
+      delete extra.materials;
+    }
   } else if (tool === 'make_slides') {
     const cls = classOf(args, classes);
     const r = resolveRules('powerpoint', stored, { teaching });
@@ -445,6 +457,7 @@ export function testSheetOf({ quizPath = '', quiz = null, record = '', targets =
  */
 export function isLessonJob(tool, args = {}, stored = {}) {
   if (tool === 'write_document') return LESSON_TYPES.has(args.docType);
+  if (tool === 'make_lesson_plan') return true;
   if (tool !== 'use_template') return false;
   const chosen = resolveRules('lesson-plan', stored).template;
   return Boolean(chosen && sameFile(args.templatePath, chosen)) || isLessonTemplate(args);
@@ -479,6 +492,7 @@ export function rulesBrief(stored = {}, teaching = {}, classes = []) {
   return [
     "The teacher's robot rules (KaturoBot Automation). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
     `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : stored?.['lesson-plan']?.values?.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : `the teacher's template in "${TEMPLATES_DIR}" when one fits (use_template), else write_document`}.`,
+    `- A lesson plan for a class and a WEEK ("Science 7 lesson plan for week 3"), with no DLL or DLP named → make_lesson_plan, never write_document or use_template; leave its template out (it uses ${lp.template ? 'the chosen one' : 'ILAW'}).`,
     `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
     `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,
     ...Object.entries(resolveRules('test-encoder', stored, { teaching }).sheets).map(([id, p]) => {

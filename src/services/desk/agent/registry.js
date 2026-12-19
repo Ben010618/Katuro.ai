@@ -8,10 +8,11 @@ import { CALENDAR_TOOLS } from './calendarTools.js';
 import { TEST_TOOLS } from './testTools.js';
 import { READING_TOOLS } from './readingTools.js';
 import { INTERVENTION_TOOLS } from './interventionTools.js';
+import { LESSON_PLAN_TOOLS } from './lessonPlanTools.js';
 import { INBOX_TOOLS } from './inboxTools.js';
 import { ESSAY_TOOLS } from './essayTools.js';
 
-export const TOOLS = { ...BASE_TOOLS, ...UNDERSTAND_TOOLS, ...CALENDAR_TOOLS, ...TEST_TOOLS, ...READING_TOOLS, ...INTERVENTION_TOOLS, ...INBOX_TOOLS, ...ESSAY_TOOLS };
+export const TOOLS = { ...BASE_TOOLS, ...UNDERSTAND_TOOLS, ...CALENDAR_TOOLS, ...TEST_TOOLS, ...READING_TOOLS, ...INTERVENTION_TOOLS, ...LESSON_PLAN_TOOLS, ...INBOX_TOOLS, ...ESSAY_TOOLS };
 export const TOOL_NAMES = Object.keys(TOOLS);
 
 /** Tool catalog text for the planner prompt. */

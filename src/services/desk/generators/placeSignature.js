@@ -72,6 +72,17 @@ export async function signDocx(bytes, png, { fullName, widthIn = 1.5 }) {
   return { bytes: toUint8(zip.generate({ type: 'uint8array', compression: 'DEFLATE' })), placed, mentions };
 }
 
+/** A Word or PDF file signed. → signDocx's or signPdf's result (scanned: true for a PDF with no text). */
+export async function signFile(bytes, ext, png, opts) {
+  if (ext === 'docx') return signDocx(bytes, png, opts);
+  const [{ loadPdfjs }, { pageLines }] = await Promise.all([import('../readers/index.js'), import('./pdfForm.js')]);
+  const doc = await (await loadPdfjs()).getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise;
+  let lines;
+  try { lines = await pageLines(doc); } finally { doc.destroy?.(); }
+  if (!lines.some((p) => p.lines.length)) return { bytes, placed: 0, mentions: 0, scanned: true };
+  return signPdf(bytes, png, lines, opts);
+}
+
 /**
  * PDF: the signature drawn just above each text line that is the teacher's name.
  *   lines: pdfForm.pageLines(pdfjsDoc)

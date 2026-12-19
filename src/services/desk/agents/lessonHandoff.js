@@ -3,7 +3,7 @@
  * the lesson's title, learning area, grade, competencies and objectives (by code, from the DLL/DLP
  * it just wrote or from a lesson plan file).
  *
- *   write_document (dll/dlp) → result.data.lesson
+ *   make_lesson_plan, write_document (dll/dlp) → result.data.lesson
  *   make_slides / make_test  → the lesson from a task they depend on (one request: "a DLL, then slides
  *                              and a test"), or from lessonPath (a lesson plan file, later)
  *
@@ -45,7 +45,9 @@ function fromTable(rows) {
   const cells = row.slice(1).map((c) => String(c ?? '')).filter((c) => clean(c) && !/^same as/i.test(clean(c)));
   if (!cells.length) return null;
   const lines = cells.map((c) => c.split(/\n+/).map(clean).filter(Boolean));
-  return { competencies: unique(lines.map((l) => l[0])), objectives: unique(lines.flatMap((l) => l.slice(1))) };
+  // Several competencies in one cell are "• …" lines (make_lesson_plan); else the first line is the competency.
+  const count = (l) => (/^•/.test(l[0]) ? l.filter((x) => /^•/.test(x)).length : 1);
+  return { competencies: unique(lines.flatMap((l) => l.slice(0, count(l)))), objectives: unique(lines.flatMap((l) => l.slice(count(l)))) };
 }
 
 /**

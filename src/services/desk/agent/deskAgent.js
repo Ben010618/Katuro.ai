@@ -206,9 +206,9 @@ function hashString(str) {
 }
 
 // ── The front door: one request, wired together ──────────────
-const MAKERS = new Set(['write_document', 'use_template', 'make_slides', 'make_test']);
+const MAKERS = new Set(['make_lesson_plan', 'write_document', 'use_template', 'make_slides', 'make_test']);
 /** A maker whose work belongs to a class (a letter or a report keeps its own place). */
-const classWork = (t) => t.tool === 'make_slides'
+const classWork = (t) => t.tool === 'make_slides' || t.tool === 'make_lesson_plan'
   || (t.tool === 'write_document' && LESSON_DOCS.has(t.args?.docType))
   || (t.tool === 'use_template' && isLessonTemplate(t.args));
 

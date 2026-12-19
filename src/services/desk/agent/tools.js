@@ -1603,24 +1603,13 @@ Target competency / least mastered skills: ${focus || '(see source files)'}${tex
       if (!ctx.eSignature) throw needsInfo('You have no saved e-signature yet. Add it in Settings > E-signature (upload a photo of your signature or draw it), then ask me again.');
       const name = String(ctx.teacher.fullName || '').trim();
       if (!name) throw needsInfo('Your profile has no name yet. Add your full name in Settings > My profile so I know where you sign.');
-      const S = await import('../generators/placeSignature.js');
+      const { signFile } = await import('../generators/placeSignature.js');
       const fileName = String(path).split('/').pop();
       const widthIn = Math.min(2.5, Math.max(0.8, Number(widthInches) || 1.5));
       report('Placing your signature…');
       const bytes = await ctx.readBytes(path);
-      let res;
-      if (ext === 'docx') {
-        res = await S.signDocx(bytes, ctx.eSignature, { fullName: name, widthIn });
-      } else {
-        const { loadPdfjs } = await import('../readers/index.js');
-        const { pageLines } = await import('../generators/pdfForm.js');
-        const pdfjs = await loadPdfjs();
-        const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, verbosity: 0 }).promise;
-        let lines;
-        try { lines = await pageLines(doc); } finally { doc.destroy?.(); }
-        if (!lines.some((p) => p.lines.length)) throw needsInfo(`${fileName} is a scanned PDF, so I cannot find your name in it. Please use the Word file, or a PDF made from it.`);
-        res = await S.signPdf(bytes, ctx.eSignature, lines, { fullName: name, widthIn });
-      }
+      const res = await signFile(bytes, ext, ctx.eSignature, { fullName: name, widthIn });
+      if (res.scanned) throw needsInfo(`${fileName} is a scanned PDF, so I cannot find your name in it. Please use the Word file, or a PDF made from it.`);
       if (!res.placed) {
         throw needsInfo(`I could not find a signature line with your name (${name}) in ${fileName}${res.mentions ? ' (your name is there, but only inside other text)' : ''}. Type your name on its own line where you sign (e.g. under "Prepared by:"), then ask me again. I only sign above your own name.`);
       }

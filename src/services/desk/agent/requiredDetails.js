@@ -7,6 +7,7 @@
  */
 import { matchLearningArea, gradeNumber } from '../knowledge/gradingRules.js';
 import { classNameOfRecord } from '../records/classRecords.js';
+import { periodLabel, periodsIn, weeksIn } from '../teaching/learningAreas.js';
 
 /** Documents for a class's lessons (they need its learning area and grade; they go in its folders). */
 export const LESSON_DOCS = new Set(['dll', 'dlp', 'tos_test', 'quiz', 'worksheet']);
@@ -84,6 +85,29 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
       question: `Which ${missing.join(' and ')} is this ${what} for?`,
       missing,
       choices,
+    };
+  }
+  // A week's lesson plan: its subject, grade, term and week, all in the teacher's own words.
+  if (task?.tool === 'make_lesson_plan') {
+    const text = teacherWords(prompt, history);
+    const words = ` ${text.toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ')} `;
+    const subject = String(a.subject || '').toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ').trim();
+    // A bare answer to the question ("Term 1, 3"): its numbers count without the word before them.
+    const answer = String(prompt).trim().split(/[\s,.]+/).filter(Boolean).every((w) => /^(?:term|quarter|week|and|at|po|[qtw]?\d{1,2}|[1-4](?:st|nd|rd|th))$/i.test(w));
+    const term = periodLabel(a.term);
+    const week = weeksIn(a.week, true)[0];
+    const missing = [
+      !(subject && (subjectInText(text) || words.includes(` ${subject} `))) && 'learning area',
+      !(a.gradeLevel && (gradeInText(text) ?? gradeNearSubject(text)) !== null) && 'grade level',
+      !(term && (periodsIn(text).includes(term) || answer)) && 'term',
+      !(week && (weeksIn(text).includes(week) || (answer && new RegExp(`\\b${week}\\b`).test(prompt)))) && 'week',
+    ].filter(Boolean);
+    if (!missing.length) return null;
+    const asked = missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}` : missing[0];
+    return {
+      question: `Which ${asked} is the lesson plan for?${missing.includes('term') ? ' (Term 1, 2 or 3; or the quarter, if your guide uses quarters)' : ''}`,
+      missing,
+      choices: missing.length === 1 && missing[0] === 'term' ? ['Term 1', 'Term 2', 'Term 3'] : /learning|grade/.test(missing[0]) ? parseTeachingLoad(teacher.teachingLoad).map((l) => l.label) : [],
     };
   }
   // The test's class and score column, asked before any robot starts (not after the DLL and slides spent their AI calls).
