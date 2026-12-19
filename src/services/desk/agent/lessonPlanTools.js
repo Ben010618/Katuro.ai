@@ -215,8 +215,8 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     ].filter(Boolean).join('\n'),
   }, { ...finishing(ctx, name, state), llm: strict }, report);
   const warnings = [...(made.warnings || [])];
-  const allowed = new Set(extractCodes(allowedText));
-  const left = extractCodes((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text).filter((c) => !allowed.has(c));
+  const allowed = new Set(extractCodes(allowedText).map((c) => c.toLowerCase()));
+  const left = extractCodes((await readDocument({ bytes: state.bytes, name: `${name}.docx` })).text).filter((c) => !allowed.has(c.toLowerCase()));
   if (left.length) warnings.push(`The template still has ${list(left)}, which is not one of this week's competencies. Please check it.`);
   return { files: made.artifacts[0].files, warnings, artifacts: made.artifacts, objectives: made.data?.lesson?.objectives || [] };
 }

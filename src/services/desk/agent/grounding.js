@@ -15,10 +15,16 @@ export const GROUNDING_RULES = `STRICT ACCURACY RULES — always follow:
 6. You may write NEW teaching content when asked (activities, explanations, test questions, slides), but never present made-up facts about the teacher's class, learners, school, or files as real.
 7. If you are not sure, say you are not sure. Do not guess.`;
 
-// DepEd/MATATAG competency codes, e.g. S7LT-IIa-1, M7NS-Ia-1, EN7RC-I-a-1, SCI7-Q1-01, MT1PA-Ia-i-1.
+// DepEd/MATATAG competency codes, e.g. S7LT-IIa-1, EN7RC-I-a-1, SCI7-Q1-01, MT1PA-Ia-i-1, AP7HAS-IIIb-1.1,
+// EsP7PS-Ib-1.3, EsP8PIIa-5.1, TLE_AFAT7SW-Ia-1, TLE_HEBC7/8MT-0a-b-1. Always the whole code ("-1.1", not "-1").
 // A code starts with letters + grade (2+ letters, or 1 letter followed by more letters) and ends in a
-// numbered segment, so ordinary text like "A4-size", "Q1-01" or "COVID-19" is never mistaken for a code.
-const CODE_RE = /\b(?:[A-Z]{2,6}\d{1,2}[A-Z]{0,4}|[A-Z]\d{1,2}[A-Z]{1,4})(?:-[A-Za-z0-9]{1,6}){0,3}-[A-Za-z]{0,4}\d{1,3}[a-z]?\b/g;
+// numbered segment, so ordinary text like "A4-size", "Q1-01" or "COVID-19" is never mistaken for a code; small
+// letters count only inside a name like "EsP" ("Grade7-10" is not a code) or in the K to 12 form (quarter and week).
+const CODE_END = String.raw`\d{1,3}(?:\.\d{1,2})*[a-z]?(?!\w)`;
+const CODE_RE = new RegExp([
+  String.raw`(?<!\w)(?:[A-Z]{1,6}(?:[a-z]{1,2}[A-Z]{1,3})?(?:_[A-Z]{1,8})*)(?:(?<=[A-Za-z]{2})\d{1,2}(?:\/\d{1,2})?(?:[A-Z][A-Za-z]{0,5})?|\d{1,2}(?:\/\d{1,2})?[A-Z][A-Za-z]{0,5})(?:-[A-Za-z0-9]{1,6}){0,3}-[A-Za-z]{0,4}${CODE_END}`,
+  String.raw`(?<!\w)[A-Za-z][A-Za-z_]{0,12}\d{1,2}[A-Za-z]{0,6}-(?:[Ii][Vv]|[Ii]{1,3})-?[a-jA-J](?:-?[a-jA-J])?-${CODE_END}`,
+].join('|'), 'g');
 // Roster-style learner names: "Surname, Given M."
 const PERSON_RE = /\b[A-ZÑ][a-zñ]+(?: [A-Z][a-zñ]+)*, [A-ZÑ][a-zñ]+(?: [A-ZÑ][a-zñ]+)*(?: [A-Z]\.)?/g;
 const NOT_NAMES = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|grade|quarter|week|day|dear|good|hello|yes|no|however|therefore|first|second|third|finally|note|example|class|teacher|learners?|students?)\b/i;
@@ -44,10 +50,12 @@ function collectStrings(value, out = []) {
 /** Removes "(CODE)", "[CODE]", "CODE:" and bare CODE for each unverified code, tidying spacing. */
 function stripCode(text, code) {
   const esc = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const whole = `(?<!\\w)${esc}(?!\\w|\\.\\d|-\\w)`; // never a part of a longer code
   return text
-    .replace(new RegExp(`\\s*[([]\\s*${esc}\\s*[)\\]]`, 'g'), '')
-    .replace(new RegExp(`${esc}\\s*[:–—-]\\s*`, 'g'), '')
-    .replace(new RegExp(`\\b${esc}\\b`, 'g'), '')
+    .replace(new RegExp(`\\s*[([]\\s*${whole}\\s*[)\\]]`, 'g'), '')
+    .replace(new RegExp(`${whole}\\s*[:–—-]\\s*`, 'g'), '')
+    .replace(new RegExp(whole, 'g'), '')
+    .replace(/([([])\s*[,;]\s*/g, '$1').replace(/\s*[,;]\s*([)\]])/g, '$1').replace(/\s*[([]\s*[)\]]/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
@@ -60,10 +68,10 @@ function stripCode(text, code) {
  */
 export function verifySpec(spec, { allowedText = '', knownNames = [] } = {}) {
   const warnings = [];
-  const allowedCodes = new Set(extractCodes(allowedText));
+  const allowedCodes = new Set(extractCodes(allowedText).map((c) => c.toLowerCase()));
   const written = collectStrings(spec).join('\n');
 
-  const unverified = extractCodes(written).filter((c) => !allowedCodes.has(c));
+  const unverified = extractCodes(written).filter((c) => !allowedCodes.has(c.toLowerCase()));
   let out = spec;
   if (unverified.length) {
     out = mapStrings(spec, (s) => unverified.reduce((acc, c) => (acc.includes(c) ? stripCode(acc, c) : acc), s));

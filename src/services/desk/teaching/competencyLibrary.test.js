@@ -49,6 +49,10 @@ describe('how teachers write subjects, grades, terms and weeks', () => {
     expect(readCode('(S7MT-Ia-1)')).toEqual({ code: 'S7MT-Ia-1', subject: 'Science', grade: '7', term: 'Quarter 1', weeks: [1] });
     expect(readCode('EN10LC-IV-c-3')).toMatchObject({ subject: 'English', grade: '10', term: 'Quarter 4', weeks: [3] });
     expect(readCode('M8AL-IIIc-d-1')).toMatchObject({ subject: 'Mathematics', grade: '8', term: 'Quarter 3', weeks: [3, 4] });
+    expect(readCode('EsP8PIIa-5.1')).toMatchObject({ code: 'EsP8PIIa-5.1', subject: 'EsP', grade: '8', term: 'Quarter 2', weeks: [1] });
+    expect(readCode('TLE_AFAT7SW-Ia-1')).toMatchObject({ code: 'TLE_AFAT7SW-Ia-1', grade: '7', weeks: [1] });
+    expect(readCode('MT1PA-Ia-i-1').weeks).toHaveLength(9);
+    expect(readCode('SCI7-Q1-01')).toBeNull();
     expect(readCode('A4-size')).toBeNull();
   });
 });

@@ -16,7 +16,7 @@
  *   entry:  { id, subject, grade ('7' | 'K'), term ('Term 1' | 'Quarter 1' | ''), weeks: [3], code, text }
  */
 import { COMPETENCY_DIR, isUnder } from '../katuroFolders.js';
-import { extractCodes } from '../agent/grounding.js';
+import { extractCodes as codesIn } from '../agent/grounding.js';
 import { subjectKey, subjectIn, gradeKey, gradeIn, gradeLabel, periodsIn, weeksIn } from './learningAreas.js';
 
 export const LIBRARY_FILE = `${COMPETENCY_DIR}/.katuro-competencies.json`;
@@ -30,30 +30,27 @@ export const textKey = (s) => clean(s).toLowerCase().normalize('NFC').replace(/[
 
 // ── Codes ────────────────────────────────────────────────────────────────
 
-// K to 12 codes tell the grade, the quarter and the weeks: S7MT-Ia-1, EN7LC-I-a-1, M7NS-Ic-d-2, AP7HAS-IIIb-1.1.
-const FULL_CODE = /\b([A-Z][A-Za-z_]{0,12}?)(\d{1,2})([A-Za-z]{0,6})-(IV|I{1,3})(?:-?([a-j])(?:-?([a-j]))?)?-(\d{1,3}(?:\.\d{1,2})*)(?![\w-])/;
+// What a code is: grounding.js extractCodes, for everything. K to 12 ones also tell the grade, the quarter and the
+// weeks: S7MT-Ia-1, EN7LC-I-a-1, M7NS-Ic-d-2, EsP8PIIa-5.1.
+const PARTS = /^([a-z_]+)(\d{1,2})(?:[a-z]{0,6}-|[a-z]{0,5}?(?=i[iv]{0,2}[a-j]))(iv|i{1,3})(?:-?([a-j])(?:-?([a-j]))?)?-\d/i;
 const CODE_SUBJECT = { S: 'Science', M: 'Mathematics', EN: 'English', F: 'Filipino', AP: 'Araling Panlipunan', ESP: 'EsP', MU: 'Music', A: 'Arts', PE: 'Physical Education', H: 'Health' };
 
 /** What a code says by itself. → { code, subject, grade, term, weeks } or null (not a code of that kind) */
 export function readCode(text) {
-  const m = String(text || '').match(FULL_CODE);
+  const code = codesIn(text)[0] || '';
+  const m = code.match(PARTS);
   if (!m) return null;
-  const n = (l) => l.charCodeAt(0) - 96;
-  const from = m[5] ? n(m[5]) : 0;
-  const to = m[6] ? n(m[6]) : from;
+  const n = (l) => l.toLowerCase().charCodeAt(0) - 96;
+  const from = m[4] ? n(m[4]) : 0;
+  const to = m[5] ? n(m[5]) : from;
   return {
-    code: m[0],
+    code,
     subject: CODE_SUBJECT[m[1].toUpperCase()] || '',
     grade: gradeKey(m[2]),
-    term: `Quarter ${{ I: 1, II: 2, III: 3, IV: 4 }[m[4]]}`,
+    term: `Quarter ${{ I: 1, II: 2, III: 3, IV: 4 }[m[3].toUpperCase()]}`,
     weeks: from ? Array.from({ length: Math.max(1, to - from + 1) }, (_, i) => from + i) : [],
   };
 }
-/** The codes written in a text. */
-const codesIn = (text) => {
-  const full = [...String(text || '').matchAll(new RegExp(FULL_CODE, 'g'))].map((m) => m[0]);
-  return [...new Set([...full, ...extractCodes(text).filter((c) => !full.some((f) => f.startsWith(c)))])];
-};
 const withoutCode = (text, code) => clean(clean(text).replace(code, ' ').replace(/[([]\s*[)\]]/g, ' ').replace(/\s+([.,;:])/g, '$1')).replace(/\s*[-–—:;,]$/, '').trim();
 const unmarked = (line) => clean(line).replace(/^(?:[-•*▪●○]|\(?\d{1,2}[.)]|\(?[a-z][.)])\s+/i, '');
 const isCompetency = (text) => (textKey(text).match(/\p{L}{2,}/gu) || []).length >= 2;

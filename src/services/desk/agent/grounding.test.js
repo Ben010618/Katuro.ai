@@ -41,7 +41,15 @@ describe('verifySpec — AI output is checked against its sources', () => {
   });
 
   it('never mistakes ordinary text for codes', () => {
-    expect(extractCodes('A4-size paper, Q1-01, COVID-19, SY 2026-2027, DO 8')).toEqual([]);
+    expect(extractCodes('A4-size paper, Q1-01, COVID-19, SY 2026-2027, DO 8, Grade7-10, Week1-2, Room12-3')).toEqual([]);
+  });
+
+  it('every form of a code, whole: mixed case, TLE strands, decimals; a near one is another code', () => {
+    const codes = ['EsP7PS-Ib-1.3', 'TLE_AFAT7SW-Ia-1', 'EsP8PIIa-5.1', 'AP7HAS-IIIb-1.1', 'TLE_HEBC7/8MT-0a-b-1', 's7mt-ia-1'];
+    expect(extractCodes(codes.join(', '))).toEqual(codes);
+    const { spec } = verifySpec({ t: 'One (AP7HAS-IIIb-1.2). Two (EsP7PS-Ib-1.4, AP7HAS-IIIb-1.1).' }, { allowedText: 'AP7HAS-IIIb-1.1 EsP7PS-Ib-1.3' });
+    expect(spec.t).toBe('One. Two (AP7HAS-IIIb-1.1).');
+    expect(verifySpec({ t: 'One (AP7HAS-IIIb-1.1)' }, { allowedText: 'AP7HAS-IIIb-1' }).spec.t).toBe('One');
   });
 
   it('puts the accuracy rules into every chat and document prompt', () => {
