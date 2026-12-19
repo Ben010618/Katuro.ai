@@ -106,7 +106,7 @@ export const WHATS_NEW = [
       {
         target: 'folder',
         title: 'Your Competency library',
-        body: 'Put your curriculum guides and Budgets of Work in 1. Learning Materials › Competency library, then open KaturoBot Automation › Lesson Plan Maker. Each guide is read once into a list (subject, grade, term, week, code and competency; a guide for several grades is split). Correct or remove what is wrong and tap Confirm. Only confirmed competencies are used; a guide you change is read again and needs a new Confirm.',
+        body: 'Put your curriculum guides and Budgets of Work in 1. Learning Materials › Competency library, then open KaturoBot Automation › Lesson Plan Maker. Each guide is read once into a list (subject, grade, term, week, code and competency; a guide for several grades is split). DepEd\'s three-term Budget of Work PDFs are read with their terms and weeks. Correct or remove what is wrong and tap Confirm. Only confirmed competencies are used; a guide you change is read again and needs a new Confirm.',
       },
       {
         target: 'team',
