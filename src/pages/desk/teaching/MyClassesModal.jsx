@@ -3,12 +3,12 @@ import { X, Plus, Trash2, Pencil, RefreshCw, FileText, Presentation } from 'luci
 import { useDeskPick, workspaceIdOf } from '../../../store/deskStore';
 import { flattenFileTree, openInDefaultApp, readFileBytes } from '../../../services/localFileSystem';
 import { readDocument } from '../../../services/desk/readers/index';
-import { DEFAULT_SETTINGS, classProblems, className, clock, isoDay, addDays, noSchedule, weekday, lessonFor, periodsOn, toMin } from '../../../services/desk/teaching/teachingDay';
+import { DEFAULT_SETTINGS, MAX_CLASSES, classProblems, className, clock, isoDay, addDays, noSchedule, weekday, lessonFor, periodsOn, toMin, weekLesson } from '../../../services/desk/teaching/teachingDay';
 import { matatagTerms, matatagSequence, typedSequence, sequenceText } from '../../../services/desk/teaching/sequence';
 import { extractGuideSequence } from '../../../services/desk/teaching/guideImport';
 import { lessonFiles, lessonStatus } from '../../../services/desk/teaching/assistantMessages';
 import { mondayOf } from '../../../services/desk/teaching/prepareLesson';
-import { GRADES, SUBJECTS } from '../../../services/desk/teaching/learningAreas';
+import { GRADES, SUBJECTS, gradeKey, subjectKey } from '../../../services/desk/teaching/learningAreas';
 import { getPersona } from '../../../services/desk/personas';
 import { requestPrepare } from './assistantEngine';
 import { inRobotFolder } from '../../../services/desk/agents/roster';
@@ -22,7 +22,7 @@ const STATUS = { ready: ['Ready', 'text-emerald-700'], preparing: ['Preparing…
 const prettyDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' });
 
 function useHere() {
-  const s = useDeskPick('workspace', 'preparedLessons', 'myClasses', 'lessonSequences', 'teachingLog', 'teachingSettings', 'persona', 'setNoClass', 'setRepeat', 'saveClass', 'removeClass', 'setLessonSequence', 'setTeachingSettings');
+  const s = useDeskPick('workspace', 'preparedLessons', 'myClasses', 'lessonSequences', 'teachingLog', 'teachingSettings', 'persona', 'setNoClass', 'setRepeat', 'saveClass', 'removeClass', 'setLessonSequence', 'clearLessonSequence', 'setTeachingSettings');
   const wsId = workspaceIdOf(s.workspace);
   const prepared = useMemo(() => Object.fromEntries(Object.entries(s.preparedLessons).filter(([, r]) => r.workspaceId === wsId)), [s.preparedLessons, wsId]);
   return { s, prepared };
@@ -35,7 +35,10 @@ function TodayTab({ onError }) {
   const today = isoDay();
   const rows = s.myClasses
     .filter((c) => (c.days || []).includes(weekday(day)) && !classProblems(c).length)
-    .map((c) => ({ cls: c, lesson: lessonFor(c, day, s.lessonSequences[c.id], s.teachingLog) }))
+    .map((c) => {
+      const lesson = lessonFor(c, day, s.lessonSequences[c.id], s.teachingLog);
+      return { cls: c, lesson: (['noSequence', 'finished'].includes(lesson.kind) && weekLesson(c, day, prepared)) || lesson };
+    })
     .sort((a, b) => toMin(a.cls.start) - toMin(b.cls.start));
   const allOff = (s.teachingLog.noClass || []).includes(day);
   const realFolder = s.workspace?.handle?.kind === 'electron';
@@ -88,17 +91,17 @@ function TodayTab({ onError }) {
                 {lesson.kind === 'lesson' && <span className={`text-[11px] font-semibold ${STATUS[st][1]}`}>{STATUS[st][0]}</span>}
               </div>
               {lesson.kind === 'lesson' && (
-                <p className="mt-1 text-xs text-gray-800">{lesson.item.code ? <span className="font-semibold">{lesson.item.code} </span> : null}{lesson.item.text} <span className="text-gray-500">(meeting {lesson.session} of {lesson.sessions})</span></p>
+                <p className="mt-1 text-xs text-gray-800">{lesson.item.code ? <span className="font-semibold">{lesson.item.code} </span> : null}{lesson.item.text} <span className="text-gray-500">({lesson.week ? `${lesson.week.term} Week ${lesson.week.week}, its week's lesson plan` : `meeting ${lesson.session} of ${lesson.sessions}`})</span></p>
               )}
               {lesson.kind === 'special' && <p className="mt-1 text-xs text-gray-700">{lesson.special.title}. No new lesson.</p>}
               {lesson.kind === 'none' && <p className="mt-1 text-xs text-gray-500">No class: {lesson.reason}.</p>}
-              {lesson.kind === 'noSequence' && <p className="mt-1 text-xs text-amber-700">The next lesson is not known yet. Set this class's lessons in the Lessons tab.</p>}
+              {lesson.kind === 'noSequence' && <p className="mt-1 text-xs text-amber-700">The next lesson is not known yet. Make its week's lesson plan (Lesson Plan Maker), or set this class's lessons in the Lessons tab.</p>}
               {lesson.kind === 'finished' && <p className="mt-1 text-xs text-amber-700">All the lessons you set are done. Add the next ones in the Lessons tab.</p>}
               {rec?.note && <p className="mt-1 text-[11px] text-gray-500">{rec.note}</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {files.slides && <button type="button" className={btn} onClick={() => open(files.slides)}><Presentation size={12} /> Open slides</button>}
                 {files.plan && <button type="button" className={btn} onClick={() => open(files.plan)}><FileText size={12} /> Open lesson plan</button>}
-                {lesson.kind === 'lesson' && st !== 'preparing' && (
+                {lesson.kind === 'lesson' && !lesson.week && st !== 'preparing' && (
                   <button type="button" className={btn} disabled={!realFolder} onClick={() => { requestPrepare([{ key: lesson.key, iso: day, cls, sections: [cls], lesson, start: toMin(cls.start) }]); onError(`Preparing ${className(cls)} in the background.`); }}>
                     <RefreshCw size={12} /> {st === 'ready' ? 'Make again' : 'Prepare now'}
                   </button>
@@ -148,14 +151,19 @@ function ClassesTab() {
   const guides = useGuides(s);
   const [form, setForm] = useState(null);
   const [problems, setProblems] = useState([]);
+  const [oldList, setOldList] = useState(null); // a class that changed its subject or grade and has its own lesson list
   const folders = useMemo(() => [...new Set(flattenFileTree(s.workspace?.files || []).map((f) => f.path.split('/').slice(0, -1).join('/')).filter((p) => p && !/^KaTuro (Backups|Outputs)|^Lesson Prep/.test(p) && !inRobotFolder(p)))].sort(), [s.workspace]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const save = () => {
     const p = classProblems(form, s.myClasses);
+    const before = s.myClasses.find((c) => c.id === form.id);
+    if (!before && s.myClasses.length >= MAX_CLASSES) p.push(`My classes can keep ${MAX_CLASSES} classes; remove one you no longer teach first`);
     setProblems(p);
     if (p.length) return;
     s.saveClass(form);
     setForm(null);
+    const other = before && (subjectKey(before.subject) !== subjectKey(form.subject) || gradeKey(before.grade) !== gradeKey(form.grade));
+    setOldList(other && s.lessonSequences[form.id]?.items?.length ? { id: form.id, was: className({ ...before, section: '' }), now: className(form) } : null);
   };
 
   if (form) {
@@ -226,6 +234,15 @@ function ClassesTab() {
         <p className="text-[11px] text-gray-500">Your weekly class schedule. Each class can have its own lessons and materials folder.</p>
         <button type="button" className={primary} onClick={() => setForm({ ...EMPTY })}><Plus size={13} /> Add class</button>
       </div>
+      {oldList && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-gray-800" role="alert">
+          <p>{oldList.now} still has the lesson list you made for {oldList.was}. Keep it or clear it?</p>
+          <div className="mt-1.5 flex gap-1.5">
+            <button type="button" className={btn} onClick={() => setOldList(null)}>Keep it</button>
+            <button type="button" className={btn} onClick={() => { s.clearLessonSequence(oldList.id); setOldList(null); }}>Clear it</button>
+          </div>
+        </div>
+      )}
       {!s.myClasses.length && <p className="text-xs text-gray-600">No classes yet. Add each class you teach (one per section).</p>}
       <ul className="space-y-1.5">
         {[...s.myClasses].sort((a, b) => toMin(a.start) - toMin(b.start)).map((c) => (

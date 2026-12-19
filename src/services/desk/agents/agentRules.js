@@ -10,6 +10,7 @@ import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
 import { MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
+import { folderClass, periodsIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -227,11 +228,13 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
   const g = gradeNo(gradeLevel);
   if (!s) return null;
   const same = (c) => String(c.subject || '').trim().toLowerCase();
+  const key = subjectKey(subject);
   // "Kinder", "Kindergarten", "K" are one grade.
   const grade = (x) => (/^(k|kinder(garten)?)$/i.test(gradeNo(x)) ? 'kinder' : gradeNo(x).toLowerCase());
   const gradeOk = (c) => !g || grade(c.grade) === grade(gradeLevel);
-  // The exact subject first: "Filipino" never takes "Filipino sa Piling Larang" when both are classes.
-  const exact = classes.filter((c) => same(c) === s && gradeOk(c));
+  // The same subject first, however it is written ("AP", "Araling Panlipunan"): "Filipino" never takes
+  // "Filipino sa Piling Larang" when both are classes.
+  const exact = classes.filter((c) => same(c) && (same(c) === s || subjectKey(c.subject) === key) && gradeOk(c));
   const hits = exact.length ? exact
     : classes.filter((c) => same(c) && (same(c).startsWith(s) || s.startsWith(same(c))) && gradeOk(c));
   const grades = new Set(hits.map((c) => gradeNo(c.grade)));
@@ -246,6 +249,19 @@ export function classOf({ subject = '', gradeLevel = '', section = '' } = {}, cl
 
 /** "Math 7" (one folder for all sections: they share their lessons). */
 export const classFolderName = (cls) => safe(`${cls.subject} ${cls.grade}`);
+
+/**
+ * The folder a class already has in a robot's folder, under another way to write its subject ("Math 7" there,
+ * "Mathematics 7" now), so one class never gets two. files: [{ path }]. → the folder's name, or the same one
+ */
+export function folderInUse(base, name, files = []) {
+  const want = folderClass(name);
+  if (!base || !want) return name;
+  const dir = `${base.toLowerCase()}/`;
+  const there = new Set(files.map((f) => f.path).filter((p) => p.toLowerCase().startsWith(dir) && p.slice(dir.length).includes('/')).map((p) => p.slice(dir.length).split('/')[0]));
+  if ([...there].some((x) => x.toLowerCase() === name.toLowerCase())) return name;
+  return [...there].sort().find((x) => { const c = folderClass(x); return c?.subject === want.subject && c.grade === want.grade; }) || name;
+}
 
 /** A class's places: the Lesson Plan Maker's folder for it, and the teacher's own Materials folder (read only). */
 export function lessonPlaces(cls) {
@@ -264,14 +280,36 @@ export const isLessonName = (name) => LESSON_NAME.test(String(name || '').replac
 /** A daily lesson LOG (DLL), not a detailed plan (DLP), by its name. */
 const isLessonLogName = (name) => /\b(dll|lesson ?log(?!istic))/i.test(String(name || '').replace(/[_-]+/g, ' '));
 
-/** The newest lesson plan (DLL or DLP) right in a folder, or ''. Files: paths or { path, lastModified }. */
-export function latestLessonPath(files = [], folder = '') {
+/** A section named in a text, as a whole word; a very short one ("A") only where a section is ("Grade 7 A", "section A"). */
+const says = (text, name) => Boolean(name) && new RegExp(`${String(name).length > 2 ? '(?<![\\p{L}\\p{N}])' : '(?:section|\\d|,)\\s*-?\\s*'}${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+/** What the teacher's words say about which lesson plan: { week, term, section, sections (all of that class's) }. A bare number is not a week. */
+export function lessonAsked(text, args = {}, classes = []) {
+  const { subject = '', gradeLevel = '', section = '' } = args;
+  const sections = classes.filter((c) => c.section && subjectKey(c.subject) === subjectKey(subject) && gradeNo(c.grade) === gradeNo(gradeLevel)).map((c) => c.section);
+  return { week: weeksIn(text)[0] || 0, term: periodsIn(text)[0] || '', section: section || sections.find((x) => says(text, x)) || '', sections };
+}
+/** A lesson plan's name against what was asked: the week, then the term, then the section (a plan for all sections before another section's). */
+const fits = (name, { week, term, section, sections = [] }) => {
+  const own = name.replace(/_+/g, ' ');
+  return [
+    week ? Number(weeksIn(own).includes(week)) : 0,
+    term ? Number(periodsIn(own).includes(term)) : 0,
+    !section ? 0 : says(own, section) ? 2 : sections.some((x) => says(own, x)) ? 0 : 1,
+  ];
+};
+/**
+ * The lesson plan (DLL or DLP) right in a folder: the one of the week, term and section asked for (lessonAsked), else
+ * the newest, or ''. Files: paths or { path, lastModified }.
+ */
+export function latestLessonPath(files = [], folder = '', asked = {}) {
   const dir = `${folder.toLowerCase()}/`;
   const plans = files
     .map((f) => (typeof f === 'string' ? { path: f, at: 0 } : { path: f.path, at: Number(f.lastModified) || 0 }))
     .filter(({ path: p }) => p.toLowerCase().startsWith(dir) && !p.slice(dir.length).includes('/') && /\.docx$/i.test(p))
     .filter(({ path: p }) => isLessonName(p.split('/').pop()));
-  plans.sort((a, b) => a.at - b.at || (a.path < b.path ? -1 : 1));
+  const fit = new Map(plans.map((p) => [p, fits(p.path.split('/').pop(), asked)]));
+  const better = (a, b) => fit.get(a).map((x, i) => x - fit.get(b)[i]).find(Boolean) || 0;
+  plans.sort((a, b) => better(a, b) || a.at - b.at || (a.path < b.path ? -1 : 1));
   return plans.pop()?.path || '';
 }
 
@@ -425,7 +463,7 @@ function classOfTestName(name, classes = []) {
   const subject = bits.length > 2 ? low(bits[1]) : '';
   // A subject in the name: only that subject's class (another subject never gets this test's scores).
   // No subject: the section's one class (the caller asks the test's manifest first).
-  const hit = subject ? mine.find((c) => low(c.subject) === subject) : mine.length === 1 ? mine[0] : null;
+  const hit = subject ? mine.find((c) => low(c.subject) === subject || subjectKey(c.subject) === subjectKey(subject)) : mine.length === 1 ? mine[0] : null;
   return hit ? { subject: hit.subject.trim(), grade: gradeNo(hit.grade), ...(hit.id ? { id: hit.id } : {}) } : null;
 }
 

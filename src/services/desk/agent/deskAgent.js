@@ -47,8 +47,8 @@ import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome } from '../records/classRecords.js';
 import { detectClassRecords } from '../records/recordDetect.js';
 import { TEMPLATES_DIR, isUnder } from '../katuroFolders.js';
-import { applyAgentRules, chosenTemplateIn, classFolderOf, isLessonJob, isLessonTemplate, latestLessonPath, robotNotes, rulesBrief } from '../agents/agentRules.js';
-import { agentOfTool, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
+import { applyAgentRules, chosenTemplateIn, classFolderOf, folderInUse, isLessonJob, isLessonTemplate, latestLessonPath, lessonAsked, robotNotes, rulesBrief } from '../agents/agentRules.js';
+import { agentOfTool, robotFolderOf, robotLLMOptions, classOfRobotFile } from '../agents/roster.js';
 import { lessonFromDeps } from '../agents/lessonHandoff.js';
 import { useDeskStore } from '../../../store/deskStore.js';
 
@@ -300,7 +300,7 @@ export async function runDeskAgentTurn({
   const today = new Date();
   const home = isKaturoHome(tree) || Boolean(handle?.katuroHome);
   // In the KaTuro folder each robot saves in its own folder, by class (roster.robotFolderOf).
-  const outputPlace = (toolName, className = '') => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today), className });
+  const outputPlace = (toolName, className = '') => defaultOutputFolder(toolName, { home, outputRoot: OUTPUT_ROOT, date: localDateStamp(today), className: home ? folderInUse(robotFolderOf(toolName), className, flat) : className });
   // The robots' rules (KaturoBot Automation) and the teacher's classes: what a job leaves out comes from them.
   const saved = useDeskStore.getState?.() || {};
   // A chosen lesson plan template that is no longer in the folder is set aside (and the teacher told).
@@ -592,7 +592,10 @@ export async function runDeskAgentTurn({
     // A plan saved earlier in this turn counts too (a template DLL hands no lesson over).
     if (ruled.findLessonIn && !handed && !args.lessonPath) {
       const made = createdFiles.map((f, i) => ({ path: f.path, lastModified: Date.now() + i }));
-      const found = latestLessonPath([...ctx.allFiles(), ...made], ruled.findLessonIn);
+      const at = ruled.findLessonIn.lastIndexOf('/');
+      const dir = `${ruled.findLessonIn.slice(0, at)}/${folderInUse(ruled.findLessonIn.slice(0, at), ruled.findLessonIn.slice(at + 1), flat)}`;
+      const said = [args.topic, task.args?.instructions, prompt].filter(Boolean).join(' ');
+      const found = latestLessonPath([...ctx.allFiles(), ...made], dir, lessonAsked(said, args, ruleEnv.classes));
       if (found) args.lessonPath = found;
     }
     if (ruled.materials) {

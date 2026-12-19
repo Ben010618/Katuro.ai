@@ -14,7 +14,7 @@
 import { needsInfo } from '../agent/needsInfo.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const MAX_SKILLS = 8;
+const MAX_SKILLS = 12; // a week of two areas or two grades has more than eight
 const COMPETENCY_ROW = /learning\s+competenc|competenc(y|ies)\s*\/\s*objectives|mga\s+kasanayan/i;
 const OBJECTIVE_HEAD = /^(?:[ivx]+\.\s*)?(?:objectives?|layunin|learning\s+objectives?|learning\s+competenc(?:y|ies)(?:\s*\/\s*objectives)?)\s*:?\s*$/i;
 // The part after the objectives: "II. Content", "Content:", "Subject Matter" (a whole heading, not "Content Standard: …").
@@ -38,11 +38,10 @@ export function skillLabel(line) {
 
 const unique = (list) => [...new Map(list.map(skillLabel).filter((x) => x.length > 3).map((x) => [x.toLowerCase(), x])).values()];
 
-/** From a DLL's table: the "C. Learning Competencies/Objectives" row (per day: competency, then objectives). */
-function fromTable(rows) {
-  const row = rows.find((r) => Array.isArray(r) && COMPETENCY_ROW.test(String(r[0] || '')));
-  if (!row) return null;
-  const cells = row.slice(1).map((c) => String(c ?? '')).filter((c) => clean(c) && !/^same as/i.test(clean(c)));
+/** From a DLL's table: its "C. Learning Competencies/Objectives" rows (per day: competency, then objectives). */
+function fromTable(table) {
+  const rows = table.filter((r) => Array.isArray(r) && COMPETENCY_ROW.test(String(r[0] || '')));
+  const cells = rows.flatMap((r) => r.slice(1)).map((c) => String(c ?? '')).filter((c) => clean(c) && !/^same as/i.test(clean(c)));
   if (!cells.length) return null;
   const lines = cells.map((c) => c.split(/\n+/).map(clean).filter(Boolean));
   // Several competencies in one cell are "• …" lines (make_lesson_plan); else the first line is the competency.
@@ -126,7 +125,7 @@ export function lessonFromParsed(parsed, { path = '' } = {}) {
   return { title: clean(name), subject: '', gradeLevel: '', path, ...found };
 }
 
-/** The skills a test on the lesson is tagged with: its competencies, else its objectives (at most 8). */
+/** The skills a test on the lesson is tagged with: its competencies, else its objectives (at most 12). */
 export function lessonSkills(lesson) {
   const list = lesson?.competencies?.length ? lesson.competencies : lesson?.objectives || [];
   return list.slice(0, MAX_SKILLS);

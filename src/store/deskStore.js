@@ -29,7 +29,7 @@ function applyPersistedPaper(paper) {
   return p;
 }
 import { createTask, updateTask, recoverInterrupted } from '../services/desk/schedule/schedule';
-import { DEFAULT_SETTINGS as DEFAULT_TEACHING_SETTINGS, pruneFired } from '../services/desk/teaching/teachingDay';
+import { DEFAULT_SETTINGS as DEFAULT_TEACHING_SETTINGS, MAX_CLASSES, pruneFired } from '../services/desk/teaching/teachingDay';
 
 export const IMPORTS_ROOT = 'KaTuro Imports';
 /** The KaTuro folder's layout the saved settings follow: 2 = the numbered folders 1 to 7 (1.35). */
@@ -265,7 +265,8 @@ export const useDeskStore = create(
           materialsFolder: String(cls.materialsFolder || '').trim(),
         };
         const exists = s.myClasses.some((c) => c.id === id);
-        return { myClasses: exists ? s.myClasses.map((c) => (c.id === id ? clean : c)) : [...s.myClasses, clean].slice(0, 30) };
+        if (!exists && s.myClasses.length >= MAX_CLASSES) return {}; // My classes says so
+        return { myClasses: exists ? s.myClasses.map((c) => (c.id === id ? clean : c)) : [...s.myClasses, clean] };
       }),
       removeClass: (id) => set((s) => {
         const sequences = { ...s.lessonSequences };
@@ -298,6 +299,7 @@ export const useDeskStore = create(
         return true;
       },
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
+      clearLessonSequence: (id) => set((s) => ({ lessonSequences: Object.fromEntries(Object.entries(s.lessonSequences).filter(([k]) => k !== id)) })),
       /** patch: anchor ({ term, week, monday }: the weeks set for later Mondays go), strand, follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
       setClassPace: (classIds, forKey, { anchor, ...patch }) => set((s) => ({
         classPace: { ...s.classPace, ...Object.fromEntries(classIds.map((id) => {

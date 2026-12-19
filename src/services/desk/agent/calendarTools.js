@@ -56,7 +56,7 @@ function lessonText(p) {
 
 /**
  * The schedule from `from` to `to` (YYYY-MM-DD), as lines for the teacher.
- *   state: { calendarEvents, myClasses, lessonSequences, teachingLog, scheduledTasks }
+ *   state: { calendarEvents, myClasses, lessonSequences, teachingLog, scheduledTasks, preparedLessons? (the week's lesson plans) }
  *   focus: 'all' | 'classes' | 'events' | 'school' | 'next'
  * → { text, count }
  */
@@ -70,7 +70,7 @@ export function scheduleSummary({ from, to = from, focus = 'all', state, now = D
     const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes();
     for (const d of days(today, addDays(today, 14))) {
       const items = [];
-      for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog)) {
+      for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog, s.preparedLessons)) {
         if (d === today && p.start < nowMin) continue;
         items.push({ min: p.start, text: `${className(p.cls)} at ${clock(p.cls.start)}${lessonText(p) ? `: ${lessonText(p)}` : ''}` });
       }
@@ -91,7 +91,7 @@ export function scheduleSummary({ from, to = from, focus = 'all', state, now = D
   for (const d of days(from, to)) {
     const parts = [];
     if (want('classes')) {
-      const periods = periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog);
+      const periods = periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog, s.preparedLessons);
       if (periods.length) parts.push(`Classes: ${periods.map((p) => `${clock(p.cls.start)} ${className(p.cls)}${lessonText(p) ? ` (${lessonText(p)})` : ''}`).join('; ')}.`);
       else if ((s.myClasses || []).length && focus === 'classes') {
         const h = holidayOn(d);
@@ -147,7 +147,7 @@ export function scheduleDays({ from, to = from, state, now = Date.now() }) {
   const out = [];
   for (const d of days(from, to)) {
     const items = [];
-    for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog)) {
+    for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog, s.preparedLessons)) {
       items.push({ kind: 'class', time: String(p.cls.start || ''), title: className(p.cls), detail: lessonText(p) });
     }
     for (const ev of eventsOn(s.calendarEvents, d)) {
@@ -168,7 +168,7 @@ export function scheduleDays({ from, to = from, state, now = Date.now() }) {
 
 const stateNow = () => {
   const s = useDeskStore.getState();
-  return { calendarEvents: s.calendarEvents, myClasses: s.myClasses, lessonSequences: s.lessonSequences, teachingLog: s.teachingLog, scheduledTasks: s.scheduledTasks };
+  return { calendarEvents: s.calendarEvents, myClasses: s.myClasses, lessonSequences: s.lessonSequences, teachingLog: s.teachingLog, scheduledTasks: s.scheduledTasks, preparedLessons: s.preparedLessons };
 };
 
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();

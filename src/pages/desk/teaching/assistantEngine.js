@@ -107,7 +107,7 @@ export function startTeachingAssistant(getContext) {
     const st = engineState(s);
     const inClass = s.myClasses.length ? inClassNow(now, st) : null;
     const current = queue[0] || null;
-    const todayLessons = s.myClasses.length ? periodsOn(s.myClasses, isoDay(now), s.lessonSequences, s.teachingLog).filter((p) => p.lesson.kind === 'lesson') : [];
+    const todayLessons = s.myClasses.length ? periodsOn(s.myClasses, isoDay(now), s.lessonSequences, s.teachingLog, st.prepared).filter((p) => p.lesson.kind === 'lesson') : [];
     const problems = todayLessons.filter((p) => st.prepared[p.lesson.key]?.status === 'failed').length;
     const persona = getPersona(s.persona);
     const visible = Boolean(settings.bubble && s.myClasses.length);
@@ -294,7 +294,7 @@ export function startTeachingAssistant(getContext) {
         break;
       case 'notFinished':
         if (msg?.data?.classId) s.setRepeat(msg.data.classId, msg.data.iso, true);
-        reply = 'Noted. The same lesson continues at the next meeting, and the next lessons move back by one.';
+        reply = msg?.data?.week ? 'Noted. The same lesson continues at the next meeting. A full week of these holds the class back one week in its guide.' : 'Noted. The same lesson continues at the next meeting, and the next lessons move back by one.';
         next();
         break;
       case 'snooze':

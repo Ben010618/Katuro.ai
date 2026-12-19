@@ -62,6 +62,11 @@ export const gradeLabel = (grade) => {
   const k = gradeKey(grade);
   return k === 'K' ? 'Kindergarten' : k ? `Grade ${k}` : '';
 };
+/** A class folder's name ("Science 7") → { subject: 'science', grade: '7' }, or null when it is not one. */
+export function folderClass(name) {
+  const m = String(name || '').trim().match(/^(.+?)\s+(kinder(?:garten)?|k|\d{1,2})$/i);
+  return m && gradeKey(m[2]) ? { subject: subjectKey(m[1]), grade: gradeKey(m[2]) } : null;
+}
 /** A grade named somewhere in a title or a file name ("BOW_Science_Grade 7.docx"), when it names only one. */
 export function gradeIn(text) {
   const t = String(text || '').replace(/_+/g, ' ');

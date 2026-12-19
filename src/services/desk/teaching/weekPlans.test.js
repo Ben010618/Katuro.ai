@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { classPlan, classWeek, guideOf, paceFor, planWeek, toMake } from './weekPlans';
 import { pickCompetencies, saveSpread, spreadWeeks } from './competencyLibrary';
-import { classProblems, periodsOn } from './teachingDay';
+import { classProblems, dueEvents, lessonsToPrepare, periodsOn, DEFAULT_SETTINGS } from './teachingDay';
+import { messageFor } from './assistantMessages';
 
 const all = [1, 2, 3, 4, 5];
 const sci = { id: 'sci-r', subject: 'Science', grade: 'Grade 7', section: 'Rizal', days: all, start: '07:30', end: '08:20' };
@@ -140,6 +141,22 @@ describe('what is made already', () => {
     const classPace = Object.fromEntries([sci, mab].map((c) => [c.id, { for: paceFor(c), anchors: [{ term: 'Term 1', week: 4, monday: JUL13 }] }]));
     expect(made({ classPace })).toMatchObject({ made: 'changed', files: [{ path }] });
     expect(made({ log: { noClass: ['2026-07-15'] } })).toMatchObject({ made: 'ready', sessions: 4, madeFor: 5 });
+  });
+});
+
+describe('reminders for a class that follows its guide', () => {
+  const rec = { status: 'ready', files: [{ path: '2. Lesson Plans/Science 7/x.docx', name: 'x.docx' }], term: 'Term 1', week: 5, classIds: ['sci-r'], topic: 'Explain science idea 5', at: 1 };
+  const state = { classes: [sci, mab], sequences: {}, log: {}, settings: { ...DEFAULT_SETTINGS, morningBrief: false }, prepared: { [`week|${JUL13}|science|7|x`]: rec } };
+  const at = (h, m) => new Date(2026, 6, 14, h, m).getTime();
+  it('say the week\'s lesson plan, open it, and ask after class; nothing is prepared by itself', () => {
+    const { events } = dueEvents(at(7, 20), state);
+    const msg = messageFor(events[0], { persona: 'matt', name: 'Ana', prepared: state.prepared });
+    expect(msg.text).toContain('Your lesson plan for this week, "Explain science idea 5", is ready.');
+    expect(msg.actions.map((a) => a.id)).toEqual(['openPlan', 'snooze', 'dismiss']);
+    const after = dueEvents(at(8, 21), state).events.find((e) => e.type === 'after');
+    expect(messageFor(after, { persona: 'matt', name: 'Ana' })).toMatchObject({ data: { classId: 'sci-r', iso: '2026-07-14', week: true } });
+    expect(periodsOn([mab], '2026-07-14', {}, {}, state.prepared)[0].lesson.kind).toBe('noSequence'); // its plan is not made
+    expect(lessonsToPrepare(at(19, 30), state)).toEqual([]);
   });
 });
 

@@ -28,6 +28,7 @@
  */
 import { flattenFileTree, readDirectoryRecursively, readFileBytes, writeFileToDirectory, fileExists, getAvailablePath, sha256Hex } from '../../localFileSystem.js';
 import { loadTest, liveSheets, listTests } from '../bubble/tests.js';
+import { folderClass, gradeIn, gradeKey, subjectKey } from '../teaching/learningAreas.js';
 import { checkedNameOf } from '../bubble/scanResults.js';
 import { INTERVENTION_DIR, LESSON_PLANS_DIR, TEMPLATES_DIR } from '../katuroFolders.js';
 import { MASTERY_THRESHOLD } from './learnerLog.js';
@@ -70,7 +71,9 @@ export function createInterventionRunner({
 }) {
   const readText = async (p) => new TextDecoder().decode(await readFileBytes(handle, p));
   const readIf = async (p) => ((await fileExists(handle, p)) ? readText(p) : '');
-  const allPaths = async () => flattenFileTree(await readDirectoryRecursively(handle)).filter((f) => f.kind !== 'directory').map((f) => f.path);
+  const modified = new Map(); // path → when it was saved last
+  const allPaths = async () => flattenFileTree(await readDirectoryRecursively(handle)).filter((f) => f.kind !== 'directory')
+    .map((f) => { modified.set(f.path, Number(f.lastModified) || 0); return f.path; });
   const waiting = new Map(); // testPath → timer
   let queue = Promise.resolve();
   const serial = (fn) => {
@@ -110,12 +113,22 @@ export function createInterventionRunner({
     return { path: target, sha: await sha256Hex(bytes), ...(was ? { was } : {}), bytes, mime };
   }
 
-  /** The lesson plans of 2. Lesson Plans (not its templates), read. */
-  async function lessonPlans(paths) {
+  /** The lesson plans of 2. Lesson Plans (not its templates), read: the test's own class first (by its folder), then the newest. */
+  async function lessonPlans(paths, quiz) {
     const { readDocument } = await import('../readers/index.js');
     const under = `${LESSON_PLANS_DIR.toLowerCase()}/`;
     const out = [];
-    for (const path of paths.filter((p) => p.toLowerCase().startsWith(under) && !p.toLowerCase().startsWith(`${TEMPLATES_DIR.toLowerCase()}/`) && /\.docx$/i.test(p)).slice(0, MAX_LESSON_FILES)) {
+    const parts = String(quiz.className || '').split(/\s+-\s+/);
+    const grade = gradeKey(parts[0]);
+    const subject = subjectKey(parts.length > 2 ? parts.slice(2).join(' - ') : '');
+    const own = (p) => {
+      const name = p.slice(under.length).split('/')[0];
+      const c = folderClass(name); // "Science 7"; a folder the teacher named another way: by its grade
+      return Number(Boolean(grade && (c ? c.grade === grade && (!subject || c.subject === subject) : gradeIn(name) === grade)));
+    };
+    const plans = paths.filter((p) => p.toLowerCase().startsWith(under) && !p.toLowerCase().startsWith(`${TEMPLATES_DIR.toLowerCase()}/`) && /\.docx$/i.test(p))
+      .sort((a, b) => own(b) - own(a) || (modified.get(b) || 0) - (modified.get(a) || 0));
+    for (const path of plans.slice(0, MAX_LESSON_FILES)) {
       try {
         out.push({ path, parsed: await readDocument({ bytes: await readFileBytes(handle, path), name: path.split('/').pop() }) });
       } catch { /* a file that cannot be read teaches nothing here */ }
@@ -178,7 +191,7 @@ export function createInterventionRunner({
 
     // The AI part: never waited for (no answer → the code part is saved, tried again later, backing off).
     const weak = result.groups.slice(0, MAX_WEAK);
-    const lessons = weak.length ? lessonsFor(weak, await lessonPlans(paths)) : new Map();
+    const lessons = weak.length ? lessonsFor(weak, await lessonPlans(paths, quiz)) : new Map();
     // Written before the files stopped: used again, the AI is not asked twice.
     const ai = redo && state.ai ? new Map(state.ai) : weak.length ? await askAi({ quiz, result, lessons, weak }) : null;
     const aiPending = Boolean(weak.length && !ai);

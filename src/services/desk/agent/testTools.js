@@ -77,8 +77,8 @@ export function pickLearners(names, learners) {
   return unknown.length ? { unknown } : { picked: learners.filter((l) => chosen.has(l)) };
 }
 
-/** The skills a re-test is on: short, distinct, at most 8. */
-export const cleanSkills = (skills) => [...new Map((Array.isArray(skills) ? skills : []).map((x) => clean(x).slice(0, 120)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, 8);
+/** The skills a re-test is on: short, distinct, at most 8 (a lesson's own: 12, lessonHandoff). */
+export const cleanSkills = (skills, max = 8) => [...new Map((Array.isArray(skills) ? skills : []).map((x) => clean(x).slice(0, 120)).filter(Boolean).map((x) => [x.toLowerCase(), x])).values()].slice(0, max);
 
 /**
  * "ww3", "WW 3", "Written Work 3", "Written Works 3", "PT1", "Quarterly Assessment", "QA" → a column key.
@@ -161,7 +161,7 @@ export const TEST_TOOLS = {
       let focus = cleanSkills(skills);
       // From the Lesson Plan Maker: the lesson's competencies are the test's skills (not a re-test).
       const lesson = await findLesson({ lessonPath, deps, ctx });
-      const lessonFocus = !focus.length && !fromPlan ? cleanSkills(lessonSkills(lesson)) : [];
+      const lessonFocus = !focus.length && !fromPlan ? cleanSkills(lessonSkills(lesson), 12) : [];
       if (lesson?.path) sourcePaths = [...new Set([...sourcePaths, lesson.path])];
       if (!clean(topic) && lesson) topic = lesson.title;
       let only = named;

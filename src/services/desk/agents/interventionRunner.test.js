@@ -142,6 +142,19 @@ describe('the Intervention Teacher runs by itself', () => {
     expect(await again.runner.runTest(T)).toMatchObject({ status: 'done', needHelp: 1, files: [ANALYSIS, PLAN, MATERIALS] });
   });
 
+  it('six classes\' plans, over the limit of files read: the plan of the test\'s own class is still found', async () => {
+    const { ws, T } = await home();
+    ws.handle.saveVirtualFile('2. Lesson Plans/Science 7/DLP - Mixtures.docx', await buildDocx({
+      title: 'DLP - Mixtures',
+      blocks: [{ type: 'table', columns: ['', 'Monday'], rows: [['C. Learning Competencies/Objectives', 'Separate mixtures (S7MT-Ia-1)']] }],
+    }));
+    const other = await buildDocx({ title: 'DLP', blocks: [{ type: 'paragraph', text: 'Other lesson' }] });
+    for (let i = 0; i < 85; i += 1) ws.handle.saveVirtualFile(`2. Lesson Plans/Araling Panlipunan 7/DLP - Week ${i}.docx`, other);
+    const { runner, llm } = runnerFor(ws);
+    await runner.runTest(T);
+    expect(JSON.stringify(llm.mock.calls)).toMatch(/\(lesson: DLP - Mixtures\)/);
+  });
+
   it('with no lesson plan for a competency: says so, and the AI hears of no lesson', async () => {
     const { ws, T } = await home();
     const { runner, llm } = runnerFor(ws);
