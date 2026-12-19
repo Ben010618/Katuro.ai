@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpenCheck, Check, FilePlus2, NotebookPen, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useDeskStore } from '../../../store/deskStore';
 import { useAuth } from '../../../hooks/useAuth';
@@ -6,11 +6,13 @@ import { flattenFileTree, readFileBytes, writeFileToDirectory } from '../../../s
 import { resolveRules } from '../../../services/desk/agents/agentRules';
 import { className as classLabel } from '../../../services/desk/teaching/teachingDay';
 import { GRADES, PERIODS, SHS_SUBJECTS, SUBJECTS, gradeKey, gradeLabel, subjectKey, weeksIn } from '../../../services/desk/teaching/learningAreas';
-import { LIBRARY_FILE, competencyLine, confirmFile, editEntries, entryGaps, groupsOf, libraryFiles, pickCompetencies, removeEntry, reopenFile, reviewFile, syncLibrary } from '../../../services/desk/teaching/competencyLibrary';
+import { LIBRARY_FILE, competencyLine, confirmFile, editEntries, entryGaps, groupsOf, libraryFiles, pickCompetencies, removeEntry, reopenFile, reviewFile, syncLibrary, updateLibrary } from '../../../services/desk/teaching/competencyLibrary';
 import { libraryIo } from '../../../services/desk/teaching/libraryIo';
 import { COMPETENCY_DIR, TEMPLATES_DIR, isUnder } from '../../../services/desk/katuroFolders';
 import { runChatTurn } from '../runChatTurn';
 import { FilePicker } from './RobotExtras';
+
+const WeekPlans = lazy(() => import('./WeekPlans'));
 
 const GUIDE = /\.(docx|xlsx|xlsm|xls|csv|pdf|txt)$/i;
 const OTHER = '__other';
@@ -20,7 +22,7 @@ const head = 'flex items-center gap-1.5 text-[11px] font-bold uppercase tracking
 
 /**
  * The Competency library of the open KaTuro folder: its new and changed guides are read once when the panel opens.
- * → { lib, files, home, busy (the guide being read), error, change(path, shown, fn), addFile(path), readAgain(path) }
+ * → { lib, files, home, busy (the guide being read), error, change(path, shown, fn), save(fn), addFile(path), readAgain(path) }
  */
 function useCompetencyLibrary() {
   const handle = useDeskStore((s) => s.workspace?.handle);
@@ -69,6 +71,8 @@ function useCompetencyLibrary() {
       setLib(next);
       setError(changed ? `${nameOf(path)} changed while you were checking it, so nothing was done. Please check its new list.` : '');
     }),
+    // The teacher's own weeks for a guide that names none.
+    save: (fn) => guarded(async () => setLib(await updateLibrary(libraryIo(handle), fn))),
     readAgain: (path) => guarded(() => sync(path)),
     // A copy goes in the library folder; the teacher's own file stays where it is.
     addFile: (path) => guarded(async () => {
@@ -164,7 +168,7 @@ function LessonPlanForm({ library, onStart }) {
 
   return (
     <section aria-label="Make a lesson plan">
-      <h3 className={head}><NotebookPen size={13} /> Make a lesson plan</h3>
+      <h3 className={head}><NotebookPen size={13} /> Make one lesson plan</h3>
       <div className="kt-rule-row is-stacked">
         <div className="grid grid-cols-2 gap-2">
           {classes.length > 0 && (
@@ -374,11 +378,13 @@ function CompetencyLibrary({ library }) {
   );
 }
 
-/** The Lesson Plan Maker's own part of its panel: the form and the Competency library it takes from. */
+/** The Lesson Plan Maker's own part of its panel: the week of all classes, the form for one, and the Competency library they take from. */
 export default function LessonPlanPanel({ onStart }) {
   const library = useCompetencyLibrary();
+  const classes = useDeskStore((s) => s.myClasses);
   return (
     <>
+      {library.home && library.lib && classes.length > 0 && <Suspense fallback={null}><WeekPlans library={library} onStart={onStart} /></Suspense>}
       <LessonPlanForm library={library} onStart={onStart} />
       <CompetencyLibrary library={library} />
     </>

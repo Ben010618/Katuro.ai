@@ -342,7 +342,7 @@ export function applyAgentRules(tool, args = {}, env = {}) {
       if (own?.days?.length && !has(args.sessions)) out.sessions = own.days.length;
       if (own?.section && !has(args.section)) out.section = own.section;
       // Its materials are looked up with the week's competencies, once they are known.
-      if (extra.materials) out.materialsFolder = extra.materials;
+      if (extra.materials && !has(args.materialsFolder)) out.materialsFolder = extra.materials;
       delete extra.materials;
     }
   } else if (tool === 'make_slides') {

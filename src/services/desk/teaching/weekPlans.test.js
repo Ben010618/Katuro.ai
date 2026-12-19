@@ -35,7 +35,7 @@ describe('the week rule', () => {
     expect(week(sci, '2026-06-29', { log: { noClass: ['2026-06-22', '2026-06-23', '2026-06-24', '2026-06-25', '2026-06-26'] } })).toEqual(['Term 1', 2, 5, 1, 0]);
   });
   it('the teacher\'s own week goes on from its Monday, in that term only', () => {
-    const pace = { anchor: { term: 'Quarter 1', week: 4, monday: '2026-06-29' } };
+    const pace = { anchors: [{ term: 'Quarter 1', week: 4, monday: '2026-06-29' }] };
     expect(week(sci, '2026-07-13', { pace })).toEqual(['Quarter 1', 6, 5, 0, 0]);
     expect(week(sci, '2026-06-22', { pace })).toEqual(['Term 1', 2, 5, 0, 0]);
     expect(week(sci, '2026-09-21', { pace })[0]).toBe('Term 2');
@@ -47,7 +47,7 @@ describe('the week rule', () => {
     expect(periodsOn([none], '2026-06-15')).toEqual([]);
     expect(week(none, '2026-07-13')).toEqual(['Term 1', 5, 5, 0, 0]);
     expect(week(sci, '2028-07-03')).toEqual(['', 0, 5, 0, 0]);
-    expect(week(sci, '2028-07-17', { pace: { anchor: { term: 'Term 1', week: 4, monday: '2028-07-03' } } })).toEqual(['Term 1', 6, 5, 0, 0]);
+    expect(week(sci, '2028-07-17', { pace: { anchors: [{ term: 'Term 1', week: 4, monday: '2028-07-03' }] } })).toEqual(['Term 1', 6, 5, 0, 0]);
   });
 });
 
@@ -91,7 +91,7 @@ describe('a teacher of six classes', () => {
     const options = LIB.files[FILES[2].path].entries;
     const by = spreadWeeks(options, 10);
     const lib = saveSpread(LIB, { subject: 'English', grade: '9', term: 'Term 1' }, { weeks: 10, each: true, by });
-    const classPace = { math: { for: paceFor(math), anchor: { term: 'Quarter 1', week: 4, monday: JUL13 } } };
+    const classPace = { math: { for: paceFor(math), anchors: [{ term: 'Quarter 1', week: 4, monday: JUL13 }] } };
     const rows = planWeek(SIX, JUL13, ctx({ lib, classPace }));
     expect(said(rows).slice(0, 3)).toEqual(['plan|Science|Rizal+Mabini+Luna|Term 1|5', 'plan|Mathematics|Jade|Quarter 1|4', 'plan|English|Narra|Term 1|5']);
     expect([rows[2].from, rows[2].sessions, rows[2].items.map((c) => c.topic)]).toEqual(['spread', 5, ['Reading', 'Writing']]); // a part of each area
@@ -137,7 +137,7 @@ describe('what is made already', () => {
     expect(made({ running: { [row.key]: 'making' } }).made).toBe('making');
   });
   it('other competencies since: told, and made again when asked; only fewer sessions: the plan stays good', () => {
-    const classPace = Object.fromEntries([sci, mab].map((c) => [c.id, { for: paceFor(c), anchor: { term: 'Term 1', week: 4, monday: JUL13 } }]));
+    const classPace = Object.fromEntries([sci, mab].map((c) => [c.id, { for: paceFor(c), anchors: [{ term: 'Term 1', week: 4, monday: JUL13 }] }]));
     expect(made({ classPace })).toMatchObject({ made: 'changed', files: [{ path }] });
     expect(made({ log: { noClass: ['2026-07-15'] } })).toMatchObject({ made: 'ready', sessions: 4, madeFor: 5 });
   });

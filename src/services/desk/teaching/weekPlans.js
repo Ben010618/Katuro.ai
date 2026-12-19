@@ -8,19 +8,19 @@
  * The week rule: a class goes through its guide by whole weeks. Week 1 is the first week of the term's lessons
  * (schoolCalendar.js) in which the class meets; a holiday makes a week shorter but does not move the guide. The
  * meetings the teacher marked "Not finished" or "No class" add up: a full week of them holds the class back a week.
- * The teacher's "Stay on Week 3" / "Go to Week 5" sets the week from that Monday on (classPace.anchor). A class with
+ * The teacher's "Stay on Week 3" / "Go to Week 5" sets the week from that Monday on (classPace.anchors). A class with
  * no schedule follows the calendar, Monday to Friday.
  *
- * classPace[classId] (deskStore): { for: 'science|7', anchor?: { term, week, monday }, strand?: 'Industrial Arts',
+ * classPace[classId] (deskStore): { for: 'science|7', anchors?: [{ term, week, monday }], strand?: 'Industrial Arts',
  *   follow?: 'guide' (not the teacher's own lesson list), picks?: { [monday]: [competency] } }
  * preparedLessons['week|<monday>|science|7|<what is planned>'] (deskStore): { status, files, note, monday, term, week,
  *   sessions, comps (digest of its competencies), classIds, topic, at, workspaceId }
  */
 import { CALENDARS, calendarPosition } from '../knowledge/schoolCalendar.js';
 import { LESSON_PLANS_DIR, isUnder } from '../katuroFolders.js';
-import { addDays, classDay, lessonFor, mondayOf } from './teachingDay.js';
+import { addDays, classDay, clock, lessonFor, mondayOf } from './teachingDay.js';
 import { gradeKey, gradeLabel, subjectKey } from './learningAreas.js';
-import { confirmedFor, pickCompetencies, textKey, waitsForReview } from './competencyLibrary.js';
+import { competencyLine, confirmedFor, pickCompetencies, textKey, waitsForReview } from './competencyLibrary.js';
 
 const MAX_WEEKS = 45;
 const unique = (xs) => [...new Set(xs)];
@@ -54,8 +54,8 @@ export function classWeek(cls, monday, { log = {}, pace = {} } = {}) {
   const at = termOfWeek(monday);
   const out = { term: at?.term ? `Term ${at.term}` : '', week: 0, days, sessions: Math.min(5, days.length), behind: { weeks: 0, meetings: 0 } };
   if (at?.none) return { ...out, days: [], sessions: 0 };
-  const a = pace.anchor;
-  const then = a && a.monday <= monday ? termOfWeek(a.monday) : undefined;
+  const a = (pace.anchors || []).filter((x) => x.monday <= monday).at(-1);
+  const then = a ? termOfWeek(a.monday) : undefined;
   // What the teacher set holds for its term (of a year with no calendar: until the guide's weeks are done).
   const anchor = then !== undefined && then?.term === at?.term && then?.year === at?.year && a.monday >= addDays(monday, -7 * MAX_WEEKS) ? a : null;
   if (!anchor && !at) return out;
@@ -202,6 +202,26 @@ export function planWeek(classes, monday, ctx) {
 
 /** The rows "Make all lesson plans" makes: not made yet, failed, or changed since. */
 export const toMake = (rows) => rows.filter((r) => r.status === 'plan' && ['none', 'failed', 'changed'].includes(r.made));
+
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const scheduleOf = (cls) => (cls.days?.length && cls.start ? `${cls.days.map((d) => DAY[d]).join(', ')}, ${clock(cls.start)} to ${clock(cls.end)}` : '');
+/** A row as a job of the assistant's queue (prepareLesson.js): the Lesson Plan Maker's arguments, and what its record keeps. */
+export function weekJob(row) {
+  const times = row.classes.map((p) => [p.cls.section, scheduleOf(p.cls)]).filter(([, t]) => t);
+  return {
+    kind: 'week',
+    key: row.key,
+    cls: row.classes[0].cls,
+    label: `Lesson plan for ${row.grade}${row.sections.length ? ` ${row.sections.join(', ')}` : ''}, ${row.subject}, ${row.term}, Week ${row.week}`,
+    args: {
+      subject: row.subject, gradeLevel: row.grade, section: row.section, sections: row.sections.join(', '), term: row.term, week: row.week, sessions: row.sessions,
+      schedule: times.map(([s, t]) => (s && row.classes.length > 1 ? `${s}: ${t}` : t)).join('; '),
+      competencies: row.items.map(competencyLine), // exactly the ones shown
+      ...(row.classes[0].cls.materialsFolder ? { materialsFolder: row.classes[0].cls.materialsFolder } : {}),
+    },
+    record: { monday: row.monday, term: row.term, week: row.week, sessions: row.sessions, comps: row.comps, classIds: row.classes.map((p) => p.cls.id), topic: row.items[0].text },
+  };
+}
 
 // ── What My classes shows ────────────────────────────────────────────────
 

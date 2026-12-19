@@ -1,7 +1,8 @@
 /**
  * assistantEngine.js — the teaching assistant's background loop (KaTuroDesk only).
  * Runs in the KaTuroDesk page, which keeps running in the tray. Every 20 seconds it:
- *   - prepares coming lessons (one at a time, never while the teacher's own request runs),
+ *   - prepares coming lessons (one at a time, never while the teacher's own request runs), and the week's
+ *     lesson plans the teacher asked for (startWeekPlans: in the same line, never by themselves),
  *   - turns due reminders, the morning brief and the after-class question into messages,
  *   - shows them in the floating bubble (or as Windows notifications when the bubble is off),
  *     staying quiet during class and while a full-screen slideshow is on screen,
@@ -36,6 +37,33 @@ let poke = () => {};
 export function requestPrepare(jobs) {
   for (const j of jobs) if (!manualJobs.some((m) => m.key === j.key)) manualJobs.push(j);
   poke();
+}
+
+// ── The week's lesson plans (the Lesson Plan Maker's panel, the chat) ───
+
+const weekQueue = []; // weekPlans.weekJob, each with its workspaceId
+const runOf = () => useDeskStore.getState().weekRun;
+const setRun = (patch) => useDeskStore.getState().setWeekRun(patch);
+const queued = () => weekQueue.map((j) => j.key);
+
+/** Puts lesson plans in the queue (the ones already in it are left out), and goes on when it was paused. → how many were added */
+export function startWeekPlans(jobs = []) {
+  const run = runOf();
+  const busy = run && !run.finished;
+  if (!busy) weekQueue.length = 0;
+  const workspaceId = workspaceIdOf(useDeskStore.getState().workspace);
+  const fresh = jobs.filter((j) => j.key !== run?.now && !weekQueue.some((q) => q.key === j.key));
+  weekQueue.push(...fresh.map((j) => ({ ...j, workspaceId })));
+  if (!weekQueue.length && !run?.now) return 0;
+  setRun({ ...(busy ? { total: run.total + fresh.length } : { total: fresh.length, done: 0, failed: 0, now: '' }), queued: queued(), paused: '', finished: false });
+  poke();
+  return fresh.length;
+}
+/** Stop: the one being made is finished, the rest are dropped. */
+export function stopWeekPlans() {
+  const run = runOf();
+  weekQueue.length = 0;
+  if (run) setRun(run.now ? { queued: [], total: run.done + run.failed + 1, paused: '' } : null);
 }
 
 async function readParsed(path) {
@@ -166,6 +194,7 @@ export function startTeachingAssistant(getContext) {
     const { user, profile } = getContext();
     if (prepRunning || !user || s.isGenerating || !s.myClasses.length || s.workspace?.handle?.kind !== 'electron') return;
     const st = engineState(s);
+    if (!manualJobs.length && weekQueue.length && !s.weekRun?.paused) { makeWeekPlan(s, user, profile, st.settings); return; }
     const todo = manualJobs.shift() || lessonsToPrepare(now, st)[0];
     if (!todo) return;
     const length = toMin(todo.cls.end) - toMin(todo.cls.start);
@@ -198,6 +227,42 @@ export function startTeachingAssistant(getContext) {
         prepRunning = false;
         if (!stopped) tick();
       }
+    })();
+  }
+
+  /** The next of the week's lesson plans. What was made before is never touched: a file of the same name gets "(2)". */
+  function makeWeekPlan(s, user, profile, settings) {
+    const wsId = workspaceIdOf(s.workspace);
+    const { workspaceId, ...job } = weekQueue[0];
+    if (workspaceId !== wsId) { setRun({ paused: 'Another folder is open now. Open your KaTuro folder again, then tap Go on.' }); return; }
+    weekQueue.shift();
+    prepRunning = true;
+    const before = preparedHere(s)[job.key];
+    setRun({ now: job.key, queued: queued() });
+    s.setPreparedLesson(job.key, { ...job.record, status: 'preparing', files: [], workspaceId: wsId, at: Date.now() });
+    (async () => {
+      let res;
+      try {
+        res = await prepareLesson(job, { workspace: s.workspace, user, profile, persona: s.persona, privacyMode: s.privacyMode, fileIndex: folderIndex, settings, readParsed, eSignature: s.eSignature });
+        if (res.files.length) await useDeskStore.getState().refreshFiles();
+      } catch (err) {
+        res = { status: 'failed', files: [], note: err?.message || 'The lesson plan could not be made.', paused: err?.code === 'AI_UNAVAILABLE' };
+      }
+      const { paused, ...rec } = res;
+      // Made again and it failed: the one made before is still the one.
+      const keep = rec.status !== 'ready' && before?.status === 'ready' ? { ...before, note: rec.note } : { ...job.record, ...rec, workspaceId: wsId, at: Date.now() };
+      useDeskStore.getState().setPreparedLesson(job.key, keep);
+      prepRunning = false;
+      const run = runOf();
+      if (run) {
+        if (paused) weekQueue.unshift({ ...job, workspaceId });
+        const done = run.done + (rec.status === 'ready' ? 1 : 0);
+        const failed = run.failed + (rec.status === 'ready' || paused ? 0 : 1);
+        const finished = !weekQueue.length;
+        setRun({ now: '', queued: queued(), done, failed, finished, paused: paused ? rec.note : run.paused });
+        if (finished && document.hidden) api()?.notify?.('Your lesson plans', `${done} made${failed ? `, ${failed} could not be made` : ''}. They are in 2. Lesson Plans.`)?.catch?.(() => {});
+      }
+      if (!stopped) tick();
     })();
   }
 

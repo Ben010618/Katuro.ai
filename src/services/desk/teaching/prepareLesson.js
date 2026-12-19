@@ -80,30 +80,49 @@ export async function pickMaterials(folder, item, workspace, readParsed) {
   return scored.sort((a, b) => b.score - a.score).slice(0, 3).map((s) => s.path);
 }
 
+/** One turn of the same robots as the chat, with the plan already approved: no planner, no "Proceed?". */
+const runTasks = (prompt, tasks, deps) => runDeskAgentTurn({
+  prompt,
+  workspace: deps.workspace,
+  history: [],
+  user: deps.user,
+  profile: deps.profile,
+  privacyMode: deps.privacyMode !== false,
+  persona: deps.persona,
+  eSignature: deps.eSignature,
+  fileIndex: deps.fileIndex,
+  confirmedPlan: { reply: '', tasks },
+  autoApprove: true,
+  onUpdate: () => {},
+});
+const filesOf = (result) => (result.createdFiles || []).filter((f) => !/KaTuro Backups\//.test(f.path)).map((f) => ({ path: f.path, name: f.name, format: f.format }));
+
 /**
- * Prepares one job. deps: { workspace, user, profile, persona, privacyMode, fileIndex, settings, readParsed }
+ * One week's lesson plan (weekPlans.weekJob): the competencies and sections are known, the Lesson Plan Maker writes it.
+ * → { status, files, note, paused? } (paused: the AI cannot be reached or its limit is used up, so the next ones would fail too)
+ */
+async function prepareWeekPlan(job, deps) {
+  const result = await runTasks(`${job.label}.`, [{ id: 'week', tool: 'make_lesson_plan', label: job.label, args: job.args }], deps);
+  const files = filesOf(result);
+  const step = (result.steps || []).find((s) => s.tool === 'make_lesson_plan');
+  if (!files.length) return { status: 'failed', files, note: step?.detail || 'The lesson plan could not be made. Please try again.', ...(step?.code === 'AI_UNAVAILABLE' ? { paused: true } : {}) };
+  const checks = result.content.split('\n').filter((l) => l.startsWith('**Please check:**')).map((l) => l.replace('**Please check:** ', ''));
+  return { status: 'ready', files, note: checks.join(' ') };
+}
+
+/**
+ * Prepares one job. deps: { workspace, user, profile, persona, privacyMode, fileIndex, settings, readParsed, eSignature }
  * → { status: 'ready'|'failed', files: [{ path, name, format }], note }
  */
 export async function prepareLesson(job, deps) {
+  if (job.kind === 'week') return prepareWeekPlan(job, deps);
   const settings = deps.settings || {};
   const item = job.kind === 'dll' ? { text: job.week.join(' ') } : job.lesson.item;
   const sources = await pickMaterials(job.cls.materialsFolder, item, deps.workspace, deps.readParsed);
   const tasks = buildLessonTasks(job, settings, sources);
   if (!tasks.length) return { status: 'ready', files: [], note: 'Nothing to prepare (slides and lesson plan are both turned off).' };
-  const result = await runDeskAgentTurn({
-    prompt: `Prepare ${job.kind === 'dll' ? 'the weekly DLL' : 'the lesson'} for ${className(job.cls)}`,
-    workspace: deps.workspace,
-    history: [],
-    user: deps.user,
-    profile: deps.profile,
-    privacyMode: deps.privacyMode !== false,
-    persona: deps.persona,
-    fileIndex: deps.fileIndex,
-    confirmedPlan: { reply: '', tasks },
-    autoApprove: true,
-    onUpdate: () => {},
-  });
-  const files = (result.createdFiles || []).filter((f) => !/KaTuro Backups\//.test(f.path)).map((f) => ({ path: f.path, name: f.name, format: f.format }));
+  const result = await runTasks(`Prepare ${job.kind === 'dll' ? 'the weekly DLL' : 'the lesson'} for ${className(job.cls)}`, tasks, deps);
+  const files = filesOf(result);
   const failed = (result.steps || []).filter((s) => s.status === 'error');
   const fromFiles = sources.length ? `Used your materials: ${sources.map((p) => p.split('/').pop()).join(', ')}.` : job.cls.materialsFolder ? 'No matching file in your materials folder; the content is general.' : 'No materials folder set; the content is general.';
   if (!files.length) return { status: 'failed', files, note: failed[0]?.detail || 'The lesson could not be prepared. Please try again.' };

@@ -15,6 +15,7 @@ import { normalizeDocumentSpec } from '../docSpec.js';
 import { skillLabel } from '../agents/lessonHandoff.js';
 import { readDocument } from '../readers/index.js';
 import { gradeLabel, periodLabel, weeksIn } from '../teaching/learningAreas.js';
+import { lessonPlanName } from '../teaching/weekPlans.js';
 import { keptLines, missingHeadings, otherLines, ownPlaces, placesIn, removedLines, wrongPlaces } from '../teaching/competencyPlaces.js';
 import { competencyLine, loadLibrary, pickCompetencies, syncLibrary, textKey } from '../teaching/competencyLibrary.js';
 
@@ -30,10 +31,6 @@ const mapText = (v, fn) => {
   if (Array.isArray(v)) return v.map((x) => mapText(x, fn));
   return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mapText(x, fn)])) : v;
 };
-
-/** "Lesson Plan - Grade 7 Rizal - Science - Term 1 Week 3": named as a lesson plan, so the slides and the test find it. */
-export const lessonPlanName = ({ subject, gradeLevel, section = '', term, week }) => `Lesson Plan - ${[gradeLevel, section].map(str).filter(Boolean).join(' ')} - ${subject} - ${term} Week ${week}`
-  .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** The confirmed competencies for the week, or the question that stops the job. */
 async function competenciesFor(want, ctx, report) {
@@ -122,7 +119,8 @@ export function ilawSpec({ want, items, plan, ctx }) {
     meta: [
       { label: 'Learning Area', value: want.subject },
       { label: 'Grade Level', value: want.gradeLevel },
-      { label: 'Section', value: want.section },
+      { label: want.sections.includes(',') ? 'Sections' : 'Section', value: want.sections },
+      { label: 'Schedule', value: want.schedule },
       { label: 'Term and Week', value: `${want.term}, Week ${want.week}` },
       { label: 'Designed by', value: ctx.teacher.fullName },
       { label: 'References', value: [...new Set(items.map((c) => fileNameOf(c.source)))].join('; ') },
@@ -243,7 +241,7 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     gradeLevel: want.gradeLevel,
     asLesson: true,
     instructions: [
-      `The lesson plan for ${want.subject}, ${want.gradeLevel}${want.section ? ` (section ${want.section})` : ''}, ${want.term}, Week ${want.week}, for ${sessions} session(s).`,
+      `The lesson plan for ${want.subject}, ${want.gradeLevel}${want.sections ? ` (${want.sections.includes(',') ? 'sections' : 'section'} ${want.sections})` : ''}, ${want.term}, Week ${want.week}, for ${sessions} session(s).${want.schedule ? ` Schedule: ${want.schedule}.` : ''}`,
       'Follow the template exactly: every part it has is filled, no part is added, its headings and labels stay.',
       `The learning competencies:\n${items.map((c, i) => `C${i + 1}: ${c.text}`).join('\n')}`,
       'Where the template has the learning competency, write {{COMPETENCIES}} for all of them, or {{C1}}, {{C2}}… for one (e.g. one per day): the app puts in the exact text and code. Never write, reword or add a competency or a code yourself.',
@@ -274,7 +272,9 @@ export const LESSON_PLAN_TOOLS = {
       const want = {
         subject: str(args.subject),
         gradeLevel: gradeLabel(args.gradeLevel),
-        section: str(args.section),
+        section: str(args.section), // in the file's name
+        sections: str(args.sections) || str(args.section), // in the lesson plan: every section it is for
+        schedule: str(args.schedule),
         term: periodLabel(args.term),
         week: weeksIn(args.week, true)[0] || 0,
         chosen: args.competencies || [],

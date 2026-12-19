@@ -645,7 +645,7 @@ export async function runDeskAgentTurn({
         onChange: (list) => {
           // after: the steps this one waits for (the chat draws the robots' chain from it, live);
           // savedIn: the folder the step really saved its work in (none when it saved nothing there).
-          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, after: tasks.find((t) => t.id === s.id)?.dependsOn || [], ...(savedIn.has(s.id) ? { savedIn: savedIn.get(s.id) } : {}), detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail }))];
+          steps = [steps[0], ...list.map((s) => ({ id: s.id, label: s.label, tool: s.tool, status: s.status, after: tasks.find((t) => t.id === s.id)?.dependsOn || [], ...(savedIn.has(s.id) ? { savedIn: savedIn.get(s.id) } : {}), detail: s.status === 'error' || s.status === 'skipped' ? s.error : s.detail, ...(s.code ? { code: s.code } : {}) }))];
           emit({ reply });
         },
       },

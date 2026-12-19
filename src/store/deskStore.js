@@ -101,11 +101,14 @@ export const useDeskStore = create(
       // days without classes / lessons to repeat, settings, prepared lessons and shown reminders.
       myClasses: [],
       lessonSequences: {},
-      // Where a class is in its guide, when the teacher set it (teaching/weekPlans.js): { [classId]: { for, anchor, strand, follow, picks } }.
+      // Where a class is in its guide, when the teacher set it (teaching/weekPlans.js): { [classId]: { for, anchors, strand, follow, picks } }.
       classPace: {},
       teachingLog: { noClass: [], noClassFor: {}, repeat: {} },
       teachingSettings: { ...DEFAULT_TEACHING_SETTINGS },
       preparedLessons: {},
+      // The week's lesson plans being made now (assistantEngine.js; never saved: after a restart nothing starts by itself):
+      // null | { total, done, failed, now: key | '', queued: [key], paused: why, finished }.
+      weekRun: null,
       // Each robot's rules (KaturoBot Automation → click a robot): { [agentId]: { values, byClass, saved } }.
       agentRules: {},
       assistantFired: {},
@@ -295,11 +298,12 @@ export const useDeskStore = create(
         return true;
       },
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
-      /** patch: anchor, strand, follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
-      setClassPace: (classIds, forKey, patch) => set((s) => ({
+      /** patch: anchor ({ term, week, monday }: the weeks set for later Mondays go), strand, follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
+      setClassPace: (classIds, forKey, { anchor, ...patch }) => set((s) => ({
         classPace: { ...s.classPace, ...Object.fromEntries(classIds.map((id) => {
           const old = s.classPace?.[id]?.for === forKey ? s.classPace[id] : {};
-          return [id, { ...old, for: forKey, ...patch, picks: { ...old.picks, ...patch.picks } }];
+          const anchors = anchor ? [...(old.anchors || []).filter((a) => a.monday < anchor.monday), anchor].slice(-12) : old.anchors;
+          return [id, { ...old, for: forKey, ...patch, anchors, picks: { ...old.picks, ...patch.picks } }];
         })) },
       })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
@@ -327,6 +331,7 @@ export const useDeskStore = create(
         if (on) list.add(iso); else list.delete(iso);
         return { teachingLog: { ...log, repeat: { ...log.repeat, [classId]: [...list].sort() } } };
       }),
+      setWeekRun: (patch) => set((s) => ({ weekRun: patch ? { ...s.weekRun, ...patch } : null })),
       setPreparedLesson: (key, rec) => set((s) => ({ preparedLessons: { ...s.preparedLessons, [key]: { ...rec, at: rec.at || Date.now() } } })),
       markAssistantFired: (keys) => set((s) => ({ assistantFired: { ...s.assistantFired, ...Object.fromEntries((keys || []).map((k) => [k, Date.now()])) } })),
       /** Old shown-reminder keys and prepared lessons of past days are dropped. */
