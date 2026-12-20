@@ -4,6 +4,13 @@ Numbering: **vMAJOR.MINOR.PATCH**. Fixes raise the last number (v1.0.1), new fea
 middle one (v1.1.0), big changes the first (v2.0.0). The notes under each version are what
 teachers see in the app when the update is offered.
 
+## v3.1.0
+New bubble sheets, two on one A4 page.
+- Scans the new bubble sheets with a 4-digit student number: the learner shades their own number (for example 0001) and KaTuro knows who it is.
+- The sheet's code tells KaTuro which test it is, so the scores go to that test's own class record, term and column.
+- The bubble sheets you printed before still work.
+- Needs KaTuroDesk 1.36.0 for the new sheets.
+
 ## v3.0.0
 The KaTuro App is now your bubble-sheet scanner.
 - Open the app, choose a Record Book (your class record on KaTuroDesk) and tap Start scanning.
