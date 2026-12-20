@@ -17,7 +17,7 @@
  */
 
 import { normalizeDocumentSpec } from '../docSpec.js';
-import { readClassRecord, studentNumbers, columnLabelOf, findRecordColumn, NO_LEARNERS_YET } from '../records/recordSheet.js';
+import { readClassRecord, studentNumbers, columnLabelOf, findRecordColumn } from '../records/recordSheet.js';
 import { termSheetsIn } from '../records/currentTerm.js';
 import { classNameOfRecord, checkClassList, readinessText } from '../records/classRecords.js';
 import { detectClassRecords, recordClassOf } from '../records/recordDetect.js';
@@ -193,9 +193,9 @@ export const TEST_TOOLS = {
       // The sheets carry the record's learners, in its order (boys, then girls, as the record has them): never
       // invented. A record with none yet is asked back; blank sheets (no names) only when the teacher says so.
       const blanks = Math.min(200, Math.max(0, Math.floor(Number(blankSheets) || 0)));
-      const blankOnly = record.error === NO_LEARNERS_YET && blanks > 0;
+      const blankOnly = record.noNames && blanks > 0;
       if (blankOnly) record = readClassRecord(parsedRecord, { ...where, emptyOk: true });
-      else if (record.error === NO_LEARNERS_YET) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} The bubble sheets are printed with each learner's name from it. Or should I make blank sheets (no names; each learner writes theirs)? Then say how many, for example "with 40 blank sheets".`);
+      else if (record.noNames) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} The bubble sheets are printed with each learner's name from it. Or should I make blank sheets (no names; each learner writes theirs)? Then say how many, for example "with 40 blank sheets".`);
       if (record.error) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} Tests are made for a class with a DepEd E-Class Record in 6. Score Sheets.`);
       if (!blankOnly && !record.ready) throw needsInfo(readinessText(recordPath.split('/').pop(), checkClassList(record.learners)));
       const exams = record.columns.filter((c) => c.examLabel).map(columnLabelOf);

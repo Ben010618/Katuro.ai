@@ -34,8 +34,8 @@
  */
 import { readDocument } from '../desk/readers/index.js';
 import { applyEdits } from '../desk/docmap/index.js';
-import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
-import { statedTermOf, termSheetsIn } from '../desk/records/currentTerm.js';
+import { readClassRecord, recordOfTest, recordWithNames, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
+import { termSheetsIn } from '../desk/records/currentTerm.js';
 import { classNameOfRecord, parseClassRecordFileName } from '../desk/records/classRecords.js';
 import { detectClassRecords, recordClassOf, sameClass } from '../desk/records/recordDetect.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder, testNameFor } from '../desk/bubble/quiz.js';
@@ -135,14 +135,14 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   // sheet: read that sheet (an undo, on the sheet its recording wrote); else the record's current term.
-  // asMade: a test made before 1.36 kept no term; its column was read on the stated term, else the first sheet.
-  async function load(path, { sheet = '', asMade = false } = {}) {
+  // read: another way to read it (a test's own sheet; for its learners only).
+  async function load(path, { sheet = '', read = (parsed) => readClassRecord(parsed, { sheet }) } = {}) {
     const files = await recordFiles();
     const f = files.find((x) => x.path === path);
     if (!f) throw new RequestError('That class record is not in your 6. Score Sheets folder any more. Refresh the list.', 'NOT_FOUND');
     const bytes = await readFileBytes(handle, f.source);
     const parsed = await readDocument({ bytes, name: f.source.split('/').pop() });
-    const record = readClassRecord(parsed, sheet ? { sheet } : asMade ? { term: statedTermOf(parsed) } : undefined);
+    const record = read(parsed);
     return { file: f, bytes, record };
   }
 
@@ -164,7 +164,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     for (const f of await recordFiles()) {
       try {
         const bytes = await readFileBytes(handle, f.source);
-        out.push(summary(f, readClassRecord(await readDocument({ bytes, name: f.source.split('/').pop() }))));
+        out.push(summary(f, recordWithNames(await readDocument({ bytes, name: f.source.split('/').pop() }))));
       } catch {
         out.push({ path: f.path, name: classNameOfRecord(f.name), ready: false, problems: ['This file could not be read. It may be open in Excel or damaged.'], learnerCount: 0 });
       }
@@ -497,7 +497,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
 
   /** One Record Book: what the phone keeps to scan this class with no Wi-Fi. */
   async function book({ path } = {}) {
-    const { file, record: rec } = await load(String(path || ''));
+    const { file, record: rec } = await load(String(path || ''), { read: recordWithNames });
     if (rec.error) throw new RequestError(rec.error, 'NOT_A_RECORD');
     const cls = recordClassOf(file.path);
     const files = await allFiles();
@@ -710,7 +710,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const wantedSheet = given ? given.sheet || '' : ownSheet;
     let loaded;
     try {
-      loaded = await load(target, { sheet: wantedSheet, asMade: !given && target === quiz.recordPath && Boolean(quiz.column) });
+      loaded = await load(target, !given && target === quiz.recordPath ? { read: (parsed) => recordOfTest(parsed, quiz) } : { sheet: wantedSheet });
     } catch (err) {
       return { ...base, status: 'error', recordPath: target, message: err.message };
     }

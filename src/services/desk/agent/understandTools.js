@@ -14,7 +14,7 @@
  */
 
 import { CLASS_RECORD_TEMPLATE, buildClassRecordTemplate, fillClassRecord } from '../generators/classRecordTemplate.js';
-import { currentTermSheet, rowsFromCells } from '../records/currentTerm.js';
+import { currentTermSheet, rowsFromCells, termSheetsIn } from '../records/currentTerm.js';
 import { recognizeMap, harvestNames } from '../understand/recognize.js';
 import { extractData } from '../understand/extract.js';
 import { planTransfer, compareTables, mapColumns, locationLabel } from '../understand/transfer.js';
@@ -23,7 +23,7 @@ import { sharedTemplateMemory } from '../understand/templateMemory.js';
 import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_GROUPS, weightGroupFor } from '../depedGrading.js';
-import { NO_LEARNERS_YET, readClassRecord } from '../records/recordSheet.js';
+import { columnLabelOf, readClassRecord, recordOfTest } from '../records/recordSheet.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, mustBeReadyToRecord, readinessText } from '../records/classRecords.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
@@ -95,18 +95,19 @@ export async function understandFile(path, ctx, { hint } = {}) {
   return promise;
 }
 
-/** A class record read by code, for a test's scores → { sheet, table, columns (each with its highest score cell) }, or null when it is another kind of file. */
-async function recordTable(parsed, quiz, sheet) {
-  const { readClassRecord, columnLabelOf } = await import('../records/recordSheet.js');
-  const rec = readClassRecord(parsed, { sheet });
+/** A class record read by code, for a test's scores (own: the test was made from it) → { sheet, table, columns (each with its highest score cell) }, or null when it is another kind of file. */
+function recordTable(parsed, quiz, own) {
+  const rec = own ? recordOfTest(parsed, quiz) : readClassRecord(parsed);
+  if (rec.noNames) throw needsInfo(rec.error);
   if (rec.error) return null;
+  const term = termSheetsIn((parsed.sheets || []).map((s) => s.name)).length > 1 ? ` (${rec.sheet})` : ''; // which term's column it is
   const learners = rec.learners.map((l) => ({
     name: l.name, lrn: l.lrn, sex: l.sex,
     values: Object.fromEntries(rec.columns.map((c) => [c.key, rec.scores[c.key][l.id] ?? null])),
     cells: Object.fromEntries(rec.columns.map((c) => [c.key, { sheet: rec.sheet, cell: `${c.cell}${l.row}` }])),
   }));
   const columns = rec.columns.map((c) => ({
-    key: c.key, header: columnLabelOf(c), column: c.cell, meaning: 'score', component: c.component, item: c.n, ...(c.hps > 0 ? { max: c.hps } : {}),
+    key: c.key, name: columnLabelOf(c), header: `${columnLabelOf(c)}${term}`, column: c.cell, meaning: 'score', component: c.component, item: c.n, ...(c.hps > 0 ? { max: c.hps } : {}),
     ...(c.hpsCell ? { hps: { sheet: rec.sheet, cell: c.hpsCell, before: c.hps, after: quiz.items, filled: c.filled } } : {}),
   }));
   return { sheet: rec.sheet, table: { learners, columns }, columns };
@@ -261,7 +262,7 @@ export const UNDERSTAND_TOOLS = {
       report(`Reading the learners in ${path}…`);
       // Read as the tests and the recording read it; another layout is told by understandFile.
       const record = readClassRecord(await ctx.readParsed(path));
-      if (record.error === NO_LEARNERS_YET) return { summary: `${path.split('/').pop()}: ${record.error}`, artifacts: [] };
+      if (record.noNames) return { summary: `${path.split('/').pop()}: ${record.error}`, artifacts: [] };
       const learners = record.learners || pickTable(...(({ data, map }) => [data, 'class_record', map])(await understandFile(path, ctx)))?.learners || [];
       const check = checkClassList(learners);
       return { summary: readinessText(path.split('/').pop(), check), artifacts: [] };
@@ -506,8 +507,8 @@ export const UNDERSTAND_TOOLS = {
       report(`Reading the learner list in ${targetPath}…`);
       // A class record is read by code (no AI), on the test's own term; any other file by its layout.
       const own = chosenPath === quiz.recordPath;
-      const rec = /\.(xlsx|xlsm)$/i.test(targetPath) ? await recordTable(await ctx.readParsed(targetPath), quiz, own ? quiz.recordSheet || '' : '') : null;
-      if (own && quiz.recordSheet && rec && rec.sheet !== quiz.recordSheet) throw needsInfo(`${targetPath.split('/').pop()} has no ${quiz.recordSheet} sheet any more, where the scores of ${quiz.title} go. Which file should they go to?`);
+      const rec = /\.(xlsx|xlsm)$/i.test(targetPath) ? recordTable(await ctx.readParsed(targetPath), quiz, own) : null;
+      if (own && quiz.recordSheet && rec?.sheet !== quiz.recordSheet) throw needsInfo(`${targetPath.split('/').pop()} has no ${quiz.recordSheet} sheet any more, where the scores of ${quiz.title} go. Which file should they go to?`);
       const u = rec ? { map: { kind: 'xlsx' }, editable: true } : await understandFile(targetPath, ctx);
       if (!u.editable) throw new Error(`${targetPath} can't be edited (it may be protected or read-only).`);
       const table = rec?.table || pickTable(u.data, 'class_record', u.map);
@@ -519,7 +520,7 @@ export const UNDERSTAND_TOOLS = {
       if (!columns.length) throw new Error(`I couldn't find a score column in ${targetPath}.`);
       const plain = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
       const wanted = plain(column);
-      const pre = wanted ? columns.find((c) => plain(c.header) === wanted || c.key === wanted || c.column.toLowerCase() === wanted)
+      const pre = wanted ? columns.find((c) => plain(c.header) === wanted || plain(c.name) === wanted || c.key === wanted || c.column.toLowerCase() === wanted)
         : own && rec ? columns.find((c) => c.key === quiz.column) : null;
 
       // LRN first, then a clear name match; anyone else is a question for the teacher.

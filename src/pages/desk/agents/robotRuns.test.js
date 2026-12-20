@@ -92,6 +92,23 @@ describe('the lesson plan list', () => {
     expect(s().lessonPlans[1].status).toBe('failed');
   });
 
+  it('another folder opened while a chat request runs: nothing is made there', async () => {
+    pretend();
+    useDeskStore.setState({ lessonPlans: [plan('a', 8)], isGenerating: true });
+    const run = lessonPlanRun.run({ user });
+    useDeskStore.setState({ isGenerating: false });
+    // The teacher asks something else while the list is read, then opens another folder before the answer is done.
+    useDeskStore.setState({ isGenerating: true });
+    await new Promise((r) => { setTimeout(r, 50); });
+    const home = s().workspace;
+    useDeskStore.setState({ workspace: createVirtualWorkspace('Other') });
+    useDeskStore.setState({ isGenerating: false });
+    expect((await run).content).toMatch(/Another folder was opened/);
+    expect(runChatTurn).not.toHaveBeenCalled();
+    useDeskStore.setState({ workspace: home });
+    expect(s().lessonPlans[0].status).toBe('');
+  });
+
   it('only for a signed-in teacher in the KaTuro folder; one run at a time', async () => {
     expect((await lessonPlanRun.run({})).content).toMatch(/Sign in/);
     pretend();

@@ -4,11 +4,12 @@ import ExcelJS from 'exceljs';
 import { createVirtualWorkspace, readFileBytes } from '../../localFileSystem';
 import { readDocument } from '../readers/index';
 import { detectClassRecord, recordClassOf, sectionByName } from './recordDetect';
-import { planRecord, readClassRecord, scoreColumns } from './recordSheet';
+import { planRecord, readClassRecord, recordOfTest, scoreColumns } from './recordSheet';
 import { currentTermOf } from './currentTerm';
 import { recordOf, columnOf, forRecord } from '../teaching/testList';
-import { newQuiz, QUIZ_FILE } from '../bubble/quiz';
+import { newQuiz, CHECK_FILE, QUIZ_FILE } from '../bubble/quiz';
 import { createDeskRequestHandler } from '../../link/deskRequests';
+import { UNDERSTAND_TOOLS } from '../agent/understandTools';
 
 const PATH = '6. Score Sheets/Grade 10 DAO_SCIENCE_2026-2027.xlsx';
 const NAMES = ['MALE', 'Cruz, Juan A.', 'Reyes, Pedro B.', 'FEMALE', 'Santos, Maria C.', 'Tan, Ana D.'];
@@ -72,6 +73,53 @@ describe("a school's own class record", () => {
     expect(rec).toMatchObject({ ready: true, learners: 4, askTerm: true, note: expect.stringMatching(/TERM2 has no names yet/) });
     expect([...new Set(rec.columns.map((c) => c.sheet))]).toEqual(['TERM1', 'TERM3']);
     expect(forRecord(rec, { id: 't' }, [rec]).column).toBe('');
+  });
+
+  it("the phone opens the Record Book of a class whose names are only on another term's sheet", async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await schoolRecord());
+    for (let r = 11; r <= 16; r += 1) wb.getWorksheet('TERM2').getCell(`B${r}`).value = null;
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    ws.handle.saveVirtualFile(PATH, new Uint8Array(await wb.xlsx.writeBuffer()));
+    at('2026-12-21T02:00:00Z');
+    const ask = createDeskRequestHandler({ handle: ws.handle });
+    expect((await ask('classes', {})).classes[0]).toMatchObject({ ready: true, learnerCount: 4 });
+    expect((await ask('book', { path: PATH })).learners).toHaveLength(4);
+    await expect(ask('class', { path: PATH })).rejects.toThrow(/TERM2 has no names yet/);
+  });
+
+  it('a test is recorded on the term it was made for; one made before 1.36 on the sheet its column was read on', async () => {
+    const parsed = await parse(await schoolRecord());
+    at('2026-12-21T02:00:00Z');
+    expect(recordOfTest(parsed, { recordSheet: 'TERM3', column: 'ww1' }).sheet).toBe('TERM3');
+    expect(recordOfTest(parsed, { column: 'ww2' }).sheet).toBe('TERM1');
+    expect(recordOfTest(parsed, {}).sheet).toBe('TERM2');
+  });
+
+  it('on the computer: the same term as the phone, named in the columns; a term without names any more is told', async () => {
+    const ws = createVirtualWorkspace('KaTuro');
+    ws.handle.katuroHome = true;
+    const bytes = await schoolRecord();
+    ws.handle.saveVirtualFile(PATH, bytes);
+    at('2026-12-21T02:00:00Z');
+    const folder = '4. Tests/Test BubbleSheets/Grade 10 DAO - Quiz 1';
+    const photo = `${folder}/Photos/p.jpg`;
+    const on = async (made, record = bytes) => {
+      const { quiz } = newQuiz({ title: 'Quiz 1', items: 5, choices: 4, layout: 3, paper: 'a4', perPage: 2, learners: [{ name: 'Cruz, Juan A.', number: 1 }], className: 'Grade 10 DAO', recordPath: PATH, ...made });
+      const read = { [`${folder}/${QUIZ_FILE}`]: JSON.stringify(quiz), [`${folder}/${CHECK_FILE}`]: JSON.stringify({ answerKey: [...'ABCDA'], sheets: { [photo]: { ok: true, number: 1, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'B' }, notes: {} } }, decisions: {} }) };
+      const ctx = { readBytes: async (p) => new TextEncoder().encode(read[p]), readParsed: () => parse(record), hasFile: (p) => p === photo };
+      const { data } = (await UNDERSTAND_TOOLS.record_quiz_scores.run({ quizPath: `${folder}/${QUIZ_FILE}`, targetPath: PATH }, ctx, () => {})).artifacts[0];
+      const col = data.columns.find((c) => c.key === data.columnKey);
+      return col && [col.header, col.hps.sheet, data.learners[0].cells[col.key]];
+    };
+    expect(await on({ column: 'ww2', recordSheet: 'TERM3' })).toEqual(['Written Work 2 (TERM3)', 'TERM3', { sheet: 'TERM3', cell: 'G12' }]);
+    expect(await on({ column: 'ww2' })).toEqual(['Written Work 2 (TERM1)', 'TERM1', { sheet: 'TERM1', cell: 'G12' }]);
+    expect(await on({})).toBeUndefined();
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes);
+    for (let r = 11; r <= 16; r += 1) wb.getWorksheet('TERM3').getCell(`B${r}`).value = null;
+    await expect(on({ column: 'ww2', recordSheet: 'TERM3' }, new Uint8Array(await wb.xlsx.writeBuffer()))).rejects.toThrow(/TERM3 has no names/);
   });
 
   it('a highest score typed ahead changes only for a test, and only while the column is empty', async () => {

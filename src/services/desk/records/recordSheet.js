@@ -10,7 +10,7 @@
  * (learnerId), and nothing is recorded into a record that is not ready.
  */
 import { headerOf } from './recordDetect.js';
-import { currentTermOf, termSheetName, termSheetsIn } from './currentTerm.js';
+import { currentTermOf, statedTermOf, termSheetName, termSheetsIn } from './currentTerm.js';
 import { detectScoreTable } from '../readers/scoreSheet.js';
 import { indexToCol } from '../docmap/addr.js';
 import { checkClassList, cleanLrn, learnerId } from './classRecords.js';
@@ -108,7 +108,7 @@ export const NO_LEARNERS_YET = 'This class record has no learners yet. Type thei
  * learners yet is read too, learners: [], for its columns: blank bubble sheets)
  * → { sheet, learners: [{ row, id (learnerId), name, lrn, sex }], columns: [{ key, component, componentLabel, n, label, cell (column letter), hps, hpsCell, filled }],
  *     scores: { [key]: { [id]: number } }, ready, problems }
- *   or { error } when no E-Class Record table is found.
+ *   or { error, noNames? } when no E-Class Record table is found (noNames: it is one, without names on that sheet).
  * Rows are Excel row numbers (1-based).
  */
 export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: only = '', emptyOk = false } = {}) {
@@ -129,7 +129,7 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
     if (!table.learners.length && !emptyOk) {
       // The names may be on another term's sheet only (Term 2 not prepared yet): told, never taken for this one.
       const other = only ? '' : termSheetsIn(all.map((s) => s.name)).find((n) => n !== sheet.name && readClassRecord(parsed, { sheet: n }).learners?.length);
-      return { error: other ? `${sheet.name} has no names yet (${other} has them). Copy the learners' names from ${other} to ${sheet.name} first.` : NO_LEARNERS_YET };
+      return { noNames: true, error: only ? `${sheet.name} has no names. Type the learners' names there first.` : other ? `${sheet.name} has no names yet (${other} has them). Copy the learners' names from ${other} to ${sheet.name} first.` : NO_LEARNERS_YET };
     }
     const lrnCol = findLrnColumn(rows, table);
     const learners = table.learners.map((l) => ({
@@ -189,6 +189,18 @@ export function recordsByTerm(parsed) {
   const all = many ? [own, ...terms.filter((t) => t !== own.sheet).map((sheet) => readClassRecord(parsed, { sheet }))] : [own];
   return { records: all.filter((r) => !r.error), many };
 }
+
+/** The class record for its learners: the term scores go into now, else the first term that has names. */
+export function recordWithNames(parsed) {
+  const { records } = recordsByTerm(parsed);
+  return records[0] || readClassRecord(parsed);
+}
+
+/**
+ * The class record a test was made from, on the sheet its scores go to: its own term; a test made before 1.36 kept
+ * none, and its column was read on the stated term, else the first sheet. One made for no column: the term of now.
+ */
+export const recordOfTest = (parsed, quiz) => readClassRecord(parsed, quiz.recordSheet ? { sheet: quiz.recordSheet } : quiz.column ? { term: statedTermOf(parsed) } : undefined);
 
 /**
  * The columns a test's scores can go to, in every term's sheet (the term scores go into now first).

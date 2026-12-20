@@ -65,6 +65,12 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
     const lines = [];
     let made = 0;
     let needs = 0;
+    // Told, and the rest wait, when the teacher opens another folder while the list works.
+    const moved = () => {
+      if (workspaceIdOf(store().workspace) === folder) return false;
+      lines.push('Another folder was opened, so the rest wait. Open your KaTuro folder and tap Run now.');
+      return true;
+    };
     const before = line;
     let release;
     line = new Promise((resolve) => { release = resolve; });
@@ -78,9 +84,8 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
       await before;
       for (const id of todo) {
         await idle();
-        if (stopAsked) break;
+        if (stopAsked || moved()) break;
         const s = store();
-        if (workspaceIdOf(s.workspace) !== folder) { lines.push('Another folder was opened, so the rest wait. Open your KaTuro folder and tap Run now.'); break; }
         const entry = s[list].find((p) => p.id === id);
         if (!entry) continue; // removed meanwhile
         const job = await prepare(entry, { s, files: flattenFileTree(s.workspace.files || []), handle });
@@ -91,6 +96,7 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
           continue;
         }
         await idle(); // the teacher may have asked something meanwhile
+        if (stopAsked || moved()) break;
         set(id, { status: 'making' });
         const out = await runChatTurn({ text: `${job.tasks[0].label}.`, attachments: [], user, profile, onOpenCanvas, scheduled, confirmedPlan: { reply: '', tasks: job.tasks } });
         const own = out.files.filter((p) => !/KaTuro Backups\//.test(p));

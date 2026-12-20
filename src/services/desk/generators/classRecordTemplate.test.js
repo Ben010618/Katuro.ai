@@ -351,7 +351,7 @@ describe('reading a class record made from the template', () => {
   it('a record just made (no learners) says so; one or two learners are read', async () => {
     const empty = new ExcelJS.Workbook();
     await empty.xlsx.load(await fillClassRecord(await buildClassRecordTemplate(), { meta: META, learners: [] }));
-    expect(readClassRecord(await parsedOf(empty))).toEqual({ error: NO_LEARNERS_YET });
+    expect(readClassRecord(await parsedOf(empty))).toEqual({ noNames: true, error: NO_LEARNERS_YET });
     expect(NO_LEARNERS_YET).toBe('This class record has no learners yet. Type their names (and LRNs) in Term 1 first.');
     for (const n of [1, 2]) {
       const wb = new ExcelJS.Workbook();
