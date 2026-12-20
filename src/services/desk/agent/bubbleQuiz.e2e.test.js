@@ -159,6 +159,33 @@ describe('recording into the ready Score Sheet', () => {
     expect(Object.values(art.data.session.assignments).map((a) => a.value)).toEqual([4]);
   });
 
+  it("a new test: its own column is chosen, and its highest score goes in with the scores; a column with scores out of another number is refused", async () => {
+    const { buildClassRecordWorkbook } = await import('../generators/xlsxWriters');
+    const { WEIGHT_PRESETS } = await import('../depedGrading');
+    const learners = [{ name: 'Dela Cruz, Juan P.', lrn: '136512340001', gender: 'M' }, { name: 'Santos, Maria L.', lrn: '136512340003', gender: 'F' }];
+    const workspace = createVirtualWorkspace('KaTuro');
+    workspace.handle.katuroHome = true;
+    const path = '6. Score Sheets/Grade 10 - Dao - Math.xlsx';
+    workspace.handle.saveVirtualFile(path, await buildClassRecordWorkbook({ meta: { subject: 'Math' }, weights: WEIGHT_PRESETS.scienceMath, hps: { ww: Array(10).fill(10), pt: Array(10).fill(null), qa: [null] }, learners, withLrn: true }));
+    const quiz = newQuiz({ title: 'Quiz 1', items: 5, choices: 4, layout: 3, paper: 'a4', perPage: 2, className: 'Grade 10 - Dao - Math', recordPath: path, column: 'ww2', columnLabel: 'Written Work 2', learners: learners.map((l, i) => ({ ...l, number: i ? 101 : 1 })) }, { random: () => 0.3 }).quiz;
+    const folder = '4. Tests/Test BubbleSheets/Grade 10 Dao - Quiz 1';
+    workspace.handle.saveVirtualFile(`${folder}/${QUIZ_FILE}`, JSON.stringify(quiz));
+    workspace.handle.saveVirtualFile(`${folder}/${CHECK_FILE}`, JSON.stringify({ answerKey: ['A', 'B', 'C', 'D', 'A'], sheets: { [`${folder}/Photos/p1.jpg`]: { ok: true, number: 101, answers: { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'B' }, notes: {} } }, decisions: {} }));
+    workspace.handle.saveVirtualFile(`${folder}/Photos/p1.jpg`, new Uint8Array([0xff, 0xd8, 0xff]));
+    workspace.files = workspace.handle.getFiles();
+    const res = await run(workspace, 'record_quiz_scores', { quizPath: `${folder}/${QUIZ_FILE}`, targetPath: path });
+    const { data } = res.artifacts.find((a) => a.type === 'voice_scores') || { data: {} };
+    const column = data.columns?.find((c) => c.key === data.columnKey);
+    expect(column?.hps, res.content).toMatchObject({ before: 10, after: 5, filled: 0 });
+    const plan = (c) => buildScorePlan({ learners: data.learners, column: c, kind: data.kind, session: data.session, maxScore: 5 });
+    const { edits } = plan(column).plan;
+    expect(edits).toHaveLength(2);
+    expect(edits.map((e) => e.value)).toEqual([4, 5]);
+    expect(edits[1].cell).toBe(column.hps.cell);
+    expect(plan({ ...column, hps: { ...column.hps, filled: 1 } })).toMatchObject({ ok: false, problems: [expect.stringMatching(/already has scores out of 10, but the test has 5 items/)] });
+    expect(plan({ ...column, hps: { ...column.hps, before: 5 } }).plan.edits).toHaveLength(1);
+  });
+
   it("a test's scores go to its own class record (its manifest), never another subject's sheet of the same section", async () => {
     const { buildClassRecordWorkbook } = await import('../generators/xlsxWriters');
     const { WEIGHT_PRESETS } = await import('../depedGrading');
@@ -180,10 +207,9 @@ describe('recording into the ready Score Sheet', () => {
     workspace.files = workspace.handle.getFiles();
     try {
       const res = await run(workspace, 'record_quiz_scores', { quizPath: `${folder}/${QUIZ_FILE}`, column: 'ww1' });
-      // The record read for the scores (its layout read by the AI, unanswered here) is the Math record.
-      const asked = callGeminiProxy.mock.calls.map((c) => JSON.stringify(c));
-      expect(asked.some((c) => c.includes('File name: Grade 10 - Dao - Math.xlsx')), res.content).toBe(true);
-      expect(asked.some((c) => c.includes('Grade 10 - Dao - Science.xlsx'))).toBe(false);
+      // Read by code: no AI, and the file is Math's.
+      expect(callGeminiProxy).not.toHaveBeenCalled();
+      expect(res.artifacts.find((a) => a.type === 'voice_scores').data.targetPath).toBe(math);
     } finally {
       useDeskStore.setState({ myClasses: [], agentRules: {} });
     }

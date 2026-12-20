@@ -65,7 +65,7 @@ export default function TestMakerPanel({ agent, onStart }) {
           {home && records?.length === 0 && <p className="text-[12px] kt-rules-warn mb-2">No class record yet. Put the score sheet of each section (Excel, with the learners&apos; names) in 6. Score Sheets: the bubble sheets get their names from it.</p>}
           {home && tests.length > 0 && (
             <ul className="kt-rule-list mb-2">
-              {tests.map((t, i) => <TestCard key={t.id} test={t} number={i + 1} records={records} files={files} env={env} partsFor={partsFor} open={open === t.id} onOpen={() => setOpen(open === t.id ? '' : t.id)} onRun={() => run([t.id])} />)}
+              {tests.map((t, i) => <TestCard key={t.id} test={t} number={i + 1} records={records} files={files} env={env} partsFor={partsFor} open={open === t.id} onOpen={() => setOpen(open === t.id ? '' : t.id)} onRun={() => run([t.id])} running={tests.some((x) => ['queued', 'making'].includes(x.status))} />)}
             </ul>
           )}
           {home && (tests.length < MAX_TESTS

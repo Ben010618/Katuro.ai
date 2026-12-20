@@ -311,7 +311,7 @@ describe('a late batch stays in its term', () => {
 });
 
 describe('one rule for where a test is recorded (the phone, BubbleCheck and the chat)', () => {
-  it("the class's chosen score sheet comes before the test's own record, for all three", async () => {
+  it("a test made before 1.36: the class's chosen score sheet first; a new sheet: the record and column it was made for, for all three", async () => {
     const { ws, ask, T } = await home();
     const chosen = '6. Score Sheets/Grade 7 - Rizal - Science/Grade 7 - Rizal - Science.xlsx';
     ws.handle.saveVirtualFile(chosen, await buildClassRecordWorkbook({
@@ -330,6 +330,9 @@ describe('one rule for where a test is recorded (the phone, BubbleCheck and the 
     // BubbleCheck (chosenSheet) and the chat's record_quiz_scores pick the same file.
     expect(testSheetOf({ quizPath: T, quiz, record: RECORD, targets, classes, stored })).toBe(chosen);
     expect(applyAgentRules('record_quiz_scores', { quizPath: T }, { stored, classes, testManifest: { quiz, record: RECORD } }).args.targetPath).toBe(chosen);
+    const newer = { ...quiz, layout: 3 };
+    expect(testSheetOf({ quizPath: T, quiz: newer, record: RECORD, targets, classes, stored })).toBe(RECORD);
+    expect(applyAgentRules('record_quiz_scores', { quizPath: T }, { stored, classes, testManifest: { quiz: newer, record: RECORD } }).args.targetPath).toBe(RECORD);
   });
 });
 

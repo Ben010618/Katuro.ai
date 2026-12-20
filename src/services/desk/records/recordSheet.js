@@ -126,7 +126,11 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
     const known = /^term\s*\d$/i.test(String(sheet.name || '').trim()) && Boolean(headerOf({ sheets: [sheet] }));
     const table = detectScoreTable(rows, known ? { minLearners: 0 } : undefined);
     if (!table || table.mode !== 'components') continue;
-    if (!table.learners.length && !emptyOk) return { error: NO_LEARNERS_YET };
+    if (!table.learners.length && !emptyOk) {
+      // The names may be on another term's sheet only (Term 2 not prepared yet): told, never taken for this one.
+      const other = only ? '' : termSheetsIn(all.map((s) => s.name)).find((n) => n !== sheet.name && readClassRecord(parsed, { sheet: n }).learners?.length);
+      return { error: other ? `${sheet.name} has no names yet (${other} has them). Copy the learners' names from ${other} to ${sheet.name} first.` : NO_LEARNERS_YET };
+    }
     const lrnCol = findLrnColumn(rows, table);
     const learners = table.learners.map((l) => ({
       row: l.row + 1,
@@ -177,17 +181,22 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
   return { error: 'No E-Class Record table (Written Work, Performance Task, and Quarterly Assessment or Examinations) was found in this file.' };
 }
 
+/** The class record of every term's sheet that has names (the term scores go into now first). → { records, many: a sheet per term } */
+export function recordsByTerm(parsed) {
+  const own = readClassRecord(parsed);
+  const terms = termSheetsIn((parsed?.sheets || []).map((s) => s.name));
+  const many = terms.length > 1 && (Boolean(own.error) || terms.includes(own.sheet));
+  const all = many ? [own, ...terms.filter((t) => t !== own.sheet).map((sheet) => readClassRecord(parsed, { sheet }))] : [own];
+  return { records: all.filter((r) => !r.error), many };
+}
+
 /**
  * The columns a test's scores can go to, in every term's sheet (the term scores go into now first).
  * → [{ id ('ww3', or 'Term 2!ww3' in a record with a sheet per term), key, sheet, name ("Written Work 3"), hps, filled }]
  */
 export function scoreColumns(parsed) {
-  const own = readClassRecord(parsed);
-  if (own.error) return [];
-  const terms = termSheetsIn((parsed.sheets || []).map((s) => s.name));
-  const many = terms.length > 1 && terms.includes(own.sheet);
-  const all = many ? [own, ...terms.filter((t) => t !== own.sheet).map((sheet) => readClassRecord(parsed, { sheet }))] : [own];
-  return all.filter((r) => !r.error).flatMap((r) => r.columns.filter((c) => c.examLabel || c.component !== 'qa' || c.n === 1).map((c) => ({
+  const { records, many } = recordsByTerm(parsed);
+  return records.flatMap((r) => r.columns.filter((c) => c.examLabel || c.component !== 'qa' || c.n === 1).map((c) => ({
     id: many ? `${r.sheet}!${c.key}` : c.key, key: c.key, sheet: many ? r.sheet : '', name: columnLabelOf(c), hps: c.hps, filled: c.filled,
   })));
 }

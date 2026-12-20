@@ -19,6 +19,8 @@ const MAX_SKILL = 120;
 const MAX_ID = 80;
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+/** 'ww3', or 'term 2!ww10' in a record with a sheet per term. */
+const columnKeyOf = (key) => clean(key).toLowerCase().slice(0, 40);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const plain = (o) => o && typeof o === 'object' && !Array.isArray(o);
 const cleanId = (id) => clean(id).slice(0, MAX_ID);
@@ -105,7 +107,7 @@ function cleanTest(t) {
     title: clean(t.title).slice(0, 120),
     date: clean(t.date).slice(0, 30),
     column: clean(t.column).slice(0, 40),
-    columnKey: clean(t.columnKey).toLowerCase().slice(0, 24),
+    columnKey: columnKeyOf(t.columnKey),
     skills: t.skills.slice(0, items).map((s) => clean(s).slice(0, MAX_SKILL)),
     results,
   };
@@ -133,14 +135,14 @@ export function withTestResult(log, test) {
     learners[key] = { name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') };
     results[key] = skills.map((_, i) => (l.correct[i] === true ? 1 : l.correct[i] === false ? 0 : null));
   }
-  const entry = { id, title, date: clean(test.date), column: clean(test.column).slice(0, 40), columnKey: clean(test.columnKey).toLowerCase().slice(0, 10), skills, results };
+  const entry = { id, title, date: clean(test.date), column: clean(test.column).slice(0, 40), columnKey: columnKeyOf(test.columnKey), skills, results };
   const tests = [...log.tests.filter((t) => t.id !== id), entry].slice(-MAX_TESTS);
   return { log: { ...log, learners, tests } };
 }
 
 /** The log without the tests recorded in a record column ("ww3"): its scores were taken back (undone). */
 export function withoutColumn(log, columnKey) {
-  const c = clean(columnKey).toLowerCase();
+  const c = columnKeyOf(columnKey);
   return c ? { ...log, tests: log.tests.filter((t) => t.columnKey !== c) } : log;
 }
 

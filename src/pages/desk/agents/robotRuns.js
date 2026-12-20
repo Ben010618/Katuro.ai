@@ -29,10 +29,11 @@ const idle = () => new Promise((resolve) => {
 
 /**
  * spec: { robot, what (one entry, in words), list (its key in the store), update (the store's action), titleOf(entry), empty, allMade,
- *   later?(entry) → its next week, prepare(entry, { s, files, handle }) → { tasks } | { why }, result(own files, tasks) → { ok, note?, line? } }
+ *   later?(entry) → its next week, prepare(entry, { s, files, handle }) → { tasks } | { why }, result(own files, tasks) → { ok, note?, line? },
+ *   onMade?(id, own files) }
  * → { run, stop, running, here }
  */
-function listRun({ robot, what, list, update, titleOf, empty, allMade, later, prepare, result }) {
+function listRun({ robot, what, list, update, titleOf, empty, allMade, later, prepare, result, onMade = () => {} }) {
   let running = false;
   let stopAsked = false;
   const set = (id, patch) => store()[update](id, patch);
@@ -58,6 +59,8 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
     running = true;
     stopAsked = false;
     const todo = [];
+    const earlier = new Map(); // made before, made again: what was made stays when it does not work
+    const back = (id, patch) => set(id, earlier.has(id) ? { status: 'made', ...earlier.get(id), ...(patch.note ? { note: `Not made again: ${patch.note} The files made before are still there.` } : {}) } : patch);
     const files = [];
     const lines = [];
     let made = 0;
@@ -70,6 +73,7 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
       const all = here();
       todo.push(...(ids ? all.filter((p) => ids.includes(p.id)) : toMake(all)).map((p) => p.id));
       if (!todo.length) return tell({ status: 'needs_info', content: all.length ? allMade : empty, files: [] });
+      for (const p of all) if (todo.includes(p.id) && p.status === 'made' && p.files?.length) earlier.set(p.id, { files: p.files, note: p.note || '' });
       for (const id of todo) set(id, { status: 'queued', note: '' });
       await before;
       for (const id of todo) {
@@ -82,10 +86,11 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
         const job = await prepare(entry, { s, files: flattenFileTree(s.workspace.files || []), handle });
         if (!job.tasks) {
           needs += 1;
-          set(id, { status: 'needs', note: job.why });
+          back(id, { status: 'needs', note: job.why });
           lines.push(`${titleOf(entry)}: ${job.why}`);
           continue;
         }
+        await idle(); // the teacher may have asked something meanwhile
         set(id, { status: 'making' });
         const out = await runChatTurn({ text: `${job.tasks[0].label}.`, attachments: [], user, profile, onOpenCanvas, scheduled, confirmedPlan: { reply: '', tasks: job.tasks } });
         const own = out.files.filter((p) => !/KaTuro Backups\//.test(p));
@@ -94,10 +99,12 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
         if (res.ok) {
           made += 1;
           set(id, { status: 'made', files: own, at: Date.now(), note: res.note || '' });
+          earlier.delete(id);
+          onMade(id, own);
           lines.push(`${titleOf(entry)}: made${res.line || ''}.`);
         } else {
           const note = out.error || 'It could not be made. The chat says why.';
-          set(id, { status: 'failed', note });
+          back(id, { status: 'failed', note });
           lines.push(`${titleOf(entry)}: ${note}`);
           if (out.code === 'AI_UNAVAILABLE') break; // the next ones would fail too
         }
@@ -107,7 +114,7 @@ function listRun({ robot, what, list, update, titleOf, empty, allMade, later, pr
     } finally {
       running = false;
       before.then(release); // the next list also waits for the ones before this one
-      for (const id of todo) if (['queued', 'making'].includes(store()[list].find((p) => p.id === id)?.status)) set(id, { status: '' });
+      for (const id of todo) if (['queued', 'making'].includes(store()[list].find((p) => p.id === id)?.status)) back(id, { status: '' });
     }
   }
   // stop: the one being made is finished; the rest wait for the next Run now.
@@ -131,6 +138,11 @@ export const lessonPlanRun = listRun({
       note: noSlides ? 'The slides could not be made. Ask in the chat: "Make the slides for this lesson plan".' : '',
       line: noSlides ? ', but not its slides' : '',
     };
+  },
+  // Its tests are about this file from now on, also when the list goes on to the next week.
+  onMade(id, own) {
+    const path = own.find((p) => isUnder(p, LESSON_PLANS_DIR) && /\.docx$/i.test(p));
+    for (const t of store().testList) if (t.lesson === `plan:${id}`) store().updateTest(t.id, { lesson: path });
   },
 });
 

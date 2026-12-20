@@ -6,7 +6,7 @@ import { readDocument } from '../readers/index';
 import { detectClassRecord, recordClassOf, sectionByName } from './recordDetect';
 import { planRecord, readClassRecord, scoreColumns } from './recordSheet';
 import { currentTermOf } from './currentTerm';
-import { recordOf, columnOf } from '../teaching/testList';
+import { recordOf, columnOf, forRecord } from '../teaching/testList';
 import { newQuiz, QUIZ_FILE } from '../bubble/quiz';
 import { createDeskRequestHandler } from '../../link/deskRequests';
 
@@ -43,6 +43,8 @@ describe("a school's own class record", () => {
     expect(recordClassOf(PATH).section).toBe('DAO');
     const cls = { gradeLevel: 'Grade 10', section: 'TRONO', subject: 'Science' };
     for (const n of ['Grade 10 - Trono - Science.xlsx', 'Grade 9 DAO_SCIENCE.xlsx', 'Grade 10 DAO_MATH.xlsx', 'Class record.xlsx']) expect(sectionByName(`6. Score Sheets/${n}`, cls), n).toEqual(cls);
+    const rizal = { gradeLevel: 'Grade 7', section: 'Rizal', subject: 'Science' };
+    for (const n of ['Grade 7 Class Record Rizal Science', 'Grade 7 E-Class Record - Rizal - Science', 'Grade 7 Section Rizal Science 2026-2027', 'G7_Rizal_Q1_Science', 'Grade 7 Class Record Science']) expect(sectionByName(`6. Score Sheets/${n}.xlsx`, rizal), n).toEqual(rizal);
     expect(sectionByName('x', null)).toBeNull();
     expect(recordOf(PATH, parsed)).toMatchObject({ ready: true, learners: 4, note: expect.stringMatching(/"DAO".*"TRONO"/) });
   });
@@ -58,6 +60,18 @@ describe("a school's own class record", () => {
     expect(cols.slice(0, 2)).toEqual([{ id: 'TERM2!ww1', key: 'ww1', sheet: 'TERM2', name: 'Written Work 1', hps: 10, filled: 1 }, { id: 'TERM2!ww2', key: 'ww2', sheet: 'TERM2', name: 'Written Work 2', hps: 10, filled: 0 }]);
     expect(cols.filter((c) => c.sheet === 'TERM3').map((c) => c.name)).toEqual(['Written Work 1', 'Written Work 2', 'Written Work 3', 'Performance Task 1', 'Performance Task 2', 'Summative Test 1', 'Summative Test 2', 'Term Exam']);
     expect(columnOf({ columns: cols }, 'TERM3!ww1')).toEqual({ column: 'TERM3!ww1', columnLabel: 'Written Work 1', sheet: 'TERM3' });
+  });
+
+  it('a term whose sheet has no names yet is told; the terms with names can be chosen', async () => {
+    const parsed = await parse(await schoolRecord());
+    const t2 = parsed.sheets.find((s) => s.name === 'TERM2');
+    t2.rows = t2.rows.map((r, i) => (i >= 10 ? [] : r));
+    at('2026-11-10T02:00:00Z');
+    expect(readClassRecord(parsed).error).toMatch(/TERM2 has no names yet \(TERM1 has them\)/);
+    const rec = recordOf(PATH, parsed);
+    expect(rec).toMatchObject({ ready: true, learners: 4, askTerm: true, note: expect.stringMatching(/TERM2 has no names yet/) });
+    expect([...new Set(rec.columns.map((c) => c.sheet))]).toEqual(['TERM1', 'TERM3']);
+    expect(forRecord(rec, { id: 't' }, [rec]).column).toBe('');
   });
 
   it('a highest score typed ahead changes only for a test, and only while the column is empty', async () => {

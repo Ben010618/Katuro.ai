@@ -20,7 +20,7 @@ const partsText = (p) => [[p.mcItems, 'multiple choice'], [p.tfItems, 'true or f
   .filter(([n]) => n > 0).map(([n, t]) => `${n} ${t}`).join(', ') || 'none yet';
 
 /** One test of the Test Maker's list (a tap of +): for which section, then on which lesson plan. */
-export default function TestCard({ test, number, records, files, env, partsFor, open, onOpen, onRun }) {
+export default function TestCard({ test, number, records, files, env, partsFor, open, onOpen, onRun, running }) {
   const handle = useDeskStore((s) => s.workspace?.handle);
   const plans = useDeskStore((s) => s.lessonPlans);
   const classes = useDeskStore((s) => s.myClasses);
@@ -81,7 +81,7 @@ export default function TestCard({ test, number, records, files, env, partsFor, 
       {test.status === 'made' && (
         <span className="flex flex-wrap gap-1">
           {made.map(([p, label, Icon]) => <button key={p} type="button" className="kt-rules-ghost" title={p} onClick={() => show(p)}><Icon size={13} /> Open {label}</button>)}
-          <button type="button" className="kt-rules-ghost" title="The files made before stay" onClick={onRun}><RotateCcw size={13} /> Make again</button>
+          <button type="button" className="kt-rules-ghost" disabled={running} title={running ? 'Wait until the list is done' : 'The files made before stay'} onClick={onRun}><RotateCcw size={13} /> Make again</button>
         </span>
       )}
       {openError && <span className="text-[11.5px] kt-rules-warn" role="alert">{openError}</span>}

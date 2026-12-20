@@ -12,6 +12,7 @@ import { LESSON_PLANS_DIR, MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, is
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { folderClass, gradeIn, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { readRequest, weeksLabel } from '../teaching/requestWeeks.js';
+import { NUMBER_VERSION } from '../bubble/layout.js';
 import { agentById, robotFolder, robotFolderOf } from './roster.js';
 
 /** Where a robot saves: its own folder (shown in its rules; not a choice). */
@@ -517,11 +518,12 @@ export function classOfTest(quizPath, quiz = null, classes = []) {
 }
 
 /**
- * Where a test's scores go by default: its class's chosen score sheet (Test Encoder → Each class's score
- * sheet; one of targets when given), else record (the manifest's recordPath when it is a detected class
+ * Where a test's scores go by default: the class record and column it was made for (since 1.36: what its card and its code
+ * say), else its class's chosen score sheet (Test Encoder → Each class's score sheet; one of targets when given), else record (the manifest's recordPath when it is a detected class
  * record, or the record found by its cells), else ''.
  */
 export function testSheetOf({ quizPath = '', quiz = null, record = '', targets = null, classes = [], stored = {}, teaching } = {}) {
+  if (quiz?.layout === NUMBER_VERSION && quiz.recordPath && quiz.column && record === quiz.recordPath) return record;
   const cls = classOfTest(quizPath, quiz, classes);
   const sheet = cls?.id ? resolveRules('test-encoder', stored, { teaching }).sheets[cls.id] : '';
   return (sheet && (!targets || targets.includes(sheet)) ? sheet : '') || record || '';

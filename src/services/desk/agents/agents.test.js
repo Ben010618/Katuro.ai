@@ -148,6 +148,8 @@ describe('learner log', () => {
     ({ log } = withTestResult(log, { ...test1, id: 'OTHER', columnKey: 'ww4' }));
     expect(withoutColumn(log, 'ww3').tests.map((t) => t.id)).toEqual(['OTHER']);
     expect(withoutColumn(log, '').tests).toHaveLength(2);
+    for (const n of [1, 10]) ({ log } = withTestResult(log, { ...test1, id: `T${n}`, columnKey: `Term 1!ww${n}` }));
+    expect(withoutColumn(log, 'Term 1!ww1').tests.map((t) => t.id)).toEqual(['S7Q2WK', 'OTHER', 'T10'].map((x, i) => (i ? x : log.tests[0].id)));
   });
 });
 

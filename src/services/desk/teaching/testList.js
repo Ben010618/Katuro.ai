@@ -14,7 +14,7 @@ import { LESSON_PLANS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js'
 import { testName } from '../bubble/quiz.js';
 import { checkClassList, classNameOfRecord, readinessText } from '../records/classRecords.js';
 import { recordClassOf } from '../records/recordDetect.js';
-import { readClassRecord, scoreColumns } from '../records/recordSheet.js';
+import { readClassRecord, recordsByTerm, scoreColumns } from '../records/recordSheet.js';
 
 export const MAX_TESTS = 30;
 const PLAN = 'plan:';
@@ -32,18 +32,22 @@ export function nextTitle(cls, tests = [], paths = []) {
 
 /**
  * One class record as the list needs it; parsed = readDocument(...) of it, after detectClassRecord(s) read its class
- * → { path, name, cls, ready, why, note, learners (how many), columns (scoreColumns) }
+ * → { path, name, cls, ready, why, note, learners (how many), columns (scoreColumns),
+ *     askTerm (the current term has no names yet: the teacher chooses the column) }
  */
 export function recordOf(path, parsed) {
   const name = nameOf(path);
   const cls = recordClassOf(path);
-  const rec = parsed?.sheets?.length && !parsed.notWorkbook ? readClassRecord(parsed) : { error: 'I could not read this file (it may be open in Excel, locked or damaged).' };
+  const readable = Boolean(parsed?.sheets?.length) && !parsed.notWorkbook;
+  const current = readable ? readClassRecord(parsed) : { error: 'I could not read this file (it may be open in Excel, locked or damaged).' };
+  const rec = (current.error && readable && recordsByTerm(parsed).records[0]) || current;
   const why = rec.error ? `${name}: ${rec.error}` : rec.ready ? '' : readinessText(name, checkClassList(rec.learners), { max: 3 });
   return {
     path, name, why, ready: !why,
     cls: cls || { gradeLevel: '', section: classNameOfRecord(path), subject: '' },
     // The file's name and its own cells say two sections: told.
-    note: cls?.inside ? `The file's name says "${cls.section}", but inside the file the section is "${cls.inside}". The test uses "${cls.section}". Please correct the one that is wrong.` : '',
+    note: [current !== rec && current.error, cls?.inside && `The file's name says "${cls.section}", but inside the file the section is "${cls.inside}". The test uses "${cls.section}". Please correct the one that is wrong.`].filter(Boolean).join(' '),
+    askTerm: current !== rec,
     learners: (rec.learners || []).length,
     columns: why ? [] : scoreColumns(parsed),
   };
@@ -56,7 +60,7 @@ export const columnOf = (record, id) => {
 };
 
 /** The first Written Work column with no scores that no other test uses, in the current term, else a later one, else ''. used: columns (ids) of other tests. */
-const freeColumn = (record, used) => (record?.columns || []).find((c) => (c.sheet === record.columns[0].sheet || c.sheet.localeCompare(record.columns[0].sheet) > 0) && c.key.startsWith('ww') && !c.filled && !used.includes(c.id) && !used.includes(c.key))?.id || '';
+const freeColumn = (record, used) => (record?.askTerm ? [] : record?.columns || []).find((c) => (c.sheet === record.columns[0].sheet || c.sheet.localeCompare(record.columns[0].sheet) > 0) && c.key.startsWith('ww') && !c.filled && !used.includes(c.id) && !used.includes(c.key))?.id || '';
 
 /**
  * What + adds, or what another section changes: that class record, its next title and free column. The lesson plan

@@ -99,8 +99,11 @@ export function sectionByName(path, found) {
   if (!/^\d+$/.test(grade) || !found.section || !subject) return found;
   const name = String(path).split('/').pop().replace(/\.\w+$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const m = new RegExp(`^(?:grade|gr|g) ?${grade} (.+?) ${subject}( \\d{4}( \\d{4})?)?$`, 'i').exec(name);
-  const plain = (x) => text(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  return m && plain(m[1]) !== plain(found.section) ? { ...found, section: m[1], inside: found.section } : found;
+  // Words around the same section ("Class Record Rizal", "Rizal Q1"), or no section at all, change nothing.
+  const words = (x) => ` ${text(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const other = m && !words(m[1]).includes(words(found.section)) && words(m[1]).replace(/ /g, '') !== words(found.section).replace(/ /g, '')
+    && !/ (class|record|score|scores|sheet|section|grades?|quarter|q\d|term|term\d|final|copy|new|old|ecr|sy) /.test(words(m[1]));
+  return other ? { ...found, section: m[1], inside: found.section } : found;
 }
 
 /**

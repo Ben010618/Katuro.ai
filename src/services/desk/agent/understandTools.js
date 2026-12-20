@@ -95,17 +95,34 @@ export async function understandFile(path, ctx, { hint } = {}) {
   return promise;
 }
 
+/** A class record read by code, for a test's scores → { sheet, table, columns (each with its highest score cell) }, or null when it is another kind of file. */
+async function recordTable(parsed, quiz, sheet) {
+  const { readClassRecord, columnLabelOf } = await import('../records/recordSheet.js');
+  const rec = readClassRecord(parsed, { sheet });
+  if (rec.error) return null;
+  const learners = rec.learners.map((l) => ({
+    name: l.name, lrn: l.lrn, sex: l.sex,
+    values: Object.fromEntries(rec.columns.map((c) => [c.key, rec.scores[c.key][l.id] ?? null])),
+    cells: Object.fromEntries(rec.columns.map((c) => [c.key, { sheet: rec.sheet, cell: `${c.cell}${l.row}` }])),
+  }));
+  const columns = rec.columns.map((c) => ({
+    key: c.key, header: columnLabelOf(c), column: c.cell, meaning: 'score', component: c.component, item: c.n, ...(c.hps > 0 ? { max: c.hps } : {}),
+    ...(c.hpsCell ? { hps: { sheet: rec.sheet, cell: c.hpsCell, before: c.hps, after: quiz.items, filled: c.filled } } : {}),
+  }));
+  return { sheet: rec.sheet, table: { learners, columns }, columns };
+}
+
 /**
  * The learner table to work on. In a record with a sheet per term (the Class Record Template), only the
  * CURRENT TERM's sheet (Summary › Current Term) is offered, so scores never land on another term; when no
  * table was found on it, the teacher is asked (never another term's table). map = the file's docmap.
  */
-function pickTable(data, preferPurpose, map = null, sheet = '') {
+function pickTable(data, preferPurpose, map = null) {
   let tables = data.tables.filter((t) => t.learners.length);
-  const term = sheet || (map?.kind === 'xlsx' ? currentTermSheet(rowsFromCells(map.sheets, (c) => c?.text ?? c?.v ?? '')) : '');
+  const term = map?.kind === 'xlsx' ? currentTermSheet(rowsFromCells(map.sheets, (c) => c?.text ?? c?.v ?? '')) : '';
   if (term) {
     tables = tables.filter((t) => t.location?.sheet === term);
-    if (!tables.length) throw needsInfo(`I couldn't find ${term}'s learner table (${sheet ? "the term this test is for" : 'the current term'}). Check that ${term} shows the learners' names${sheet ? '' : ', or change the Current Term on the Summary sheet'}.`);
+    if (!tables.length) throw needsInfo(`I couldn't find ${term}'s learner table (the current term on the Summary sheet). Check that ${term} shows the learners' names, or change the Current Term.`);
   }
   if (!tables.length) return null;
   return tables.find((t) => t.purpose === preferPurpose) || [...tables].sort((a, b) => b.learners.length - a.learners.length)[0];
@@ -487,17 +504,23 @@ export const UNDERSTAND_TOOLS = {
       const copy = workingCopyPath(chosenPath);
       const targetPath = copy !== chosenPath && ctx.hasFile?.(copy) ? copy : chosenPath;
       report(`Reading the learner list in ${targetPath}…`);
-      const u = await understandFile(targetPath, ctx);
+      // A class record is read by code (no AI), on the test's own term; any other file by its layout.
+      const own = chosenPath === quiz.recordPath;
+      const rec = /\.(xlsx|xlsm)$/i.test(targetPath) ? await recordTable(await ctx.readParsed(targetPath), quiz, own ? quiz.recordSheet || '' : '') : null;
+      if (own && quiz.recordSheet && rec && rec.sheet !== quiz.recordSheet) throw needsInfo(`${targetPath.split('/').pop()} has no ${quiz.recordSheet} sheet any more, where the scores of ${quiz.title} go. Which file should they go to?`);
+      const u = rec ? { map: { kind: 'xlsx' }, editable: true } : await understandFile(targetPath, ctx);
       if (!u.editable) throw new Error(`${targetPath} can't be edited (it may be protected or read-only).`);
-      const table = pickTable(u.data, 'class_record', u.map, chosenPath === quiz.recordPath ? quiz.recordSheet : '');
+      const table = rec?.table || pickTable(u.data, 'class_record', u.map);
       if (!table) throw new Error(`I couldn't find a learner list in ${targetPath}.`);
       await requireReadyClassRecord(targetPath, ctx, table);
-      const columns = table.columns
+      const columns = rec?.columns || table.columns
         .filter((c) => c.meaning === 'score' || c.meaning === 'other')
         .map((c) => ({ key: c.key, header: c.header || '', column: String(c.column ?? ''), meaning: c.meaning, ...(c.component ? { component: c.component } : {}), ...(Number.isFinite(c.item) ? { item: c.item } : {}), ...(Number.isFinite(c.max) && c.max > 0 ? { max: c.max } : {}) }));
       if (!columns.length) throw new Error(`I couldn't find a score column in ${targetPath}.`);
-      const wanted = String(column || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-      const pre = wanted ? columns.find((c) => c.header.toLowerCase().replace(/[^a-z0-9]+/g, '') === wanted || c.column.toLowerCase() === wanted) : null;
+      const plain = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const wanted = plain(column);
+      const pre = wanted ? columns.find((c) => plain(c.header) === wanted || c.key === wanted || c.column.toLowerCase() === wanted)
+        : own && rec ? columns.find((c) => c.key === quiz.column) : null;
 
       // LRN first, then a clear name match; anyone else is a question for the teacher.
       const { matchLearners } = await import('../understand/transfer.js');

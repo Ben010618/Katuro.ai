@@ -11,11 +11,10 @@ const TERM_LABEL = /^current\s+term:?$/i;
 export const termSheetsIn = (names) => (names || []).filter((n) => /^term\s*\d$/i.test(String(n || '').trim()));
 
 /**
- * The CURRENT TERM (1, 2 or 3) in the first 8 rows of any sheet; a workbook that names none but has a sheet for
- * each term: the term of today (schoolCalendar.js). Else 0.
+ * The CURRENT TERM (1, 2 or 3) the workbook itself names, in the first 8 rows of any sheet, else 0.
  * parsed = { sheets: [{ name, rows: [[value…]] }] } (readDocument(...) of an .xlsx, or rows made from cells).
  */
-export function currentTermOf(parsed) {
+export function statedTermOf(parsed) {
   for (const sheet of parsed?.sheets || []) {
     for (const row of (sheet.rows || []).slice(0, 8)) {
       const i = (row || []).findIndex((v) => TERM_LABEL.test(String(v ?? '').trim()));
@@ -25,7 +24,16 @@ export function currentTermOf(parsed) {
       if ([1, 2, 3].includes(n)) return n;
     }
   }
-  if (termSheetsIn((parsed?.sheets || []).map((s) => s.name)).length < 2) return 0;
+  return 0;
+}
+
+/**
+ * The term scores go into: the workbook's own CURRENT TERM; one that names none but has a sheet for each term: the
+ * term of today (schoolCalendar.js). Else 0.
+ */
+export function currentTermOf(parsed) {
+  const stated = statedTermOf(parsed);
+  if (stated || termSheetsIn((parsed?.sheets || []).map((s) => s.name)).length < 2) return stated;
   const today = calendarPosition();
   return Number(today?.term) || Math.max(0, Number(today?.nextTerm) - 1) || 0; // between terms: the one that just ended
 }

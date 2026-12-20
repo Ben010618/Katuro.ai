@@ -84,6 +84,14 @@ describe('the lesson plan list', () => {
     expect(s().lessonPlans[0]).toMatchObject({ week: '10', status: 'made', note: expect.stringMatching(/slides could not be made/) });
   });
 
+  it('made again without success: the files made before stay', async () => {
+    runChatTurn.mockResolvedValue({ status: 'error', content: '', files: [], error: 'The AI is busy.' });
+    useDeskStore.setState({ lessonPlans: [{ ...plan('a', 8), status: 'made', files: ['old.docx'] }, plan('b', 10)] });
+    await lessonPlanRun.run({ ids: ['a', 'b'], user });
+    expect(s().lessonPlans[0]).toMatchObject({ status: 'made', files: ['old.docx'], note: expect.stringMatching(/Not made again: The AI is busy/) });
+    expect(s().lessonPlans[1].status).toBe('failed');
+  });
+
   it('only for a signed-in teacher in the KaTuro folder; one run at a time', async () => {
     expect((await lessonPlanRun.run({})).content).toMatch(/Sign in/);
     pretend();
@@ -150,6 +158,8 @@ describe('the test list', () => {
     expect((await tests).status).toBe('done');
     expect(runChatTurn.mock.calls[1][0].confirmedPlan.tasks[0].args.lessonPath).toBe('2. Lesson Plans/Science 10/Lesson Plan - Grade 10 - Science - Quarter 2 Week 8.docx');
     expect(s().testList[0]).toMatchObject({ status: 'made', files: [expect.stringContaining('Test BubbleSheets')] });
+    // It stays on that file when the list goes on to the next week.
+    expect(s().testList[0].lesson).toMatch(/Quarter 2 Week 8\.docx$/);
   });
 
   it('its lesson plan not made, or its score sheet gone: told, and no AI is asked', async () => {

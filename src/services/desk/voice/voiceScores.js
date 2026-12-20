@@ -242,6 +242,9 @@ export function buildScorePlan({ learners, column, kind, session, maxScore, abse
   const problems = [];
   if (!column) problems.push('Choose the column to fill.');
   if (!(Number.isFinite(maxScore) && maxScore > 0)) problems.push('Enter the highest possible score.');
+  // A test into a class record: the column's highest possible score must be the test's number of items.
+  const hps = column?.hps && column.hps.before !== column.hps.after ? column.hps : null;
+  if (hps?.filled && hps.before !== null) problems.push(`This column already has scores out of ${hps.before}, but the test has ${hps.after} items. Choose another column.`);
   if (session.issues.length) problems.push(`Answer the ${session.issues.length} open question(s) first.`);
   const entries = Object.entries(session.assignments).map(([i, a]) => ({ index: Number(i), ...a }));
   const bad = entries.filter((e) => scoreProblem(e.value, maxScore));
@@ -269,6 +272,10 @@ export function buildScorePlan({ learners, column, kind, session, maxScore, abse
     }
     edits.push(toEdit(loc, after, kind));
     changes.push(entry);
+  }
+  if (hps && changes.length) {
+    edits.push(toEdit(hps, hps.after, kind));
+    changes.push({ learner: 'Highest possible score', targetName: 'Highest possible score', column: column.header || column.key, location: locationLabel(hps), before: hps.before ?? '', after: hps.after, matchedBy: 'test', matchScore: 1 });
   }
   const scored = new Set(entries.map((e) => e.index));
   return {

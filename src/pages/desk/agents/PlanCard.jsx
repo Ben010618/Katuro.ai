@@ -54,7 +54,7 @@ function Competencies({ plan, found, onChange }) {
 }
 
 /** One lesson plan of the Lesson Plan Maker's list (a tap of +). */
-export default function PlanCard({ plan, number, library, templates, open, onOpen, onRun }) {
+export default function PlanCard({ plan, number, library, templates, open, onOpen, onRun, running }) {
   const { lib, files } = library;
   const classes = useDeskStore((s) => s.myClasses);
   const handle = useDeskStore((s) => s.workspace?.handle);
@@ -100,7 +100,7 @@ export default function PlanCard({ plan, number, library, templates, open, onOpe
             const slides = /\.pptx$/i.test(p);
             return <button key={p} type="button" className="kt-rules-ghost" title={p} onClick={() => show(p)}>{slides ? <Presentation size={13} /> : <FileText size={13} />} Open the {slides ? 'slides' : 'lesson plan'}</button>;
           })}
-          <button type="button" className="kt-rules-ghost" title="The files made before stay" onClick={onRun}><RotateCcw size={13} /> Make again</button>
+          <button type="button" className="kt-rules-ghost" disabled={running} title={running ? 'Wait until the list is done' : 'The files made before stay'} onClick={onRun}><RotateCcw size={13} /> Make again</button>
         </span>
       )}
       {openError && <span className="text-[11.5px] kt-rules-warn" role="alert">{openError}</span>}

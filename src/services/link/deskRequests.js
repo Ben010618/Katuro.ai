@@ -35,6 +35,7 @@
 import { readDocument } from '../desk/readers/index.js';
 import { applyEdits } from '../desk/docmap/index.js';
 import { readClassRecord, columnLabelOf, planRecord } from '../desk/records/recordSheet.js';
+import { statedTermOf, termSheetsIn } from '../desk/records/currentTerm.js';
 import { classNameOfRecord, parseClassRecordFileName } from '../desk/records/classRecords.js';
 import { detectClassRecords, recordClassOf, sameClass } from '../desk/records/recordDetect.js';
 import { QUIZ_FILE, CHECK_FILE, parseQuiz, newQuiz, claimQuizFolder, writeQuizFolder, testNameFor } from '../desk/bubble/quiz.js';
@@ -134,12 +135,14 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   // sheet: read that sheet (an undo, on the sheet its recording wrote); else the record's current term.
-  async function load(path, { sheet = '' } = {}) {
+  // asMade: a test made before 1.36 kept no term; its column was read on the stated term, else the first sheet.
+  async function load(path, { sheet = '', asMade = false } = {}) {
     const files = await recordFiles();
     const f = files.find((x) => x.path === path);
     if (!f) throw new RequestError('That class record is not in your 6. Score Sheets folder any more. Refresh the list.', 'NOT_FOUND');
     const bytes = await readFileBytes(handle, f.source);
-    const record = readClassRecord(await readDocument({ bytes, name: f.source.split('/').pop() }), sheet ? { sheet } : undefined);
+    const parsed = await readDocument({ bytes, name: f.source.split('/').pop() });
+    const record = readClassRecord(parsed, sheet ? { sheet } : asMade ? { term: statedTermOf(parsed) } : undefined);
     return { file: f, bytes, record };
   }
 
@@ -438,6 +441,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       recordPath: file.path,
       column: col?.key,
       columnLabel: col ? columnLabelOf(col) : null,
+      recordSheet: col && termSheetsIn([record.sheet]).length ? record.sheet : '',
     }, { now: new Date(now()) });
     if (!res.ok) throw new RequestError(res.problems.join(' '), 'INVALID');
     // Its name as on KaTuroDesk: "Grade 10 Dao - Quiz 1", the subject only when that section has several.
@@ -706,7 +710,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const wantedSheet = given ? given.sheet || '' : ownSheet;
     let loaded;
     try {
-      loaded = await load(target, { sheet: wantedSheet });
+      loaded = await load(target, { sheet: wantedSheet, asMade: !given && target === quiz.recordPath && Boolean(quiz.column) });
     } catch (err) {
       return { ...base, status: 'error', recordPath: target, message: err.message };
     }

@@ -57,7 +57,7 @@ export default function LessonPlanPanel({ agent, onStart }) {
           {!home && <p className="text-[12px] kt-rules-warn">Open your KaTuro folder first.</p>}
           {home && plans.length > 0 && (
             <ul className="kt-rule-list mb-2">
-              {plans.map((p, i) => <PlanCard key={p.id} plan={p} number={i + 1} library={library} templates={templates} open={open === p.id} onOpen={() => setOpen(open === p.id ? '' : p.id)} onRun={() => run([p.id])} />)}
+              {plans.map((p, i) => <PlanCard key={p.id} plan={p} number={i + 1} library={library} templates={templates} open={open === p.id} onOpen={() => setOpen(open === p.id ? '' : p.id)} onRun={() => run([p.id])} running={plans.some((x) => ['queued', 'making'].includes(x.status))} />)}
             </ul>
           )}
           {home && (plans.length < MAX_PLANS
