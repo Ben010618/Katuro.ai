@@ -157,7 +157,7 @@ function isRateLimited(err) {
   return (err?.status === 429 || err?.code === 'functions/resource-exhausted') && !isDailyLimitError(err) && !err?.quotaExhausted && !err?.ownKey;
 }
 
-async function proxyCall({ action, contents, json, maxTokens, temperature, isRetry, tier, onText }) {
+async function proxyCall({ action, contents, json, maxTokens, temperature, isRetry, tier, onText, onNote }) {
   const res = await callGeminiProxy({
     action,
     contents,
@@ -167,6 +167,7 @@ async function proxyCall({ action, contents, json, maxTokens, temperature, isRet
     region: DESK_REGION,
     ...(json ? { responseMimeType: 'application/json' } : {}),
     ...(isRetry ? { isRetry: true } : {}),
+    ...(typeof onNote === 'function' ? { onNote } : {}),
     ...(typeof onText === 'function' ? { stream: true, onChunk: (_delta, full) => onText(full) } : {}),
   });
   const text = typeof res === 'string' ? res : res?.text || '';
@@ -194,6 +195,7 @@ export async function callDeskLLM({
   kind = 'task', // 'plan' | 'task'
   tier, // 'fast' (flash-lite) | 'standard' | 'power' (Presentation Maker: the server's newest pro model, else standard); planner defaults to fast
   onText, // optional: receives the reply text as it streams in
+  onNote, // optional: told 'busy' when the model is slow or busy and another one is asked
 }) {
   const contents = buildContents({ system, history, prompt, parts });
   let action = kind === 'plan' || !taskActionSupported ? 'desk_agent_run' : 'desk_agent_task';
@@ -207,7 +209,7 @@ export async function callDeskLLM({
     try {
       const isRetry = (attempt > 0 || rateRetries > 0) && !lastRefused;
       lastRefused = false;
-      const { text, finishReason } = await proxyCall({ action, contents, json, maxTokens, temperature, isRetry, tier: effectiveTier, onText });
+      const { text, finishReason } = await proxyCall({ action, contents, json, maxTokens, temperature, isRetry, tier: effectiveTier, onText, onNote });
       if (!json) return text;
       try {
         return parseJsonReply(text);

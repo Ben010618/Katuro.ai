@@ -7,6 +7,8 @@
 import { runDeskAgentTurn } from '../../deskAgentAI.js';
 import { flattenFileTree } from '../../localFileSystem.js';
 import { searchFile, termPattern } from '../agent/fileSearch.js';
+import { MATERIALS_DIR } from '../katuroFolders.js';
+import { folderClass, gradeIn, gradeKey, subjectKey } from './learningAreas.js';
 import { className, lessonFor, addDays, weekday, mondayOf, gradeNo } from './teachingDay.js';
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -58,13 +60,34 @@ export function buildLessonTasks(job, settings, sourcePaths = []) {
   return tasks;
 }
 
-/** Up to three files of the class's materials folder that match the lesson's words. */
+// A class in a file's name, also as modules are named: "EDITED-SCI-10_Q2_Module15", "Math 7 LAS", "Grade 10 AP".
+const CLASS_IN_NAME = /(?:^|[^a-z])(math(?:ematics)?|sci(?:ence)?|eng(?:lish)?|fil(?:ipino)?|ap|araling panlipunan|esp|gmrc|tle|epp|mapeh)[\s_-]*(?:grade|g)?[\s_-]*(\d{1,2})(?!\d)/i;
+
+/**
+ * True when a file lying loose in Learning Materials may be for the class of `dir` (".../Science 10/Materials"): its
+ * name says that class, or no class at all. Another class's module is never taken.
+ */
+function looseFor(dir, path) {
+  const parts = dir.split('/');
+  const cls = folderClass(parts.at(-1).toLowerCase() === 'materials' ? parts.at(-2) : parts.at(-1)) || {};
+  const name = path.split('/').pop().replace(/\.[^.]+$/, '');
+  const [, subject = '', number = ''] = name.match(CLASS_IN_NAME) || [];
+  const grade = gradeKey(number) || gradeIn(name.replace(/[_-]+/g, ' '));
+  return (!grade || !cls.grade || grade === gradeKey(cls.grade)) && (!subject || !cls.subject || subjectKey(subject) === subjectKey(cls.subject));
+}
+
+/**
+ * Up to three files of the class's materials folder that match the lesson's words. With none there: the files lying
+ * loose in Learning Materials that are for this class (a teacher drops the modules in, without a folder per class).
+ */
 export async function pickMaterials(folder, item, workspace, readParsed) {
   const dir = String(folder || '').replace(/^\/+|\/+$/g, '').toLowerCase();
   if (!dir || !readParsed) return [];
-  const files = flattenFileTree(workspace?.files || [])
-    .filter((f) => f.path.toLowerCase().startsWith(`${dir}/`) && /\.(docx|pdf|pptx|txt|md)$/i.test(f.path))
-    .slice(0, 40);
+  const readable = flattenFileTree(workspace?.files || []).filter((f) => /\.(docx|pdf|pptx|txt|md)$/i.test(f.path));
+  const shared = MATERIALS_DIR.toLowerCase();
+  const own = readable.filter((f) => f.path.toLowerCase().startsWith(`${dir}/`));
+  const files = (own.length || !dir.startsWith(`${shared}/`) ? own
+    : readable.filter((f) => f.path.toLowerCase().startsWith(`${shared}/`) && !f.path.slice(shared.length + 1).includes('/') && looseFor(dir, f.path))).slice(0, 40);
   const words = [...new Set(String(`${item.text} ${item.domain || ''}`).toLowerCase().match(/[a-zñ]{5,}/g) || [])].filter((w) => !STOP.has(w)).slice(0, 8);
   if (!words.length) return [];
   const patterns = words.map(termPattern);

@@ -53,7 +53,7 @@ export function rosterNames(parsed) {
   return out;
 }
 
-/** → { isList: a class list, class record or anything with learners' LRNs, names: ["Dela Cruz, Juan", …] (to mask) } */
+/** → { isList: a class list, class record or anything with learners' LRNs, sure: not from the look of its names alone, names: ["Dela Cruz, Juan", …] (to mask) } */
 export function learnersInFile(parsed, name = '') {
   const tables = [...(parsed?.tables || []).map((t) => (Array.isArray(t) ? t : t?.rows || [])), ...(parsed?.sheets || []).map((s) => s?.rows || [])];
   const lines = [...tables.flat().flatMap((r) => (Array.isArray(r) ? r : [])), ...String(parsed?.text || '').split(/\n+/)].map(clean).filter(Boolean);
@@ -68,7 +68,9 @@ export function learnersInFile(parsed, name = '') {
   about.forEach((n) => names.add(n));
   const told = about.length >= 2 || (remarks.length >= 3 && remarks.length * 2 >= lines.length);
   const plain = lines.filter((l) => PLAIN_NAME.test(l)).length;
-  const isList = Boolean(rosters.length || told || names.size >= 5 || (plain >= 3 && plain * 2 >= lines.length) || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
+  // Sure signs of a class: an LRN, a table of learners, remarks about them, a class record, or its title.
+  const sure = Boolean(rosters.length || told || lines.some((l) => LRN.test(l)) || classRecordOfParsed(parsed)
     || TITLE.test(name.replace(/_+/g, ' ')) || TITLE.test(lines.slice(0, 12).join('\n')));
-  return { isList, names: [...names] };
+  const isList = Boolean(sure || names.size >= 5 || (plain >= 3 && plain * 2 >= lines.length));
+  return { isList, sure, names: [...names] };
 }

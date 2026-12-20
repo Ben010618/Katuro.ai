@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createBrain, detectService, toOpenAI, toClaude, toGemini, readReply, readModels, suggestModel, geminiThinking } = require('../electron/customBrain.cjs');
+const { createBrain, detectService, toOpenAI, toClaude, toGemini, readReply, readModels, suggestModel, backupModel, geminiThinking } = require('../electron/customBrain.cjs');
 
 const img = { inlineData: { mimeType: 'image/jpeg', data: 'AAAA' } };
 const pdf = { inlineData: { mimeType: 'application/pdf', data: 'BBBB' } };
@@ -211,5 +211,65 @@ describe('a faster answer from the teacher\'s Gemini key', () => {
     expect(geminiThinking('gemini-flash-latest', 'low')).toEqual({ thinkingLevel: 'low' });
     expect(geminiThinking('Gemini-3-Pro', 'medium')).toEqual({ thinkingLevel: 'high' });
     expect(geminiThinking('gpt-5', 'low')).toBeNull();
+  });
+});
+
+describe('a busy or slow Gemini model', () => {
+  const hi = { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }], thinking: 'low' };
+  const models = { models: ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite', 'gemini-3.9-flash-preview', 'gemini-3-pro'].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ['generateContent'] })) };
+  const stream = (text) => ({ ok: true, status: 200, body: (async function* body() { yield new TextEncoder().encode(`data: {"candidates":[{"content":{"parts":[{"text":"${text}"}]},"finishReason":"STOP"}]}\n\n`); })() });
+  /** main: what the chosen model does. */
+  const withModels = (main, list = models) => {
+    const rows = [];
+    const f = fakeBrain(async (url, init) => {
+      if (/\/models\?/.test(url)) return { ok: true, status: 200, json: async () => list };
+      return /3\.8-flash:/.test(url) ? main(init) : stream('From another model');
+    });
+    f.brain.save({ provider: 'gemini', model: 'gemini-3.8-flash', key: 'AIzaxxxxxxxxxxxxxxxxxxxxxxxx' });
+    return { ...f, rows, asked: () => f.fetch.mock.calls.map(([u]) => String(u).match(/models\/([^:?]+):/)?.[1]).filter(Boolean) };
+  };
+  const never = (init) => new Promise((_, no) => { init.signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))); });
+
+  it('chooses a finished Flash: Flash-Lite for a chat answer, the newest Flash for a document', () => {
+    const ids = models.models.map((m) => m.name.slice(7));
+    expect(backupModel(ids, 'gemini-3.8-flash', true)).toBe('gemini-3.5-flash-lite');
+    expect(backupModel(ids, 'gemini-3.8-flash', false)).toBe('gemini-3.7-flash');
+    expect(backupModel(['gemini-3.8-flash', 'gemini-3-pro'], 'gemini-3.8-flash', true)).toBe('');
+  });
+
+  it('busy: another model of the same key answers at once, the teacher is told, and the next question does not wait for it', async () => {
+    const f = withModels(async () => ({ ok: false, status: 503, json: async () => ({ error: { message: 'overloaded' } }) }));
+    const note = vi.fn();
+    expect((await f.brain.call({ ...hi, firstWordMs: 12000 }, () => {}, note)).text).toBe('From another model');
+    expect(note).toHaveBeenCalledWith('busy');
+    await f.brain.call({ ...hi, firstWordMs: 12000 }, () => {}, note);
+    expect(f.asked()).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+  });
+
+  it('no word in time: another model answers; with no other model it is waited for', async () => {
+    const f = withModels(never);
+    expect((await f.brain.call({ ...hi, firstWordMs: 20 }, () => {}, () => {})).text).toBe('From another model');
+    const late = withModels(async () => { await new Promise((r) => setTimeout(r, 80)); return stream('Late but whole'); }, { models: models.models.slice(0, 1) });
+    expect((await late.brain.call({ ...hi, firstWordMs: 20 }, () => {}, () => {})).text).toBe('Late but whole');
+    expect(late.asked()).toEqual(['gemini-3.8-flash']);
+  });
+
+  it('a wrong key is told at once; a document is not hurried', async () => {
+    const bad = withModels(async () => ({ ok: false, status: 401, json: async () => ({}) }));
+    await expect(bad.brain.call(hi, () => {})).rejects.toThrow(/not accepted/);
+    expect(bad.asked()).toEqual(['gemini-3.8-flash']);
+    const doc = withModels(async () => { await new Promise((r) => setTimeout(r, 60)); return stream('A long document'); });
+    expect((await doc.brain.call(hi, () => {})).text).toBe('A long document');
+  });
+
+  it('the time record has times and sizes, never a word or the key', async () => {
+    const rows = [];
+    let file = null;
+    const brain = createBrain({ fetch: async () => stream('Private answer'), read: () => file, write: (o) => { file = o; }, remove: () => {}, canEncrypt: () => true, encrypt: (x) => x, decrypt: (x) => x, log: (r) => rows.push(r) });
+    brain.save({ provider: 'gemini', model: 'gemini-3.8-flash', key: 'AIzaSecret' });
+    await brain.call({ contents: [{ role: 'user', parts: [{ text: 'About Juan Dela Cruz' }] }] }, () => {});
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ model: 'gemini-3.8-flash', ok: true, got: 14 });
+    expect(JSON.stringify(rows)).not.toMatch(/Juan|Private|Secret/);
   });
 });

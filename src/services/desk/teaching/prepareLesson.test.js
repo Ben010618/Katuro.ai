@@ -91,3 +91,14 @@ describe('bubble messages', () => {
     expect(bubbleReply('x'.repeat(600))).toMatch(/the full answer is in KaTuroDesk\)$/);
   });
 });
+
+describe('modules lying loose in Learning Materials', () => {
+  const dir = '1. Learning Materials/Learning Materials';
+  const files = ['EDITED-SCI-10_Q2_Module15_Mirror-Equation.pdf', 'EDITED-SCI-9_Q2_Module1_Mirrors.pdf', 'Math 10 mirrors.pdf', 'Mirrors and lenses notes.docx', 'Science 8/Materials/Mirrors.pdf'].map((n) => ({ name: n.split('/').pop(), path: `${dir}/${n}`, kind: 'file' }));
+  const read = async () => ({ kind: 'text', text: 'Properties of mirrors and lenses' });
+  const pick = (folder, list = files) => pickMaterials(folder, { text: 'properties of mirrors and lenses' }, { files: list }, read).then((xs) => xs.map((p) => p.slice(dir.length + 1)).sort());
+  it('are used for their own class when it has no folder of its own; another class\'s never', async () => {
+    expect(await pick(`${dir}/Science 10/Materials`)).toEqual(['EDITED-SCI-10_Q2_Module15_Mirror-Equation.pdf', 'Mirrors and lenses notes.docx']);
+    expect(await pick(`${dir}/Science 8/Materials`)).toEqual(['Science 8/Materials/Mirrors.pdf']);
+  });
+});

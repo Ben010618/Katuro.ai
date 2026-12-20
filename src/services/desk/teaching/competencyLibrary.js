@@ -16,6 +16,7 @@
  * never sees dot files):
  *   { kind, version, note?, files: { [path]: { mtime, size, readId, status, how, unclear, missing?, warnings?, error?, entries: [entry] } } }
  *   readId: this reading of the file. status: 'review' (read, not confirmed) | 'confirmed' | 'failed'
+ *   reader: the READER that read it (a refused one is read again by a newer one)
  *   retry, tries, retryAt: a failed one the AI is asked about again (backoff.js); part: what it already copied
  *   missing: the terms and weeks the file names and nothing was read for; warnings: the reader's (a page it could not open)
  *   note: something the teacher must know (the library file was damaged)
@@ -31,12 +32,15 @@ import { MAX_TRIES, isDue, retryAfter } from '../backoff.js';
 import { learnersInFile } from '../records/learnerList.js';
 import { readBudgetMatrix } from './budgetMatrix.js';
 import { missingFrom, readBudgetOfWork, readCodedGuide, readNumberedGuide, readValuesGuide } from './budgetOfWork.js';
+import { readCodeColumnGuide } from './codeColumnGuide.js';
 import { subjectKey, subjectIn, gradeKey, gradeIn, gradeLabel, periodsIn, weeksIn } from './learningAreas.js';
 
 export const LIBRARY_FILE = `${COMPETENCY_DIR}/.katuro-competencies.json`;
 /** A copy of a library file that could not be read (hidden too). */
 export const DAMAGED_FILE = `${COMPETENCY_DIR}/.katuro-competencies-damaged.json`;
 const KIND = 'katuro-competencies';
+// Raised when KaTuroDesk learns to read more guides: one it could not read before is then tried once more by itself.
+const READER = 2;
 const READABLE = /\.(docx|xlsx|xlsm|xls|csv|tsv|pdf|txt|md)$/i;
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -199,7 +203,9 @@ export function readCompetencies(parsed, name = '') {
   // A whole term not read means the layout was not understood: the AI copies it instead of a part of it.
   const whole = budget && !/(?:^|, | and )Term \d/.test(missingFrom(lines, budget)) ? budget : null;
   if (!whole) seen.unclear = 0;
-  const official = whole || (pages && !budget && (readCodedGuide(pages)?.map((e) => ({ ...base, weeks: [], ...told(readCode(e.code)), ...e })) || readNumberedGuide(pages, base)));
+  // A guide whose codes have their own column says its place in each code: only those that do are placed by it.
+  const coded = pages && !budget && (readCodeColumnGuide(pages, seen) || readCodedGuide(pages));
+  const official = whole || (pages && !budget && (coded?.map((e) => ({ ...base, weeks: [], ...told(readCode(e.code)), ...e })) || readNumberedGuide(pages, base)));
   if (official) return done(official.map((e) => (!e.code && codesIn(e.text).length === 1 ? { ...e, code: codesIn(e.text)[0], text: withoutCode(e.text, codesIn(e.text)[0]) } : e)), seen.unclear);
   const tables = [
     ...(parsed?.tables || []).map((t) => readTable(Array.isArray(t) ? t : t?.rows || [], base)),
@@ -345,7 +351,9 @@ async function readGuide({ path, readParsed, llm, masker, before, asked }) {
     if (byCode.entries.length) return { status: 'review', how: 'code', unclear: byCode.unclear, ...told(byCode.missing), entries: byCode.entries };
     if (parsed?.needsVision || clean(parsed?.text).length < 40) return { status: 'failed', error: 'It has no text to read (a scan or pictures). Use the Word, Excel or text PDF version.' };
     const learners = learnersInFile(parsed, name);
-    if (learners.isList) return { status: 'failed', error: "It looks like a class list or class record (it has learners' names or LRNs, or lines that look like remarks about learners), so it was not sent to the AI. Keep only curriculum guides and Budgets of Work here." };
+    // A guide full of competency codes names the authors of its textbooks ("Rabago, Lilia"): they are no class list.
+    const guide = !learners.sure && GUIDE_WORDS.test(parsed.text) && codesIn(parsed.text).filter(readCode).length >= 10;
+    if (learners.isList && !guide) return { status: 'failed', error: "It looks like a class list or class record (it has learners' names or LRNs, or lines that look like remarks about learners), so it was not sent to the AI. Keep only curriculum guides and Budgets of Work here." };
     if (!GUIDE_WORDS.test(parsed.text) && !codesIn(parsed.text).length) return { status: 'failed', error: 'This does not look like a curriculum guide or Budget of Work, so it was not sent to the AI. Keep only those here.' };
     if (!llm) return { status: 'failed', retry: true, error: 'It has no table or codes KaTuroDesk can read by itself, and the AI is not available now.' };
     masker.addNames(learners.names);
@@ -374,10 +382,11 @@ export async function syncLibrary({ io, files = [], readParsed, llm = null, mask
     const rec = lib.files[f.path];
     const same = sameFile(rec, f);
     const asked = f.path === force;
-    if (!asked && same && !(rec.retry && (rec.tries ? rec.retryAt && isDue(rec.retryAt) : llm))) continue;
+    const refused = rec?.status === 'failed' && !rec.retry && (rec.reader || 1) < READER;
+    if (!asked && same && !refused && !(rec.retry && (rec.tries ? rec.retryAt && isDue(rec.retryAt) : llm))) continue;
     onRead(f.path);
     const out = await readGuide({ path: f.path, readParsed, llm, masker, before: same ? rec : null, asked });
-    const made = { mtime: f.lastModified || 0, size: f.size || 0, readId: newReadId(), ...out, entries: (out.entries || []).map((e, i) => ({ id: `c${i + 1}`, ...e })) };
+    const made = { mtime: f.lastModified || 0, size: f.size || 0, readId: newReadId(), reader: READER, ...out, entries: (out.entries || []).map((e, i) => ({ id: `c${i + 1}`, ...e })) };
     read.push(f.path);
     lib = await updateLibrary(io, (now) => {
       const there = now.files[f.path];

@@ -259,7 +259,22 @@ function problemText(status, data) {
 }
 
 /**
- * deps: { fetch, read(): object|null, write(obj), remove(), encrypt(str) → base64, decrypt(base64) → str, canEncrypt() }
+ * Another Gemini model of the same key, for when the chosen one is busy or slow: the newest finished Flash that is not
+ * it, a Flash-Lite first for quick chat answers (fewer people wait for it). '' when there is none.
+ */
+function backupModel(models, current, quick) {
+  const ver = (id) => Number((id.match(/(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const all = models.filter((m) => m !== current && /^gemini-\d+(?:\.\d+)?-flash(?:-lite)?$/.test(m)).sort((a, b) => ver(b) - ver(a));
+  const lite = all.filter((m) => /lite$/.test(m));
+  const full = all.filter((m) => !/lite$/.test(m));
+  return (quick ? [...lite, ...full] : [...full, ...lite])[0] || '';
+}
+
+const BUSY = new Set([0, 429, 500, 502, 503, 504]);
+const BENCH_MS = 3 * 60 * 1000;
+
+/**
+ * deps: { log?(row) (how long a request took), fetch, read(): object|null, write(obj), remove(), encrypt(str) → base64, decrypt(base64) → str, canEncrypt() }
  */
 function createBrain(deps) {
   const { fetch } = deps;
@@ -273,19 +288,21 @@ function createBrain(deps) {
     try { return deps.decrypt(c.keyEnc); } catch { return ''; }
   };
 
-  async function send(url, init, onText) {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  // stop: an AbortSignal that gives the request up before its full time.
+  async function send(url, init, onText, stop) {
+    const late = AbortSignal.timeout(TIMEOUT_MS);
+    const res = await fetch(url, { ...init, signal: stop ? AbortSignal.any([late, stop]) : late });
     if (onText && res.ok && res.body) return { ok: true, status: res.status, data: await readGeminiStream(res.body, onText) };
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     return { ok: res.ok, status: res.status, data };
   }
 
-  async function post(cfg, key, req, onText) {
+  async function post(cfg, key, req, onText, stop) {
     // Only Gemini streams here; the other services answer whole (shown at once).
     const streaming = typeof onText === 'function' && cfg.provider === 'gemini';
     let r = buildRequest(cfg, key, { ...req, stream: streaming });
-    const go = (b) => send(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...r.headers }, body: JSON.stringify(b) }, streaming ? onText : null);
+    const go = (b) => send(r.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...r.headers }, body: JSON.stringify(b) }, streaming ? onText : null, stop);
     let res = await go(r.body);
     // Some models refuse a set temperature, JSON mode or the token field: try once without it.
     if (res.status === 400) {
@@ -309,6 +326,62 @@ function createBrain(deps) {
       throw e;
     }
     return readReply(cfg.provider, res.data);
+  }
+
+  let backups = { key: '', models: null }; // the key's models, asked once
+  const backupFor = async (c, key, quick) => {
+    if (backups.key !== key || !backups.models) {
+      const res = await send(`${GEMINI_URL}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } }).catch(() => null);
+      if (!res?.ok) return '';
+      backups = { key, models: readModels('gemini', res.data) };
+    }
+    return backupModel(backups.models, c.model, quick);
+  };
+  let benched = { model: '', until: 0 }; // the chosen model was busy just now: the next questions do not wait for it again
+
+  /**
+   * A Gemini request that does not wait on a busy model: when the chosen one is busy, its connection drops, or (a chat
+   * answer, req.firstWordMs) no word came in that time, another model of the same key answers. onNote('busy') says so.
+   */
+  async function askGemini(c, key, req, onText, onNote, said) {
+    const quick = Boolean(req.firstWordMs);
+    const other = async () => {
+      const model = await backupFor(c, key, quick);
+      if (!model) return null;
+      try { onNote?.('busy'); } catch { /* the view only */ }
+      said.model = model;
+      return post({ ...c, model }, key, req, onText);
+    };
+    if (benched.model === c.model && Date.now() < benched.until) {
+      const out = await other().catch(() => null);
+      if (out) return out;
+      said.model = c.model;
+    }
+    const stop = new AbortController();
+    let started = false;
+    let slow = false;
+    const timer = quick && onText ? setTimeout(async () => {
+      // Given up only when there is another model to ask.
+      if (!started && await backupFor(c, key, quick).catch(() => '') && !started) { slow = true; stop.abort(); }
+    }, req.firstWordMs) : null;
+    try {
+      const out = await post(c, key, req, onText && ((t) => { started = true; onText(t); }), stop.signal);
+      benched = { model: '', until: 0 };
+      return out;
+    } catch (err) {
+      const status = Number(err?.status) || 0;
+      const timedOut = !slow && err?.name === 'TimeoutError';
+      if (started || timedOut || (!slow && !BUSY.has(status))) throw err;
+      benched = { model: c.model, until: Date.now() + BENCH_MS };
+      const out = await other().catch(() => null);
+      if (out) return out;
+      said.model = c.model;
+      // The other one failed too: the chosen one once more, with all the time it needs.
+      if (slow) return post(c, key, req, onText);
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   return {
@@ -370,12 +443,25 @@ function createBrain(deps) {
 
     /** One KaTuroDesk request through the teacher's key → { text, finishReason } */
     /** onText(fullTextSoFar) when given: the answer as it is written (Gemini). */
-    async call(req = {}, onText) {
+    async call(req = {}, onText, onNote) {
       const c = config();
       if (!c.enabled || !c.provider) throw new Error('Your own AI key is off.');
       const key = keyOf(c);
       if (!key && !(c.provider === 'openai' && c.baseUrl && c.baseUrl !== OPENAI_URL)) throw new Error('No key is saved.');
-      return post(c, key, req, onText);
+      // How long it took, for finding what is slow: times, sizes and the model only, never a word of it.
+      const at = Date.now();
+      const said = { model: c.model };
+      let first = 0;
+      const watch = onText && ((t) => { first ||= Date.now() - at; onText(t); });
+      const log = (more) => { try { deps.log?.({ at: new Date(at).toISOString(), model: said.model, ...(said.model === c.model ? {} : { insteadOf: c.model }), quick: Boolean(req.firstWordMs), thinking: req.thinking || '', firstMs: first, ms: Date.now() - at, sent: JSON.stringify(req.contents || '').length, ...more }); } catch { /* never in the way */ } };
+      try {
+        const out = c.provider === 'gemini' ? await askGemini(c, key, req, watch, onNote, said) : await post(c, key, req, watch);
+        log({ ok: true, got: out.text.length });
+        return out;
+      } catch (err) {
+        log({ ok: false, status: Number(err?.status) || 0 });
+        throw err;
+      }
     },
 
     /** A tiny request to prove the key and model work. */
@@ -402,6 +488,12 @@ function registerBrainIpc({ ipcMain, file, isAllowed }) {
     canEncrypt: () => { try { return safeStorage.isEncryptionAvailable(); } catch { return false; } },
     encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (b64) => safeStorage.decryptString(Buffer.from(b64, 'base64')),
+    log: (row) => {
+      const path = require('path').join(require('path').dirname(file()), 'ai-times.json');
+      let rows = [];
+      try { rows = JSON.parse(fs.readFileSync(path, 'utf8')); } catch { /* the first one */ }
+      fs.writeFileSync(path, JSON.stringify([...(Array.isArray(rows) ? rows : []), row].slice(-200), null, 1));
+    },
   });
   const handle = (channel, fn) => ipcMain.handle(channel, async (e, arg) => {
     if (!isAllowed(e)) return { error: 'Not allowed.' };
@@ -423,7 +515,7 @@ function registerBrainIpc({ ipcMain, file, isAllowed }) {
     if (!isAllowed(e)) return { error: 'Not allowed.' };
     const { id, ...req } = arg || {};
     try {
-      return await brain.call(req, (text) => { if (!e.sender.isDestroyed()) e.sender.send('brain:text', { id, text }); });
+      return await brain.call(req, (text) => { if (!e.sender.isDestroyed()) e.sender.send('brain:text', { id, text }); }, (note) => { if (!e.sender.isDestroyed()) e.sender.send('brain:text', { id, note }); });
     } catch (err) {
       return { error: String(err?.message || err), status: err?.status || 0, unsupported: Boolean(err?.unsupported) };
     }
@@ -431,4 +523,4 @@ function registerBrainIpc({ ipcMain, file, isAllowed }) {
   return brain;
 }
 
-module.exports = { registerBrainIpc, createBrain, detectService, toOpenAI, toClaude, toGemini, geminiThinking, readGeminiStream, readReply, readModels, suggestModel, buildRequest, mergeTurns, problemText, PROVIDERS };
+module.exports = { registerBrainIpc, createBrain, detectService, toOpenAI, toClaude, toGemini, geminiThinking, readGeminiStream, readReply, readModels, suggestModel, backupModel, buildRequest, mergeTurns, problemText, PROVIDERS };

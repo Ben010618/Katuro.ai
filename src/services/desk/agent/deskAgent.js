@@ -40,9 +40,10 @@ import { getPersona, timeOfDay } from '../personas.js';
 import { formKnowledgeFor, talksAboutGrades } from '../knowledge/schoolForms.js';
 import { gradingRulesBrief } from '../knowledge/gradingRules.js';
 import { needsInfo } from './needsInfo.js';
+import { NEEDS_PLAN, PLAIN_RULE, answerOf, isPlainQuestion, shownSoFar } from './plainQuestion.js';
 import { firstMissingDetails, classInText, LESSON_DOCS } from './requiredDetails.js';
 import { calendarContext, calendarFacts } from '../knowledge/schoolCalendar.js';
-import { loadRuleCards, ruleCardsText } from '../knowledge/ruleCards.js';
+import { ruleCardsNow, ruleCardsText } from '../knowledge/ruleCards.js';
 import { teacherInfo, signatoryList, teacherFactsForAI } from '../../teacherInfo.js';
 import { GROUNDING_RULES } from './grounding.js';
 import { defaultOutputFolder, isClassRecordPath, isKaturoHome, parseClassRecordFileName } from '../records/classRecords.js';
@@ -497,8 +498,29 @@ export async function runDeskAgentTurn({
     reply = fast.reply;
     ({ tasks, problems } = sanitizePlan({ tasks: fast.tasks }, flat, attachedPaths, resolve));
   } else try {
+    const onNote = () => emit({ steps: steps.map((s) => (s.id === 'plan' ? { ...s, label: 'Google is busy, so another Gemini model is answering' } : s)) });
+    // A general question: a short request, answered word by word. One that needs the teacher's files after all is planned.
+    if (isPlainQuestion(prompt, { attachedPaths, asked: lastReplyAsked(history) })) {
+      askedAi = true;
+      const answer = await masker.guard(callDeskLLM)({
+        kind: 'plan',
+        system: [persona, PLAIN_RULE, voice ? VOICE_RULE : '', `Today is ${today.toDateString()}.`, teacher.facts].filter(Boolean).join('\n\n'),
+        history: history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+        prompt: [plannerKnowledge(prompt, history, ctx.schoolYear, today, ruleCards ?? ruleCardsNow()), `Teacher's message: ${prompt}`].filter(Boolean).join('\n\n'),
+        maxTokens: 6000,
+        temperature: 0.4,
+        onNote,
+        onText: (full) => {
+          const shown = cleanReply(shownSoFar(full));
+          if (shown) emit({ reply: shown });
+        },
+      }).catch((err) => { if (err instanceof AIUnavailableError) throw err; return ''; });
+      if (answer && !answer.includes(NEEDS_PLAN)) reply = cleanReply(answerOf(answer));
+    }
+    if (reply) tasks = [];
+    else {
     const fileIndex = buildFileIndex(tree, { attachedPaths, activePath, describe: folderIndex ? (p) => folderIndex.describe(p) : undefined });
-    const cards = ruleCards ?? await loadRuleCards();
+    const cards = ruleCards ?? ruleCardsNow();
     askedAi = true;
     const plan = await masker.guard(callDeskLLM)({
       kind: 'plan',
@@ -520,6 +542,7 @@ export async function runDeskAgentTurn({
       // A general question is answered in full inside "reply" (e.g. "your best use cases").
       maxTokens: 8000,
       temperature: 0.2,
+      onNote,
       // Show the planner's reply word by word while the rest of the plan streams in.
       onText: (full) => {
         streamed = full;
@@ -532,6 +555,7 @@ export async function runDeskAgentTurn({
     ({ tasks, problems, used } = sanitizePlan(plan, flat, attachedPaths, resolve));
     if (used.length) reply = [reply, `Using the file${used.length > 1 ? 's' : ''}: ${used.join('; ')}.`].filter(Boolean).join('\n\n');
     check = readPlanCheck(plan);
+    }
   } catch (err) {
     // The plan JSON could not be read, but the answer text arrived: show the answer
     // (no tasks are run from a plan we could not read).

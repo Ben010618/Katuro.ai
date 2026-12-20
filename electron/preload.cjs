@@ -4,7 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 const streamWatchers = new Map();
 const streamText = (_, m) => {
   const watch = streamWatchers.get(m?.id);
-  if (watch) watch(m.text);
+  if (!watch) return;
+  if (m.note) watch.onNote?.(m.note); else watch.onText?.(m.text);
 };
 
 contextBridge.exposeInMainWorld('katuroDeskApi', {
@@ -138,10 +139,10 @@ contextBridge.exposeInMainWorld('katuroDeskApi', {
     models: (input) => ipcRenderer.invoke('brain:models', input),
     test: () => ipcRenderer.invoke('brain:test'),
     call: (req) => ipcRenderer.invoke('brain:call', req),
-    /** The same as call, with onText(fullTextSoFar) as the answer is written. */
-    callStream: async (req, onText) => {
+    /** The same as call, with onText(fullTextSoFar) as the answer is written; onNote('busy') when another model is asked. */
+    callStream: async (req, onText, onNote) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      streamWatchers.set(id, onText);
+      streamWatchers.set(id, { onText, onNote });
       if (streamWatchers.size === 1) ipcRenderer.on('brain:text', streamText);
       try {
         return await ipcRenderer.invoke('brain:stream', { ...req, id });

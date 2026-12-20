@@ -57,6 +57,20 @@ export function ruleCardsText(text, cards = []) {
 let cache = { at: 0, cards: [] };
 const CACHE_MS = 10 * 60 * 1000;
 
+const KEPT = 'katuro-desk-rule-cards';
+const kept = () => { try { const c = JSON.parse(localStorage.getItem(KEPT)); return Array.isArray(c) ? c : null; } catch { return null; } };
+let asking = null;
+
+/**
+ * The rule cards for a request, at once: the ones this computer has (from the last time they were read), while newer
+ * ones are read in the background. No question waits for the internet.
+ */
+export function ruleCardsNow() {
+  if (!cache.at && !cache.cards.length) cache.cards = kept() || [];
+  if (Date.now() - cache.at >= CACHE_MS) asking ||= loadRuleCards().catch(() => {}).finally(() => { asking = null; });
+  return cache.cards;
+}
+
 /** Rule cards from Firestore (cached 10 minutes). Never throws: no cards on any error. */
 export async function loadRuleCards({ force = false } = {}) {
   if (!force && import.meta.env?.MODE === 'test') return cache.cards; // unit tests pass cards in directly
@@ -64,13 +78,13 @@ export async function loadRuleCards({ force = false } = {}) {
   try {
     const { doc, getDoc } = await import('firebase/firestore');
     const { db } = await import('../../../firebase');
-    // A slow network must not hold up the teacher's request: give up after 2.5 s.
     const snap = await Promise.race([
       getDoc(doc(db, 'adminConfig', 'deskKnowledge')),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 2500)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 15000)),
     ]);
     const cards = snap.exists() && Array.isArray(snap.data().cards) ? snap.data().cards : [];
     cache = { at: Date.now(), cards };
+    try { localStorage.setItem(KEPT, JSON.stringify(cards)); } catch { /* kept for this session only */ }
     return cards;
   } catch {
     return cache.cards;

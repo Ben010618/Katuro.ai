@@ -95,11 +95,11 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
     expect(callGeminiProxy).toHaveBeenCalledTimes(1);
   });
 
-  it('talking by voice: the planner is told to answer in at most 2 short sentences (and it is remembered apart from chat)', async () => {
+  it('talking by voice: the AI is told to answer in at most 2 short sentences (and it is remembered apart from chat)', async () => {
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ reply: 'Use exit tickets.', tasks: [] }) }));
     const ask = (voice) => runDeskAgentTurn({ prompt: 'Any quick tip for Grade 4?', workspace: createVirtualWorkspace('X'), user: { uid: 'u1' }, profile: { firstName: 'Ben', gender: 'male' }, voice });
     await ask(true);
-    expect(sentText(0)).toContain('your \\"reply\\" will be spoken aloud: answer in at most 2 short, plain sentences');
+    expect(sentText(0)).toContain('will be spoken aloud: answer in at most 2 short, plain sentences');
     await ask(false);
     expect(callGeminiProxy).toHaveBeenCalledTimes(2); // the chat question is not answered from the voice memory
     expect(sentText(1)).not.toContain('will be spoken aloud');
@@ -124,7 +124,7 @@ describe('runDeskAgentTurn (plan → parallel tools → real files)', () => {
 
   it('with no readable answer at all, the error is still reported (nothing invented)', async () => {
     callGeminiProxy.mockResolvedValue({ text: 'garbage, not json' });
-    await expect(runDeskAgentTurn({ prompt: 'What can you do for me as my assistant?', workspace: createVirtualWorkspace('X'), user: { uid: 'u1' } })).rejects.toThrow(/not valid JSON/);
+    await expect(runDeskAgentTurn({ prompt: 'Make something nice for my class, please', workspace: createVirtualWorkspace('X'), user: { uid: 'u1' } })).rejects.toThrow(/not valid JSON/);
   });
 
   it('routes an obvious request straight to the tool (no planner call)', async () => {

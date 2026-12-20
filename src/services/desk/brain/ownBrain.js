@@ -49,14 +49,14 @@ const OWN_WAITS_MS = [2000, 6000];
  * → { text, finishReason, engine: 'own' }; { failed: { message, status } } when the key could not
  *   answer (the KaTuro AI may still answer); or null when there is no key to use.
  */
-export async function tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, thinking, onChunk, waits = OWN_WAITS_MS }) {
+export async function tryOwnBrain({ contents, temperature, maxTokens, responseMimeType, thinking, onChunk, onNote, firstWordMs, waits = OWN_WAITS_MS }) {
   const a = api();
   if (!a) return null;
   const s = await ownBrainStatus();
   if (!ready(s)) return null;
   // Voice clips: only Gemini hears audio reliably; other services leave voice to KaTuro's AI.
   if (hasAudio(contents) && s.provider !== 'gemini') return null;
-  const req = { contents, temperature, maxTokens, responseMimeType, ...(thinking ? { thinking } : {}) };
+  const req = { contents, temperature, maxTokens, responseMimeType, ...(thinking ? { thinking } : {}), ...(firstWordMs ? { firstWordMs } : {}) };
   // A view that shows the answer as it is written gets it piece by piece (Gemini keys).
   const streams = typeof onChunk === 'function' && typeof a.callStream === 'function';
   let shown = '';
@@ -64,7 +64,7 @@ export async function tryOwnBrain({ contents, temperature, maxTokens, responseMi
     ? a.callStream(req, (full) => {
       shown = full;
       try { onChunk(full, full); } catch { /* the chat view only */ }
-    })
+    }, (note) => { try { onNote?.(note); } catch { /* the chat view only */ } })
     : a.call(req)).catch((err) => ({ error: String(err?.message || err), status: 0 }));
   let res = await ask();
   for (let i = 0; res?.error && passing(res) && i < waits.length; i++) {
