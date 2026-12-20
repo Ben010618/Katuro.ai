@@ -47,28 +47,13 @@ describe('which lesson plan the slides and the test follow', () => {
 });
 
 describe('My classes keeps what the teacher has', () => {
-  beforeEach(() => useDeskStore.setState({ myClasses: [], lessonSequences: {}, classPace: {}, preparedLessons: {} }));
+  beforeEach(() => useDeskStore.setState({ myClasses: [], lessonSequences: {}, preparedLessons: {} }));
   const s = () => useDeskStore.getState();
   it('a 31st class is not taken in silence for another: nothing is changed', () => {
     for (let i = 0; i < 31; i += 1) s().saveClass(cls('', 'Science', 'Grade 7', `S${i}`));
     expect([s().myClasses.length, s().myClasses.at(-1).section]).toEqual([30, 'S29']);
     s().saveClass({ ...s().myClasses[0], section: 'New' });
     expect(s().myClasses[0].section).toBe('New');
-  });
-  it('a class\'s week goes with it; the weeks set for later Mondays give way; old choices are dropped', () => {
-    s().saveClass(cls('x', 'Science', 'Grade 7', 'Rizal'));
-    s().setClassPace(['x'], 'science|7', { anchor: { term: 'Term 1', week: 5, monday: '2026-07-20' } });
-    s().setClassPace(['x'], 'science|7', { anchor: { term: 'Term 1', week: 3, monday: '2026-07-13' }, picks: { '2026-07-13': ['a'] } });
-    s().setClassPace(['x'], 'science|7', { strands: { t1: 'Industrial Arts' }, picks: { '2026-09-14': ['b'] } });
-    expect(s().classPace.x).toEqual({ for: 'science|7', anchors: [{ term: 'Term 1', week: 3, monday: '2026-07-13' }], strands: { t1: 'Industrial Arts' }, picks: { '2026-07-13': ['a'], '2026-09-14': ['b'] } });
-    s().setPreparedLesson('week|2026-07-13|science|7|z', { status: 'ready' });
-    s().setPreparedLesson('week|2026-09-14|science|7|z', { status: 'ready' });
-    s().pruneAssistant(new Date(2026, 8, 16).getTime());
-    expect([Object.keys(s().preparedLessons), Object.keys(s().classPace.x.picks), s().classPace.x.anchors.length]).toEqual([['week|2026-09-14|science|7|z'], ['2026-09-14'], 1]);
-    s().setClassPace(['x'], 'english|7', { follow: 'guide' }); // another subject now
-    expect(s().classPace.x).toEqual({ for: 'english|7', follow: 'guide', anchors: undefined, picks: {}, strands: {} });
-    s().removeClass('x');
-    expect(s().classPace).toEqual({});
   });
 });
 

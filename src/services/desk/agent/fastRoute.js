@@ -73,7 +73,7 @@ export function fastRoute({ prompt, attachedPaths = [], activePath = null, perso
 
   if (!attachedPaths.length) {
     const week = weekPlansAsked(text);
-    if (week) return { reply: '', tasks: [{ id: 't1', tool: 'make_week_plans', args: week, label: "The week's lesson plans", dependsOn: [] }] };
+    if (week) return { reply: '', tasks: [{ id: 't1', tool: 'make_week_plans', args: week, label: 'Your lesson plan list', dependsOn: [] }] };
   }
 
   const quick = QUICK_PROMPTS.find((q) => q.prompt === text);

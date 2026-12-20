@@ -120,24 +120,11 @@ export function lessonFor(c, iso, seq, log = {}) {
   return { kind: 'lesson', item, index, session: session + 1, sessions, key: lessonKey(iso, c, item, session + 1) };
 }
 
-/**
- * The lesson of a class that follows its guide by weeks (no lesson list of its own): the lesson plan made for that
- * week (preparedLessons 'week|<monday>|…', weekPlans.js). → a lesson with `week`, or null. Never prepared by itself.
- */
-export function weekLesson(cls, iso, prepared) {
-  const prefix = `week|${mondayOf(iso)}|`;
-  const [key, rec] = Object.entries(prepared || {}).filter(([k, r]) => k.startsWith(prefix) && r.status === 'ready' && r.classIds?.includes(cls.id)).sort((a, b) => b[1].at - a[1].at)[0] || [];
-  return rec ? { kind: 'lesson', item: { text: rec.topic }, week: { term: rec.term, week: rec.week }, session: 1, sessions: 1, key } : null;
-}
-
-/** A day's class periods, earliest first: [{ cls, start, end, lesson }]. prepared: this folder's preparedLessons, for the week's lesson plans. */
-export function periodsOn(classes, iso, sequences = {}, log = {}, prepared = null) {
+/** A day's class periods, earliest first: [{ cls, start, end, lesson }]. */
+export function periodsOn(classes, iso, sequences = {}, log = {}) {
   return (classes || [])
     .filter((c) => !classProblems(c).length && (c.days || []).includes(weekday(iso)))
-    .map((c) => {
-      const lesson = lessonFor(c, iso, sequences?.[c.id], log);
-      return { cls: c, start: toMin(c.start), end: toMin(c.end), lesson: (prepared && ['noSequence', 'finished'].includes(lesson.kind) && weekLesson(c, iso, prepared)) || lesson };
-    })
+    .map((c) => ({ cls: c, start: toMin(c.start), end: toMin(c.end), lesson: lessonFor(c, iso, sequences?.[c.id], log) }))
     .filter((p) => p.lesson.kind !== 'none')
     .sort((a, b) => a.start - b.start);
 }
@@ -187,10 +174,10 @@ export function lessonsToPrepare(now, { classes, sequences, log, settings = DEFA
  *   When the app opens late, only the latest reminder of a class is shown (the earlier ones are
  *   returned in `skip` so they are not shown afterwards either).
  */
-export function dueEvents(now, { classes, sequences, log, settings = DEFAULT_SETTINGS, fired = {}, prepared = {} }) {
+export function dueEvents(now, { classes, sequences, log, settings = DEFAULT_SETTINGS, fired = {} }) {
   const today = isoDay(now);
   const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes();
-  const periods = periodsOn(classes, today, sequences, log, prepared);
+  const periods = periodsOn(classes, today, sequences, log);
   const events = [];
   const skip = [];
   if (!periods.length) return { events, skip };

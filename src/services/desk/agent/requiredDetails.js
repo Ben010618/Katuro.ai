@@ -112,15 +112,15 @@ export function missingDetails(task, { prompt = '', history = [], teacher = {}, 
       choices: missing.length === 1 && missing[0] === 'term' ? ['Term 1', 'Term 2', 'Term 3'] : /learning|grade/.test(missing[0]) ? parseTeachingLoad(teacher.teachingLoad).map((l) => l.label) : [],
     };
   }
-  // Every class's lesson plan of the week: only when that is exactly what the teacher said. A class, a topic or
+  // Every lesson plan of the Lesson Plan Maker's list: only when that is exactly what the teacher said. A class, a topic or
   // another week in the request cannot be honoured, so it is asked, never made for all of them.
   if (task?.tool === 'make_week_plans') {
     const said = weekPlansAsked(prompt);
     if (said && (!a.week || !said.week || a.week === said.week)) return null;
     return {
-      question: 'I can make the lesson plans of ALL your classes in My classes at once. For which week? Tap one below. Or, for one class, tell me its subject, grade, term and week; for a topic, say which class it is for.',
-      missing: ['all your classes'],
-      choices: ['Make all my lesson plans this week', 'Make all my lesson plans next week'],
+      question: 'I can make ALL the lesson plans in your Lesson Plan Maker list at once. Tap below to start. Or, for one lesson plan, tell me its subject, grade, term and week; for a topic, say which class it is for.',
+      missing: ['the whole list'],
+      choices: ['Make all my lesson plans'],
     };
   }
   // The test's class and score column, asked before any robot starts (not after the DLL and slides spent their AI calls).

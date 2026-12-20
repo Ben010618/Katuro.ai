@@ -18,7 +18,7 @@ import { isCorrection, sendFeedback, toolsOf } from '../../services/desk/feedbac
  * @param {Function} [o.onOpenCanvas]
  * @param {object} [o.confirmedPlan] a plan the teacher approved with "Proceed" (runs with no new AI call)
  * @param {boolean} [o.voice]        the teacher is talking (wake phrase or Talk): short spoken answers
- * @returns {Promise<{ status: 'done'|'needs_info'|'error', content: string, files: string[] }>}
+ * @returns {Promise<{ status: 'done'|'needs_info'|'error', content: string, files: string[], error?: string (why the first failed job failed), code?: string }>}
  */
 export async function runChatTurn({ text, attachments = [], user, profile, scheduled = null, onOpenCanvas, confirmedPlan = null, voice = false, onReply = null }) {
   const store = useDeskStore.getState();
@@ -86,7 +86,8 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
 
     const failed = result.steps?.some((st) => st.status === 'error');
     const status = result.pendingPlan || result.asked || /\*\*Needs your input\*\*/.test(result.content) ? 'needs_info' : failed && !result.createdFiles.length ? 'error' : 'done';
-    return { status, content: result.content, files: result.createdFiles.map((f) => f.path) };
+    const bad = result.steps?.find((st) => st.status === 'error');
+    return { status, content: result.content, files: result.createdFiles.map((f) => f.path), ...(bad ? { error: bad.detail || '', code: bad.code } : {}) };
   } catch (err) {
     console.error('Agent execution error:', err);
     // Own-key problems are told as they are (the persona's "limit reached" is about KaTuro's AI).
@@ -94,7 +95,7 @@ export async function runChatTurn({ text, attachments = [], user, profile, sched
       ? getPersona(persona).limitReached(salutation)
       : `Something went wrong: ${String(err.message || 'Unknown error').replace(/[.\s]+$/, '')}. Please try again.`;
     updateReply({ content, isThinking: false });
-    return { status: 'error', content, files: [] };
+    return { status: 'error', content, files: [], error: content, code: err.code };
   } finally {
     useDeskStore.getState().setIsGenerating(false);
   }

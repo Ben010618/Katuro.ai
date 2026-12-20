@@ -11,20 +11,20 @@ import { lessonFromParsed, lessonOfGrade, skillLabel } from '../agents/lessonHan
 import { LIBRARY_FILE } from './competencyLibrary';
 import { folderClass, gradeLabel, gradesOf } from './learningAreas';
 import { classProblems, className } from './teachingDay';
-import { classPlan, guideOf, paceFor, pickKey, planWeek, weekJob } from './weekPlans';
+import { guideOf, planCompetencies, planTasks } from './planList';
 
 vi.mock('../../geminiConfig', () => ({ callGeminiProxy: vi.fn() }));
 
 const all = [1, 2, 3, 4, 5];
 const MG = { id: 'mg', subject: 'Science', grade: 'Grade 5 and 6', section: 'Rizal', days: all, start: '07:30', end: '08:20' };
-const MON = '2026-07-13';
 const GUIDE = '1. Learning Materials/Competency library/Guides.docx';
 const entry = (grade, weeks, text, more = {}) => ({ id: text, subject: 'Science', grade, term: 'Term 1', weeks, code: '', text, ...more });
 const FIVE = entry('5', [5], 'Describe how the planets move around the sun', { code: 'S5ES-Ia-1' });
 const SIX = entry('6', [5], 'Describe the parts of the circulatory system');
 const libOf = (entries, mtime = 1, size = 1) => ({ kind: 'katuro-competencies', version: 1, files: { [GUIDE]: { mtime, size, readId: 'r', status: 'confirmed', entries } } });
 const files = [{ path: GUIDE, lastModified: 1, size: 1 }];
-const ctx = (entries, more = {}) => ({ lib: libOf(entries), files, log: {}, sequences: {}, classPace: {}, prepared: {}, ...more });
+const PLAN = { id: 'p', subject: 'Science', grade: 'Grade 5 and 6', term: 'Term 1', week: '5', sessions: '5', template: 'ilaw', competencies: [], files: [] };
+const plan = (entries, more = {}) => planCompetencies(libOf(entries), files, { ...PLAN, ...more });
 
 describe('the rules', () => {
   it('the class, its folder and its names', () => {
@@ -40,25 +40,24 @@ describe('the rules', () => {
     expect(classOf({ subject: 'Science', gradeLevel: '6' }, [MG, { ...MG, id: 'six', grade: 'Grade 6' }])).toMatchObject({ grade: '6', id: 'six' });
   });
 
-  it('one plan with every grade\'s competencies; while a grade has none, nothing is planned and it says which', () => {
-    const p = classPlan(MG, MON, ctx([FIVE, SIX]));
-    expect([p.status, p.term, p.week, p.items.map((c) => [c.forGrade, c.text])]).toEqual(['plan', 'Term 1', 5, [['5', FIVE.text], ['6', SIX.text]]]);
-    expect(classPlan(MG, MON, ctx([FIVE]))).toMatchObject({ status: 'no_guide', forGrade: 'Grade 6' });
-    expect(classPlan(MG, MON, ctx([FIVE, entry('6', [4], 'Name the parts of the heart')]))).toMatchObject({ status: 'past', forGrade: 'Grade 6' });
-    expect(guideOf(libOf([FIVE]), MG, files, MON)).toEqual({ status: 'none', forGrade: 'Grade 6' });
-    expect(guideOf(libOf([FIVE, SIX]), MG, files, MON)).toEqual({ status: 'ready', count: 2 });
-    const job = weekJob(planWeek([MG, { ...MG, id: 'six', grade: 'Grade 6', section: 'Luna' }], MON, ctx([FIVE, SIX]))[0]);
-    expect(job.args).toMatchObject({ gradeLevel: 'Grade 5 and 6', competencies: [`${FIVE.text} (S5ES-Ia-1) (Grade 5)`, `${SIX.text} (Grade 6)`] });
+  it('one plan with every grade\'s competencies; while a grade has none, nothing is made and it says which', () => {
+    const p = plan([FIVE, SIX]);
+    expect([p.status, p.items.map((c) => [c.forGrade, c.text])]).toEqual(['ok', [['5', FIVE.text], ['6', SIX.text]]]);
+    expect(plan([FIVE])).toMatchObject({ status: 'none', items: [], why: expect.stringMatching(/Science Grade 6|Science 6/) });
+    expect(plan([FIVE, entry('6', [4], 'Name the parts of the heart')])).toMatchObject({ status: 'ask', items: [], why: expect.stringMatching(/in Grade 6/) });
+    expect(guideOf(libOf([FIVE]), MG, files)).toEqual({ status: 'none', forGrade: 'Grade 6' });
+    expect(guideOf(libOf([FIVE, SIX]), MG, files)).toEqual({ status: 'ready', count: 2 });
+    const [job, slides] = planTasks(PLAN, p.items, { classes: [MG] });
+    expect(job.args).toMatchObject({ gradeLevel: 'Grade 5 and 6', format: 'ilaw', competencies: [`${FIVE.text} (S5ES-Ia-1) (Grade 5)`, `${SIX.text} (Grade 6)`] });
+    expect(job.args.section).toBeUndefined();
+    expect(slides).toMatchObject({ tool: 'make_slides', dependsOn: ['plan'] });
   });
 
-  it('chosen competencies are kept for their grade; the teacher\'s own list is shared out by grade', () => {
+  it('chosen competencies are kept for their grade; one that left the guide is asked again', () => {
     const other = entry('6', [6], 'Explain how the heart pumps blood');
     const lib = [FIVE, SIX, other];
-    const classPace = { mg: { for: paceFor(MG), picks: { [pickKey(MON, MG, 'Grade 6')]: [other.text] } } };
-    expect(classPlan(MG, MON, ctx(lib, { classPace }))).toMatchObject({ status: 'plan', from: 'pick', items: [{ text: FIVE.text }, { text: other.text, forGrade: '6' }] });
-    const list = (texts) => ({ sequences: { mg: { startDate: MON, startIndex: 0, startSession: 0, items: texts.map((text) => ({ text, sessions: 1 })) } } });
-    expect(classPlan(MG, MON, ctx(lib, list([other.text])))).toMatchObject({ status: 'plan', from: 'list', items: [{ text: FIVE.text }, { text: other.text }] });
-    expect(classPlan(MG, MON, ctx(lib, list([other.text, 'Nothing of any guide'])))).toMatchObject({ status: 'choose', why: 'own_list' });
+    expect(plan(lib, { competencies: [`${other.text} (Grade 6)`] })).toMatchObject({ status: 'ok', items: [{ text: FIVE.text }, { text: other.text, forGrade: '6' }] });
+    expect(plan(lib, { competencies: ['Nothing of any guide'] })).toMatchObject({ status: 'ask', why: expect.stringMatching(/no longer in your guide/) });
   });
 
   it('every session has every grade; a test of one grade takes that grade\'s competencies only', () => {

@@ -6,14 +6,14 @@
  * Done by code only (no AI): the layout comes from readers/scoreSheet.js, which already
  * knows E-Class Records (group headers, HPS row, Male/Female dividers).
  *
- * The rule (classRecords.js): learners are matched by LRN only, and nothing is recorded
- * into a record that is not ready (full name + 12-digit LRN for every learner).
+ * The rule (classRecords.js): learners are matched by LRN, in a record without LRNs by the full name
+ * (learnerId), and nothing is recorded into a record that is not ready.
  */
 import { headerOf } from './recordDetect.js';
-import { currentTermOf, termSheetName } from './currentTerm.js';
+import { currentTermOf, termSheetName, termSheetsIn } from './currentTerm.js';
 import { detectScoreTable } from '../readers/scoreSheet.js';
 import { indexToCol } from '../docmap/addr.js';
-import { checkClassList, cleanLrn } from './classRecords.js';
+import { checkClassList, cleanLrn, learnerId } from './classRecords.js';
 
 const COMPONENTS = [['ww', 'Written Work'], ['pt', 'Performance Task'], ['qa', 'Quarterly Assessment']];
 // DO 015 s.2026: the Examinations (Summative Tests 1 and 2, the Term Exam) in the Quarterly Assessment's place.
@@ -44,6 +44,29 @@ function findLrnColumn(rows, table) {
     for (let c = 0; c < row.length; c++) if (LRN_HEADER.test(String(row[c] ?? ''))) return c;
   }
   return null;
+}
+
+/** The learner's own No. in their row: the last whole number (1 to 99) before the name, or 0. */
+function numberIn(row = [], table, lrnCol) {
+  for (let c = (table.nameCol ?? 0) - 1; c >= 0; c -= 1) {
+    const n = c === lrnCol ? null : num(row[c]);
+    if (Number.isInteger(n) && n >= 1 && n <= 99) return n;
+  }
+  return 0;
+}
+
+/**
+ * Each learner's 4-digit student number (shaded on the bubble sheet), from the No. in the class record. Boys and
+ * girls are each numbered from 1 there, so the girls' start at 101: 0007 = boy No. 7, 0107 = girl No. 7. A record
+ * numbered straight through keeps its numbers; one without clear numbers goes by the order of its list (1, 2, 3…).
+ * → Map(learner → number)
+ */
+export function studentNumbers(learners = []) {
+  const unique = (xs) => xs.every((n) => n > 0) && new Set(xs).size === xs.length;
+  const own = learners.map((l) => l.no || 0);
+  const split = learners.map((l, i) => own[i] && own[i] + (/^f/i.test(l.sex || '') ? 100 : 0));
+  const numbers = unique(own) ? own : unique(split) ? split : learners.map((_, i) => i + 1);
+  return new Map(learners.map((l, i) => [l, numbers[i]]));
 }
 
 /** "Written Work 3", "Quarterly Assessment", "Summative Test 1", "Term Exam": a record column in words. */
@@ -83,8 +106,8 @@ export const NO_LEARNERS_YET = 'This class record has no learners yet. Type thei
 /**
  * parsed = readDocument(...) of an .xlsx; options { term, sheet, emptyOk } (see below; emptyOk: a record with no
  * learners yet is read too, learners: [], for its columns: blank bubble sheets)
- * → { sheet, learners: [{ row, name, lrn, sex }], columns: [{ key, component, componentLabel, n, label, cell (column letter), hps, hpsCell, filled }],
- *     scores: { [key]: { [lrn]: number } }, ready, problems }
+ * → { sheet, learners: [{ row, id (learnerId), name, lrn, sex }], columns: [{ key, component, componentLabel, n, label, cell (column letter), hps, hpsCell, filled }],
+ *     scores: { [key]: { [id]: number } }, ready, problems }
  *   or { error } when no E-Class Record table is found.
  * Rows are Excel row numbers (1-based).
  */
@@ -110,10 +133,13 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
       name: l.name,
       lrn: lrnCol === null ? '' : cleanLrn(rows[l.row]?.[lrnCol]),
       sex: l.gender || '',
-    }));
+      no: numberIn(rows[l.row], table, lrnCol),
+    })).map((l) => ({ ...l, id: learnerId(l) }));
     const check = checkClassList(learners);
     const hpsRow = table.hpsRowIndex ?? null;
     const header = rows[table.headerRowIndex] || [];
+    // A record with its groups above ("WRITTEN / ORAL WORKS") and 1, 2, 3 or ST1, ST2, TE under them.
+    const under = hpsRow !== table.headerRowIndex + 1 && !learners.some((l) => l.row === table.headerRowIndex + 2) ? rows[table.headerRowIndex + 1] || [] : [];
     const columns = [];
     const scores = {};
     for (const [k, componentLabel] of COMPONENTS) {
@@ -126,11 +152,12 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
         const values = {};
         table.learners.forEach((l, li) => {
           const v = cellValue(rows[l.row]?.[col]);
-          if (v !== undefined && learners[li].lrn) values[learners[li].lrn] = v;
+          if (v !== undefined && learners[li].id) values[learners[li].id] = v;
         });
         scores[key] = values;
-        const label = String(header[col] ?? '').trim() || `${k.toUpperCase()} ${i + 1}`;
-        const examLabel = k === 'qa' ? examLabelOf(label) : '';
+        const own = String(under[col] ?? '').trim();
+        const examLabel = k === 'qa' ? examLabelOf(own) || examLabelOf(header[col]) : '';
+        const label = (examLabelOf(own) && own) || (/^\d+$/.test(own) ? '' : String(header[col] ?? '').trim()) || `${k.toUpperCase()} ${i + 1}`;
         columns.push({
           key,
           component: k,
@@ -150,19 +177,35 @@ export function readClassRecord(parsed, { term = currentTermOf(parsed), sheet: o
   return { error: 'No E-Class Record table (Written Work, Performance Task, and Quarterly Assessment or Examinations) was found in this file.' };
 }
 
+/**
+ * The columns a test's scores can go to, in every term's sheet (the term scores go into now first).
+ * → [{ id ('ww3', or 'Term 2!ww3' in a record with a sheet per term), key, sheet, name ("Written Work 3"), hps, filled }]
+ */
+export function scoreColumns(parsed) {
+  const own = readClassRecord(parsed);
+  if (own.error) return [];
+  const terms = termSheetsIn((parsed.sheets || []).map((s) => s.name));
+  const many = terms.length > 1 && terms.includes(own.sheet);
+  const all = many ? [own, ...terms.filter((t) => t !== own.sheet).map((sheet) => readClassRecord(parsed, { sheet }))] : [own];
+  return all.filter((r) => !r.error).flatMap((r) => r.columns.filter((c) => c.examLabel || c.component !== 'qa' || c.n === 1).map((c) => ({
+    id: many ? `${r.sheet}!${c.key}` : c.key, key: c.key, sheet: many ? r.sheet : '', name: columnLabelOf(c), hps: c.hps, filled: c.filled,
+  })));
+}
+
 const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
  * Plans the cells for one task's scores.
  *   record = readClassRecord(...)   column = 'ww3'   hps = the task's highest possible score
- *   scores = [{ lrn, score }]        score: number, or null to leave the learner blank (absent)
+ *   scores = [{ lrn, name, score }]        score: number, or null to leave the learner blank (absent)
  *   overwrite = true only after the teacher confirmed changing scores already in the file
+ *   newHps = true: a column with no scores yet takes the task's own highest possible score (a test's number of items)
  * → { ok: true, edits: [{ sheet, cell, value }], written: [{ lrn, name, score, before }], unchanged, missing: [learner], hpsSet }
  *   or { ok: false, reason, message, conflicts?: [{ lrn, name, before, after }], invalid?: [...], unknown?: [...] }
  */
-export function planRecord(record, { column, hps, scores = [], overwrite = false } = {}) {
+export function planRecord(record, { column, hps, scores = [], overwrite = false, newHps = false } = {}) {
   if (record.error) return { ok: false, reason: 'not_a_record', message: record.error };
-  if (!record.ready) return { ok: false, reason: 'not_ready', message: 'This class record is not ready yet: every learner needs a clear full name and a 12-digit LRN. Fix it on KaTuroDesk first.' };
+  if (!record.ready) return { ok: false, reason: 'not_ready', message: 'This class record is not ready yet: every learner needs a clear full name of their own (and an LRN, when the record has LRNs). Fix it on KaTuroDesk first.' };
   const col = record.columns.find((c) => c.key === column);
   if (!col) return { ok: false, reason: 'no_column', message: `The column ${column} is not in this class record.` };
 
@@ -176,16 +219,16 @@ export function planRecord(record, { column, hps, scores = [], overwrite = false
     total = given;
     hpsSet = true;
     edits.push({ sheet: record.sheet, cell: col.hpsCell, value: given });
-  } else if (given !== null && given !== total && !overwrite) {
+  } else if (given !== null && given !== total && !overwrite && !(newHps && !col.filled)) {
     return { ok: false, reason: 'hps_differs', message: `${col.label} already has ${total} as its highest possible score, not ${given}. Check the number of items.`, hpsInFile: total };
-  } else if (given !== null && given !== total && overwrite) {
+  } else if (given !== null && given !== total) {
     if (!col.hpsCell) return { ok: false, reason: 'no_hps_row', message: 'This class record has no HIGHEST POSSIBLE SCORE row.' };
     total = given;
     hpsSet = true;
     edits.push({ sheet: record.sheet, cell: col.hpsCell, value: given });
   }
 
-  const byLrn = new Map(record.learners.map((l) => [l.lrn, l]));
+  const byId = new Map(record.learners.map((l) => [l.id, l]));
   const existing = record.scores[column] || {};
   const invalid = [];
   const unknown = [];
@@ -195,25 +238,26 @@ export function planRecord(record, { column, hps, scores = [], overwrite = false
   const seen = new Set();
   for (const s of scores) {
     const lrn = cleanLrn(s?.lrn);
-    const l = byLrn.get(lrn);
+    const id = learnerId(s);
+    const l = id ? byId.get(id) : null;
     if (!l) { unknown.push({ lrn, name: s?.name || '' }); continue; }
-    if (seen.has(lrn)) { invalid.push({ lrn, name: l.name, score: s.score, why: 'twice in the list' }); continue; }
-    seen.add(lrn);
+    if (seen.has(id)) { invalid.push({ lrn, name: l.name, score: s.score, why: 'twice in the list' }); continue; }
+    seen.add(id);
     if (s.score === null || s.score === undefined || s.score === '') continue;
     const v = num(s.score);
     if (v === null || v < 0 || v > total) { invalid.push({ lrn, name: l.name, score: s.score, why: `must be from 0 to ${total}` }); continue; }
     const value = round2(v);
-    const before = existing[lrn];
+    const before = existing[id];
     if (before !== undefined && before === value) { unchanged += 1; continue; }
     if (before !== undefined && !overwrite) { conflicts.push({ lrn, name: l.name, before, after: value }); continue; }
     edits.push({ sheet: record.sheet, cell: `${col.cell}${l.row}`, value });
-    written.push({ lrn, name: l.name, score: value, ...(before !== undefined ? { before } : {}) });
+    written.push({ id, lrn, name: l.name, score: value, ...(before !== undefined ? { before } : {}) });
   }
-  if (unknown.length) return { ok: false, reason: 'unknown_learners', message: `${unknown.length} learner(s) are not in this class record (by LRN). Refresh the class on the phone and try again.`, unknown };
+  if (unknown.length) return { ok: false, reason: 'unknown_learners', message: `${unknown.length} learner(s) are not in this class record. Refresh the class on the phone and try again.`, unknown };
   if (invalid.length) return { ok: false, reason: 'invalid', message: `Some scores are not valid: ${invalid.slice(0, 3).map((x) => `${x.name} (${x.score}: ${x.why})`).join('; ')}.`, invalid };
   if (conflicts.length) return { ok: false, reason: 'conflicts', message: `${conflicts.length} learner(s) already have a score in ${col.label}. Confirm to replace them.`, conflicts };
 
-  const scoredNow = new Set([...Object.keys(existing), ...written.map((w) => w.lrn)]);
-  const missing = record.learners.filter((l) => !scoredNow.has(l.lrn)).map(({ lrn, name, sex }) => ({ lrn, name, sex }));
+  const scoredNow = new Set([...Object.keys(existing), ...written.map((w) => w.id)]);
+  const missing = record.learners.filter((l) => !scoredNow.has(l.id)).map(({ lrn, name, sex }) => ({ lrn, name, sex }));
   return { ok: true, edits, written, unchanged, missing, hps: total, hpsSet, column: col };
 }

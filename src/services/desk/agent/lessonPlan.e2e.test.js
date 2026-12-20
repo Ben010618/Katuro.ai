@@ -220,11 +220,12 @@ describe('the teacher\'s own template', () => {
     expect(out.content).toContain('I replaced this old text of your template with the new competencies: "Old one".');
   });
 
-  it('the robot\'s chosen template, its PDF switch and My classes fill what is left out; ILAW by name wins', () => {
-    const env = { stored: { 'lesson-plan': { values: { template: TEMPLATE, pdf: true, objectives: 2 } } }, classes: [{ id: 'a', subject: 'Science', grade: 'Grade 7', section: 'Rizal', days: [1, 2, 4] }], home: true };
+  it('the robot\'s chosen template and My classes fill what is left out; ILAW by name wins', () => {
+    const env = { stored: { 'lesson-plan': { values: { template: TEMPLATE } } }, classes: [{ id: 'a', subject: 'Science', grade: 'Grade 7', section: 'Rizal', days: [1, 2, 4] }], home: true };
     const { args, materials } = applyAgentRules('make_lesson_plan', { subject: 'Science', gradeLevel: '7' }, env);
-    expect(args).toMatchObject({ templatePath: TEMPLATE, formats: ['docx', 'pdf'], sessions: 3, section: 'Rizal', materialsFolder: '1. Learning Materials/Learning Materials/Science 7/Materials' });
-    expect(args.instructions).toMatch(/Write 2 measurable objective/);
+    expect(args).toMatchObject({ templatePath: TEMPLATE, sessions: 3, materialsFolder: '1. Learning Materials/Learning Materials/Science 7/Materials' });
+    expect([args.section, args.formats]).toEqual([undefined, undefined]); // one lesson plan for every section
+    expect(args.instructions).toMatch(/The template decides everything/);
     expect(materials).toBeUndefined();
     expect(applyAgentRules('make_lesson_plan', { subject: 'Science', gradeLevel: '7', format: 'ilaw' }, env).args.templatePath).toBeUndefined();
     expect(rulesBrief({}, {})).toMatch(/make_lesson_plan, never write_document or use_template; leave its template out \(it uses ILAW\)/);

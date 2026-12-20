@@ -12,10 +12,10 @@
  */
 
 import { safeClassName } from '../agents/learnerLog.js';
-import { TESTS_DIR, TEST_SHEETS_DIR, TEST_QUESTIONS_DIR } from '../katuroFolders.js';
+import { TESTS_DIR, TEST_SHEETS_DIR, TEST_KEYS_DIR, TEST_TOS_DIR, TEST_QUESTIONS_DIR } from '../katuroFolders.js';
 import { parseClassRecordFileName, gradeLabel } from '../records/classRecords.js';
 import { movedPathOf } from '../folderMoves.js';
-import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
+import { sheetLayout, newSetId, parseSheetCode, cleanParts, itemLetters, LAYOUT_VERSION, PARTS_VERSION, NUMBER_VERSION, studentNumber, CHOICE_SETS, BUBBLE_PAPERS, PER_PAGE, MAX_ITEMS } from './layout.js';
 import { parseAnswerKey, scoreSheet, hardestItems } from '../generators/answerSheets.js';
 
 export const QUIZ_FILE = 'KaTuro bubble quiz.json';
@@ -28,10 +28,13 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const safeName = (s) => clean(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\.+$/, '').slice(0, 60).trim();
 
 /**
- * Tests made in the KaTuro folder (1.35, numbered-workflow phase 4), in two parts under one name:
- *   4. Tests/Test BubbleSheets/<name>/   the bubble sheets, KaTuro bubble quiz.json, the answer key (Word and
- *                                        KaTuro check.json) and Photos: what the Test Checker and the phone read
- *   4. Tests/Test Questions/<name>/      the test paper and its Table of Specifications
+ * Tests made in the KaTuro folder, in four parts under one name:
+ *   4. Tests/Test BubbleSheets/<name>/   the bubble sheets, KaTuro bubble quiz.json, KaTuro check.json (the key the
+ *                                        Test Checker and the phone read) and Photos
+ *   4. Tests/Test Questions/<name>/      the test paper
+ *   4. Tests/Answer Keys/<name>/         the answer key (Word)
+ *   4. Tests/TOS/<name>/                 the Table of Specifications
+ * (KaTuroDesk 1.35 kept the answer key with the sheets and the TOS with the paper: they stay there.)
  * Tests made before stay where they are (4. Tests/<class>/<title>): every test is found by its
  * KaTuro bubble quiz.json wherever it is (tests.listTests).
  */
@@ -42,7 +45,7 @@ export const QUESTIONS_ROOT = TEST_QUESTIONS_DIR;
 const OLD_TESTS_ROOTS = ['Tests', 'Lessons/Tests', 'Lessons/Test Maker'];
 
 /**
- * A test's name, the same for its Test Questions and Test BubbleSheets folders: Grade + Section - Subject -
+ * A test's name, the same for its folder in every part of 4. Tests: Grade + Section - Subject -
  * Test title ("Grade 10 Dao - Science - Quiz 1"). The subject only when the teacher has that section in more
  * than one subject (withSubject), else "Grade 10 Dao - Quiz 1". cls = { gradeLevel, section, subject }.
  */
@@ -81,11 +84,14 @@ export function quizFolder(quiz, { home = false, base = '' } = {}) {
   return `${QUIZ_ROOT}/${name || 'Quiz'}`;
 }
 
-/** A test's Test Questions folder: the same name as its Test BubbleSheets folder; for any other folder, itself. */
-export function questionsFolderOf(folder) {
+/** A test's folder in another part (root): the same name as its Test BubbleSheets folder; for any other folder, itself. */
+function partOf(root, folder) {
   const f = String(folder || '');
-  return f.toLowerCase().startsWith(`${SHEETS_ROOT.toLowerCase()}/`) ? `${QUESTIONS_ROOT}${f.slice(SHEETS_ROOT.length)}` : f;
+  return f.toLowerCase().startsWith(`${SHEETS_ROOT.toLowerCase()}/`) ? `${root}${f.slice(SHEETS_ROOT.length)}` : f;
 }
+export const questionsFolderOf = (folder) => partOf(QUESTIONS_ROOT, folder);
+export const keysFolderOf = (folder) => partOf(TEST_KEYS_DIR, folder);
+export const tosFolderOf = (folder) => partOf(TEST_TOS_DIR, folder);
 
 /** The quiz title as it is used in its file names ("<title> - Bubble Sheets.pdf"). */
 export const fileTitle = (title) => String(title || '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Quiz';
@@ -106,9 +112,10 @@ export async function claimQuizFolder(quiz, { home = false, exists, base: under 
     claimed.add(folder.toLowerCase());
     let taken;
     try {
-      // A test in two parts takes a name free in both Test BubbleSheets and Test Questions.
-      const questions = questionsFolderOf(folder);
-      taken = await exists(`${folder}/${QUIZ_FILE}`) || (questions !== folder && (await exists(folder) || await exists(questions)));
+      // A test in parts takes a name free in all of them.
+      const parts = [folder, questionsFolderOf(folder), keysFolderOf(folder), tosFolderOf(folder)];
+      taken = await exists(`${folder}/${QUIZ_FILE}`);
+      if (parts[1] !== folder) for (const p of parts) taken ||= await exists(p);
     } catch (err) {
       claimed.delete(folder.toLowerCase());
       throw err;
@@ -127,7 +134,7 @@ export const releaseQuizFolder = (folder) => { claimed.delete(String(folder || '
  *   write(path, content, mimeType, { overwrite }) → { path }
  *   writePdf(path, bytes) → { path } (optional: e.g. saved as one of the agent's outputs)
  *   remove(path) → Promise (optional): takes back what was written when the folder turns out to be taken
- *   extra: more manifest fields (testPaper, answerKeyDoc)   key: ['A', …] for KaTuro check.json
+ *   extra: more manifest fields (testPaper, answerKeyDoc, tosDoc)   key: ['A', …] for KaTuro check.json
  * → { quiz: the saved manifest, folder, pdf }
  */
 export async function writeQuizFolder({ quiz, folder, write, writePdf = null, remove = null, extra = {}, key = null }) {
@@ -140,7 +147,7 @@ export async function writeQuizFolder({ quiz, folder, write, writePdf = null, re
     const manifest = await write(`${folder}/${QUIZ_FILE}`, JSON.stringify(saved, null, 2), 'application/json', { overwrite: false });
     if (manifest.path !== `${folder}/${QUIZ_FILE}`) {
       // Another quiz took this folder: take back what was just written (best effort), keep theirs.
-      const mine = [manifest.path, pdf.path, ...Object.values(extra).filter((v) => typeof v === 'string' && v.startsWith(`${folder}/`))];
+      const mine = [manifest.path, pdf.path, ...[extra.testPaper, extra.answerKeyDoc, extra.tosDoc].filter(Boolean)];
       if (remove) for (const p of mine) await Promise.resolve().then(() => remove(p)).catch(() => {});
       throw new Error('Another quiz was just made in the same folder. Please try again.');
     }
@@ -173,7 +180,8 @@ export const isTestFolderPath = (path) => {
 
 /**
  * A new quiz from the teacher's settings.
- *   setup: { title, section?, items, choices, paper, perPage, blanks?, learners: [{ name, lrn?, include? }], listPath?,
+ *   setup: { title, section?, items, choices, paper, perPage, layout? (3: the Test Maker's sheets), blanks?, listPath?,
+ *            learners: [{ name, lrn?, number? (their student number), include? }],
  *            parts? (instead of items and choices: [{ type, items, choices }], layout.js PART_TYPES) }
  * → { ok: true, quiz } or { ok: false, problems: [text] }
  */
@@ -189,7 +197,9 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
   const twice = lrns.filter((x, i) => lrns.indexOf(x) !== i);
   if (twice.length) problems.push(`The LRN ${twice[0]} is given to two learners. Please fix it.`);
   if (lrns.some((x) => !/^\d{12}$/.test(x))) problems.push('An LRN should have 12 digits. Fix or clear the ones marked.');
-  const layout = sheetLayout({ paper: setup.paper, perPage: Number(setup.perPage), items: Number(setup.items), choices: Number(setup.choices), parts: setup.parts || null });
+  const numbers = learners.map((l, i) => l.number || i + 1);
+  if (new Set(numbers).size !== numbers.length) problems.push('Two learners have one student number. Please fix the class record.');
+  const layout = sheetLayout({ layout: setup.layout, paper: setup.paper, perPage: Number(setup.perPage), items: Number(setup.items), choices: Number(setup.choices), parts: setup.parts || null });
   if (!layout.ok) problems.push(layout.error);
   if (problems.length) return { ok: false, problems };
   return {
@@ -207,13 +217,13 @@ export function newQuiz(setup, { now = new Date(), random = Math.random } = {}) 
       paper: layout.paper,
       perPage: layout.perPage,
       blanks,
-      learners: learners.map((l, i) => ({ n: i + 1, name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') })),
+      learners: learners.map((l, i) => ({ n: numbers[i], name: clean(l.name), lrn: clean(l.lrn).replace(/\s/g, '') })),
       ...(setup.listPath ? { listPath: setup.listPath } : {}),
       // A Test (4. Tests, or an older place): its class, and where its scores are recorded.
       ...(clean(setup.className) ? { className: clean(setup.className) } : {}),
       // Its name in 4. Tests/Test Questions and 4. Tests/Test BubbleSheets ("Grade 10 Dao - Science - Quiz 1").
       ...(clean(setup.testName) ? { testName: clean(setup.testName) } : {}),
-      ...(setup.recordPath ? { recordPath: setup.recordPath, column: setup.column || null, columnLabel: setup.columnLabel || null } : {}),
+      ...(setup.recordPath ? { recordPath: setup.recordPath, column: setup.column || null, columnLabel: setup.columnLabel || null, ...(setup.recordSheet ? { recordSheet: setup.recordSheet } : {}) } : {}),
       createdAt: now.toISOString(),
       answerKey: null,
     },
@@ -228,9 +238,9 @@ export function parseQuiz(text) {
   } catch {
     return null;
   }
-  if (q?.kind !== 'katuro-bubble-quiz' || ![LAYOUT_VERSION, PARTS_VERSION].includes(q.layout) || !/^[A-Z0-9]{6}$/.test(q.setId || '')) return null;
+  if (q?.kind !== 'katuro-bubble-quiz' || ![LAYOUT_VERSION, PARTS_VERSION, NUMBER_VERSION].includes(q.layout) || !/^[A-Z0-9]{6}$/.test(q.setId || '')) return null;
   if (!BUBBLE_PAPERS[q.paper] || !PER_PAGE.includes(q.perPage)) return null;
-  if (q.layout === PARTS_VERSION) {
+  if (q.layout === PARTS_VERSION || (q.layout === NUMBER_VERSION && q.parts)) {
     const { parts } = cleanParts(q.parts);
     if (!parts || parts.reduce((n, p) => n + p.items, 0) !== q.items) return null;
   } else if (q.parts || !CHOICE_SETS[q.choices]) return null;
@@ -273,16 +283,36 @@ export function readKey(text, quiz) {
   return problem ? { error: problem } : { key };
 }
 
+/** The learner of a sheet: its code's number, checked against the student number shaded on it. → { number, shaded?, clash? } */
+export function whoseSheet(quiz, number, shaded) {
+  if (shaded === undefined || shaded === '') return { number };
+  const known = quiz.learners.some((l) => l.n === shaded);
+  if (number === 0 && known) return { number: shaded, shaded };
+  if (number > 0 && Number.isInteger(shaded) && shaded !== number) return { number: null, shaded, clash: number };
+  return { number, shaded };
+}
+
+/** Why a sheet's learner is not known, for the teacher. */
+function learnerNote(quiz, s) {
+  const who = (n) => { const l = quiz.learners.find((x) => x.n === n); return `${studentNumber(n)}${l ? ` (${l.name})` : ' (not in the class list)'}`; };
+  const shaded = Number.isInteger(s.shaded) ? ` The number shaded is ${who(s.shaded)}.` : s.shaded === '?' ? ' The student number is not clear.' : '';
+  if (s.clash) return `The sheet is printed for ${who(s.clash)}, but the number shaded is ${who(s.shaded)}. Choose whose sheet it is.`;
+  if (s.number === 0) return `A blank sheet: choose the learner who used it.${shaded}`;
+  if (s.number === null) return `The learner code could not be read (or the sheet is from another quiz). Choose the learner.${shaded}`;
+  return 'This sheet number is not in the class list. Choose the learner.';
+}
+
 /**
  * What one photo gave, in the form saved in the check file.
  *   res: readSheet(...) result
- * → { ok, error?, number: learner number | 0 (blank sheet) | null (code unreadable / another quiz), answers, notes }
+ * A sheet with a student number: a blank sheet (no name printed) is the learner whose number is shaded; a named
+ * sheet whose shaded number is another learner's is nobody's until the teacher says (clash: the printed number).
+ * → { ok, error?, number: learner number | 0 (blank sheet) | null (code unreadable / another quiz), answers, notes, shaded?, clash? }
  */
 export function sheetFromRead(quiz, res) {
   if (!res?.ok) return { ok: false, error: res?.error || 'unreadable' };
   const code = parseSheetCode(res.code);
-  const number = code && code.setId === quiz.setId ? code.number : null;
-  return { ok: true, number, answers: res.answers, notes: res.notes || {} };
+  return { ok: true, ...whoseSheet(quiz, code && code.setId === quiz.setId ? code.number : null, res.shaded), answers: res.answers, notes: res.notes || {} };
 }
 
 export const ERROR_TEXT = {
@@ -308,7 +338,7 @@ export function reviewSheets(quiz, key, sheets = {}, decisions = {}) {
     const issues = [];
     const learner = d.learner !== undefined ? d.learner : known.has(s.number) ? s.number : null;
     if (!known.has(learner)) {
-      issues.push({ kind: 'learner', note: s.number === 0 ? 'A blank sheet: choose the learner who used it.' : s.number === null ? 'The learner code could not be read (or the sheet is from another quiz). Choose the learner.' : 'This sheet number is not in the class list. Choose the learner.' });
+      issues.push({ kind: 'learner', note: learnerNote(quiz, s) });
     }
     const answers = { ...s.answers, ...(d.answers || {}) };
     for (const [item, a] of Object.entries(answers)) if (a === '?') issues.push({ kind: 'item', item: Number(item), note: s.notes?.[item] || 'unclear' });

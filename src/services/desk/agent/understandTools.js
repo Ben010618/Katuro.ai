@@ -23,6 +23,7 @@ import { sharedTemplateMemory } from '../understand/templateMemory.js';
 import { normalizeDocumentSpec, normalizeSheetSpec } from '../docSpec.js';
 import { extractTableWithAI, documentArtifact, saveDocumentOutputs, headerFor, teacherSignatures, baseMeta, slug, lessonFileBase, needsInfo, gatherSourceText } from './tools.js';
 import { WEIGHT_GROUPS, weightGroupFor } from '../depedGrading.js';
+import { NO_LEARNERS_YET, readClassRecord } from '../records/recordSheet.js';
 import { RECORDS_DIR, checkClassList, classRecordFileName, mustBeReadyToRecord, readinessText } from '../records/classRecords.js';
 import { lessonTemplateKind } from '../agents/agentRules.js';
 import { readDocument } from '../readers/index.js';
@@ -30,7 +31,7 @@ import { lessonFromParsed } from '../agents/lessonHandoff.js';
 
 /**
  * The records rule: nothing is written into an Excel file in 6. Score Sheets/ unless every learner
- * has a clear full name and a 12-digit LRN (see records/classRecords.js). Only the files known not to
+ * has a clear full name (and a 12-digit LRN, when the record has LRNs; see records/classRecords.js). Only the files known not to
  * be class records (classRecords.mustBeReadyToRecord: the Class Record Template, attendance, KaTuro's
  * outputs…) are not checked here.
  * Throws a NEEDS_INFO error listing what to fix; returns the check when the record is ready.
@@ -99,12 +100,12 @@ export async function understandFile(path, ctx, { hint } = {}) {
  * CURRENT TERM's sheet (Summary › Current Term) is offered, so scores never land on another term; when no
  * table was found on it, the teacher is asked (never another term's table). map = the file's docmap.
  */
-function pickTable(data, preferPurpose, map = null) {
+function pickTable(data, preferPurpose, map = null, sheet = '') {
   let tables = data.tables.filter((t) => t.learners.length);
-  const term = map?.kind === 'xlsx' ? currentTermSheet(rowsFromCells(map.sheets, (c) => c?.text ?? c?.v ?? '')) : '';
+  const term = sheet || (map?.kind === 'xlsx' ? currentTermSheet(rowsFromCells(map.sheets, (c) => c?.text ?? c?.v ?? '')) : '');
   if (term) {
     tables = tables.filter((t) => t.location?.sheet === term);
-    if (!tables.length) throw needsInfo(`I couldn't find ${term}'s learner table (the current term on the Summary sheet). Check that ${term} shows the learners' names, or change the Current Term.`);
+    if (!tables.length) throw needsInfo(`I couldn't find ${term}'s learner table (${sheet ? "the term this test is for" : 'the current term'}). Check that ${term} shows the learners' names${sheet ? '' : ', or change the Current Term on the Summary sheet'}.`);
   }
   if (!tables.length) return null;
   return tables.find((t) => t.purpose === preferPurpose) || [...tables].sort((a, b) => b.learners.length - a.learners.length)[0];
@@ -187,7 +188,7 @@ export const UNDERSTAND_TOOLS = {
     async run({ listPath, gradeLevel = '', section = '', subject = '', weights }, ctx, report) {
       const missing = [!String(gradeLevel).trim() && 'grade level', !String(section).trim() && 'section', !String(subject).trim() && 'subject'].filter(Boolean);
       if (missing.length) throw needsInfo(`To set up the class record, tell me the ${missing.join(', ')} (for example: Grade 7, Rizal, Science).`);
-      if (!listPath) throw needsInfo('Which file has the learners of this class? Attach your class list (SF1, Excel, Word, CSV, PDF or a photo). Each learner needs a full name and a 12-digit LRN.');
+      if (!listPath) throw needsInfo('Which file has the learners of this class? Attach your class list (SF1, Excel, Word, CSV, PDF or a photo). Each learner needs a full name (and a 12-digit LRN, if your list has LRNs).');
       const fileName = classRecordFileName({ gradeLevel, section, subject });
       const target = `${RECORDS_DIR}/${fileName}`;
       if (ctx.hasFile?.(target)) throw needsInfo(`${target} already exists, so I left it as it is. To record into it, just tell me what to record. To start over, rename or remove the old file first.`);
@@ -237,12 +238,15 @@ export const UNDERSTAND_TOOLS = {
 
   check_class_record: {
     label: 'Check a class record',
-    description: 'Check whether a class record in the "6. Score Sheets" folder is ready for recording: every learner with a clear full name and a 12-digit LRN, no duplicate names or LRNs. Lists exactly what to fix. Nothing is changed. Use when the teacher asks if a class record is ready / complete / set up, or after they finish typing the learners.',
+    description: 'Check whether a class record in the "6. Score Sheets" folder is ready for recording: every learner with a clear full name of their own (and a 12-digit LRN when the record has LRNs). Lists exactly what to fix. Nothing is changed. Use when the teacher asks if a class record is ready / complete / set up, or after they finish typing the learners.',
     args: '{ "path": string }',
     async run({ path }, ctx, report) {
       report(`Reading the learners in ${path}…`);
-      const u = await understandFile(path, ctx);
-      const check = checkClassList(pickTable(u.data, 'class_record', u.map)?.learners || []);
+      // Read as the tests and the recording read it; another layout is told by understandFile.
+      const record = readClassRecord(await ctx.readParsed(path));
+      if (record.error === NO_LEARNERS_YET) return { summary: `${path.split('/').pop()}: ${record.error}`, artifacts: [] };
+      const learners = record.learners || pickTable(...(({ data, map }) => [data, 'class_record', map])(await understandFile(path, ctx)))?.learners || [];
+      const check = checkClassList(learners);
       return { summary: readinessText(path.split('/').pop(), check), artifacts: [] };
     },
   },
@@ -485,7 +489,7 @@ export const UNDERSTAND_TOOLS = {
       report(`Reading the learner list in ${targetPath}…`);
       const u = await understandFile(targetPath, ctx);
       if (!u.editable) throw new Error(`${targetPath} can't be edited (it may be protected or read-only).`);
-      const table = pickTable(u.data, 'class_record', u.map);
+      const table = pickTable(u.data, 'class_record', u.map, chosenPath === quiz.recordPath ? quiz.recordSheet : '');
       if (!table) throw new Error(`I couldn't find a learner list in ${targetPath}.`);
       await requireReadyClassRecord(targetPath, ctx, table);
       const columns = table.columns

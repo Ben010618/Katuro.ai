@@ -105,7 +105,7 @@ function cleanTest(t) {
     title: clean(t.title).slice(0, 120),
     date: clean(t.date).slice(0, 30),
     column: clean(t.column).slice(0, 40),
-    columnKey: clean(t.columnKey).toLowerCase().slice(0, 10),
+    columnKey: clean(t.columnKey).toLowerCase().slice(0, 24),
     skills: t.skills.slice(0, items).map((s) => clean(s).slice(0, MAX_SKILL)),
     results,
   };

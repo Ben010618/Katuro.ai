@@ -66,6 +66,31 @@ export const FIRST_RUN = [
 // Newest first. Each version's highlights are shown once, after updating to it.
 export const WHATS_NEW = [
   {
+    version: '1.36.0',
+    steps: [
+      {
+        target: 'team',
+        title: 'Lesson plans with a + button',
+        body: 'Tap the Lesson Plan Maker, then + for each lesson plan: its subject, grade, term and week. It takes the competencies from your Competency library and follows your template exactly. Tap Run now or set a date and time; the Presentation Maker then makes the slides. One lesson plan is for all your sections of that grade.',
+      },
+      {
+        target: 'team',
+        title: 'Tests for a section',
+        body: 'Tap the Test Maker, then + for each test: the section and subject it is for, then the lesson plan it is about. You get four folders in 4. Tests: Test Questions (A4), Test BubbleSheets, Answer Keys and TOS.',
+      },
+      {
+        target: 'team',
+        title: 'New bubble sheets: two on one A4 page',
+        body: 'Each sheet has the name, section and a four-digit student number to shade (boys from 0001, girls from 0101, by their No. in your score sheet; the list is in the answer key). Its QR code tells the Test Encoder the test, the Excel file, the term and the column. Update the KaTuro App on your phone to 3.1.0 before scanning them.',
+      },
+      {
+        target: 'team',
+        title: 'Your own score sheet works as it is',
+        body: 'A score sheet with no LRNs is accepted when every full name is clear and different. One with a sheet for each term lets you choose the term the scores go to.',
+      },
+    ],
+  },
+  {
     version: '1.35.0',
     steps: [
       {
@@ -85,8 +110,8 @@ export const WHATS_NEW = [
       },
       {
         target: 'folder',
-        title: 'Tests in two parts',
-        body: 'A new test is saved in two folders with one name, such as "Grade 10 Dao - Quiz 1" (the subject is added when you teach that section more than one subject): 4. Tests › Test Questions has the test paper and its TOS; 4. Tests › Test BubbleSheets has the bubble sheets and the answer key, which the Test Checker and the KaTuro App use. The bubble sheets carry each learner\'s name, LRN and code from the class record, in its order; if the record has no learners yet, KaTuro asks first (blank sheets only when you say so). Tests you made before stay where they are and still work.',
+        title: 'A test has four folders',
+        body: 'A new test is saved in four folders with one name, such as "Grade 10 Dao - Quiz 1" (the subject is added when you teach that section more than one subject): in 4. Tests, Test Questions has the test paper (A4), Test BubbleSheets the bubble sheets, Answer Keys the answer key and TOS the Table of Specifications. The bubble sheets carry each learner\'s name, LRN (if your record has it) and code from the class record, in its order; if the record has no learners yet, KaTuro asks first (blank sheets only when you say so). Tests you made before stay where they are and still work.',
       },
       {
         target: 'phone',
@@ -196,7 +221,7 @@ export const WHATS_NEW = [
       {
         target: 'team',
         title: 'Click a teammate to set its rules',
-        body: 'Open KaturoBot Automation and click a robot: where it gets its information, the rules it follows (DLL or DLP, slides, test parts: multiple choice A to D or A to E, true or false, matching, identification, essay, and the TOS) and where it saves. Set them once; each robot saves in its own numbered folder (2. Lesson Plans, 3. Slides, 4. Tests…), one folder per class.',
+        body: 'Open KaturoBot Automation and click a robot: where it gets its information, the rules it follows and where it saves. The Lesson Plan Maker and the Test Maker have a list instead: tap + for each lesson plan or test, then Run now or set a time. Each robot saves in its own numbered folder (2. Lesson Plans, 3. Slides, 4. Tests…), one folder per class.',
       },
     ],
   },

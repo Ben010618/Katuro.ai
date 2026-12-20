@@ -150,9 +150,12 @@ export function formatWhen(ms) {
 }
 
 /** Builds a new task record. Throws with the validation message when the schedule is invalid. */
-// Tasks that do one KaTuroDesk job instead of a chat request (any folder open): the Test Encoder's
-// recording times (scanRecorder.js runAll).
-export const TASK_ACTIONS = Object.freeze(['recordScans']);
+// Tasks that do one KaTuroDesk job instead of a chat request. 'recordScans' (any folder open): the Test Encoder's
+// recording times (scanRecorder.js runAll). 'lessonPlans' and 'tests': the Lesson Plan Maker's
+// and the Test Maker's lists (pages/desk/agents/robotRuns.js), in their own folder only.
+export const TASK_ACTIONS = Object.freeze(['recordScans', 'lessonPlans', 'tests']);
+/** True for a task that runs whatever folder is open. */
+export const anyFolder = (t) => t.action === 'recordScans';
 
 export function createTask({ name, prompt, attachedPaths = [], schedule, workspaceId, workspaceName, agentId = '', action = '' }, now = Date.now()) {
   const title = String(name || '').trim();
@@ -219,10 +222,10 @@ export function updateTask(task, patch, now = Date.now()) {
   return next;
 }
 
-/** Tasks whose time has come and whose folder is the one open now (an action task: any folder), oldest first. */
+/** Tasks whose time has come and whose folder is the one open now (the recording times: any folder), oldest first. */
 export function dueTasks(tasks, now, workspaceId) {
   return (tasks || [])
-    .filter((t) => t.enabled && t.nextRunAt && t.nextRunAt <= now && (t.workspaceId === workspaceId || TASK_ACTIONS.includes(t.action)) && t.lastStatus !== 'running')
+    .filter((t) => t.enabled && t.nextRunAt && t.nextRunAt <= now && (t.workspaceId === workspaceId || anyFolder(t)) && t.lastStatus !== 'running')
     .sort((a, b) => a.nextRunAt - b.nextRunAt);
 }
 

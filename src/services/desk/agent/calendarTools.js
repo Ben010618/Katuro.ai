@@ -70,7 +70,7 @@ export function scheduleSummary({ from, to = from, focus = 'all', state, now = D
     const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes();
     for (const d of days(today, addDays(today, 14))) {
       const items = [];
-      for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog, s.preparedLessons)) {
+      for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog)) {
         if (d === today && p.start < nowMin) continue;
         items.push({ min: p.start, text: `${className(p.cls)} at ${clock(p.cls.start)}${lessonText(p) ? `: ${lessonText(p)}` : ''}` });
       }
@@ -91,7 +91,7 @@ export function scheduleSummary({ from, to = from, focus = 'all', state, now = D
   for (const d of days(from, to)) {
     const parts = [];
     if (want('classes')) {
-      const periods = periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog, s.preparedLessons);
+      const periods = periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog);
       if (periods.length) parts.push(`Classes: ${periods.map((p) => `${clock(p.cls.start)} ${className(p.cls)}${lessonText(p) ? ` (${lessonText(p)})` : ''}`).join('; ')}.`);
       else if ((s.myClasses || []).length && focus === 'classes') {
         const h = holidayOn(d);
@@ -147,7 +147,7 @@ export function scheduleDays({ from, to = from, state, now = Date.now() }) {
   const out = [];
   for (const d of days(from, to)) {
     const items = [];
-    for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog, s.preparedLessons)) {
+    for (const p of periodsOn(s.myClasses, d, s.lessonSequences, s.teachingLog)) {
       items.push({ kind: 'class', time: String(p.cls.start || ''), title: className(p.cls), detail: lessonText(p) });
     }
     for (const ev of eventsOn(s.calendarEvents, d)) {

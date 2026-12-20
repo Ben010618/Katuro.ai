@@ -75,10 +75,9 @@ describe('the teacher profile tells the AI who the teacher is to their classes',
 it('the planner\'s make_week_plans runs only when the teacher said exactly that; else one question with taps', () => {
   const gap = (prompt, args = {}) => missingDetails({ tool: 'make_week_plans', args }, { prompt });
   expect(gap('Make all my lesson plans this week', { week: 'this' })).toBeNull();
-  for (const t of ['Make all lesson plans for Rizal this week', 'make lesson plans for all my classes in two weeks', 'Make a lesson plan on respect for all']) expect(gap(t, { week: 'this' }).question, t).toMatch(/ALL your classes/);
+  for (const t of ['Make all lesson plans for Rizal this week', 'make lesson plans for all my classes in two weeks', 'Make a lesson plan on respect for all']) expect(gap(t, { week: 'this' }).question, t).toMatch(/ALL the lesson plans in your Lesson Plan Maker list/);
   expect(gap('Make all my lesson plans next week', { week: 'this' })).not.toBeNull();
   for (const c of gap('x').choices) expect(gap(c), c).toBeNull();
-  // Two weeks are offered, so "yes" says none: the question asks for a tap, not a yes.
-  expect(gap('yes').question).toMatch(/For which week\? Tap one below/);
+  expect(gap('yes').question).toMatch(/Tap below to start/);
   expect(gap('oo').question).not.toMatch(/Should I/);
 });

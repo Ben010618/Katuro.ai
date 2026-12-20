@@ -40,7 +40,6 @@ const LINES = {
 
 const statusText = (status, topic) => ({
   ready: `Lesson "${topic}" and slides are ready.`,
-  week: `Your lesson plan for this week, "${topic}", is ready.`,
   preparing: `I'm still preparing "${topic}"; it will be ready in a few minutes.`,
   failed: `I could not prepare "${topic}". Open My classes to try again.`,
   missing: `"${topic}" is not prepared yet; I'm starting it now.`,

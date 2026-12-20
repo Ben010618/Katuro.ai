@@ -5,8 +5,8 @@
  *   - one DepEd E-Class Record per class and subject: "6. Score Sheets/Grade 7 - Rizal - Science.xlsx"
  *   - a class record is PREPARED FIRST (the teacher types the learners, or KaTuroDesk fills
  *     them in from the teacher's class list), and only then is anything recorded in it
- *   - READY = every learner has a clear full name AND a 12-digit LRN, with no duplicate
- *     names or LRNs. Recording into a class record that is not ready is refused, with
+ *   - READY = every learner has a clear full name, all different. A record with LRNs needs a
+ *     12-digit one for every learner, none twice; a record with no LRN at all goes by the names. Recording into a class record that is not ready is refused, with
  *     the exact things to fix. KaTuro never guesses which learner a score belongs to.
  *
  * Pure functions only; the agent tools (understandTools.js) read the file and call these.
@@ -139,7 +139,8 @@ export const cleanLrn = (lrn) => {
 /**
  * Checks a class list: learners = [{ name, lrn?, sex?|gender?, row? }].
  * → { ready, learners: [{ name, lrn, sex, row }], problems: [{ type, learner, row, detail }], counts }
- * Every problem blocks recording (the teacher asked for full names AND 12-digit LRNs).
+ * Every problem blocks recording. LRNs are needed only when the list has any (the teacher's own score sheets may
+ * have names only): then every learner needs one.
  */
 export function checkClassList(learners = []) {
   const list = (learners || []).map((l) => ({
@@ -153,12 +154,13 @@ export function checkClassList(learners = []) {
 
   if (!list.length) problems.push({ type: 'no_learners', learner: '', detail: 'No learner names were found.' });
 
+  const withLrns = list.some((l) => l.lrn);
   const byName = new Map();
   const byLrn = new Map();
   for (const l of list) {
     const why = unclearNameReason(l.name);
     if (why) add('unclear_name', l, `"${l.name || '(blank)'}": ${why}.`);
-    if (!l.lrn) add('missing_lrn', l, `${l.name || 'A learner'} has no LRN.`);
+    if (!withLrns) { /* names only */ } else if (!l.lrn) add('missing_lrn', l, `${l.name || 'A learner'} has no LRN.`);
     else if (!/^\d{12}$/.test(l.lrn)) add('bad_lrn', l, `${l.name || 'A learner'}: the LRN "${l.lrn}" is not 12 digits.`);
 
     const key = normalizeLearnerName(l.name);
@@ -180,10 +182,13 @@ export function checkClassList(learners = []) {
   };
 }
 
+/** Who a learner of a record is: the LRN, or the full name in a record without LRNs. */
+export const learnerId = (l) => cleanLrn(l?.lrn) || normalizeLearnerName(String(l?.name ?? ''));
+
 /** Short teacher-facing text: what to fix in `fileName` (at most `max` items listed). */
 export function readinessText(fileName, check, { max = 8 } = {}) {
-  if (check.ready) return `${fileName} is ready: ${check.counts.learners} learners, each with a full name and an LRN.`;
+  if (check.ready) return `${fileName} is ready: ${check.counts.learners} learners, each with a full name${check.learners.some((l) => l.lrn) ? ' and an LRN' : ''}.`;
   const lines = check.problems.slice(0, max).map((p) => `- ${p.detail}`);
   const more = check.problems.length > max ? `\n- …and ${check.problems.length - max} more.` : '';
-  return `${fileName} is not ready for recording yet. Every learner needs a clear full name and a 12-digit LRN, so no score lands on the wrong learner. Please fix:\n${lines.join('\n')}${more}`;
+  return `${fileName} is not ready for recording yet. Every learner needs a clear full name of their own (and a 12-digit LRN, when the record has LRNs), so no score lands on the wrong learner. Please fix:\n${lines.join('\n')}${more}`;
 }

@@ -61,7 +61,7 @@ describe('class record file names', () => {
   });
 
   it('writing into any Excel file in 6. Score Sheets is gated by the records rule (fails closed), unless it is known not to be a class record', async () => {
-    const blank = { learners: [{ name: 'Cruz, Ana B.', lrn: '' }, { name: 'Reyes, Jose', lrn: '' }] };
+    const blank = { learners: [{ name: 'Cruz, Ana B.', lrn: '136512340001' }, { name: 'Reyes, Jose', lrn: '' }] };
     // An unnamed workbook in a sub-folder, and a file from Records before the move log is read.
     for (const p of ['6. Score Sheets/Grade 7/Science Q1.xlsx', '6. Score Sheets/My class files/Rizal scores.xlsx', '6. Score Sheets/Grade 7 - Rizal - Science/Consolidated.xlsx']) {
       expect(mustBeReadyToRecord(p)).toBe(true);
@@ -360,5 +360,15 @@ describe('setup_class_record / check_class_record', () => {
     const res = await run(workspace, 'make_spreadsheet', { request: 'a seat plan' });
     expect(res.createdFiles.length, res.content).toBeGreaterThan(0);
     expect(res.createdFiles.every((f) => f.path.startsWith('1. Learning Materials/Learning Materials/'))).toBe(true);
+  });
+});
+
+describe('a class record without LRNs', () => {
+  it('goes by the full names: all clear and different, or it is not ready; one LRN asks for every one', () => {
+    const two = [{ name: 'Cruz, Ana B.' }, { name: 'Reyes, Jose' }];
+    expect(checkClassList(two)).toMatchObject({ ready: true, counts: { learners: 2 } });
+    expect(checkClassList([...two, { name: 'REYES, JOSE' }]).problems.map((p) => p.type)).toEqual(['duplicate_name']);
+    expect(checkClassList([...two, { name: 'Ana' }]).problems.map((p) => p.type)).toEqual(['unclear_name']);
+    expect(checkClassList([{ ...two[0], lrn: '136512340001' }, two[1]]).problems.map((p) => p.type)).toEqual(['missing_lrn']);
   });
 });

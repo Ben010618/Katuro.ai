@@ -7,6 +7,8 @@
  *   version 1: one set of choices (A–D or A–E) for the whole sheet
  *   version 2: parts (True or False, Matching, Multiple choice), each with its own choices, and two
  *              small side markers halfway down, so slightly bent paper is straightened when read
+ *   version 3: the Test Maker's: always A4 landscape with two sheets side by side, and the learner's 4-digit
+ *              student number to shade (four rows of 0–9); with or without parts; the side markers too
  *
  * Frame coordinates: the origin is the centre of the top-left corner marker, x to the
  * right, y down. The four corner markers' centres are (0,0), (W,0), (W,H), (0,H).
@@ -14,6 +16,7 @@
 
 export const LAYOUT_VERSION = 1;
 export const PARTS_VERSION = 2;
+export const NUMBER_VERSION = 3;
 export const MAX_ITEMS = 100;
 export const CHOICE_SETS = { 4: ['A', 'B', 'C', 'D'], 5: ['A', 'B', 'C', 'D', 'E'] };
 
@@ -90,13 +93,27 @@ const TIERS = {
   medium: { marker: 6, bubble: 4.4, pitch: 5.8, row: 5.6, num: 7, colGap: 3.5, qr: 16, font: 8 },
   small: { marker: 5, bubble: 3.6, pitch: 4.7, row: 4.6, num: 5.5, colGap: 2.5, qr: 14, font: 6.5 },
 };
+// Version 3: two sheets on A4 landscape, the biggest of these that holds the items.
+const HALF_TIERS = [TIERS.large, TIERS.medium, { ...TIERS.small, num: 5.2, pitch: 4.6, colGap: 2 }];
+const DIGITS = [...'0123456789'];
+/** The four rows of the student number, as items of their own in a sheet's bubbles. */
+export const NUMBER_ROWS = ['n1', 'n2', 'n3', 'n4'];
+/** 12 → "0012" */
+export const studentNumber = (n) => String(n).padStart(4, '0');
+
 const tierFor = (perPage) => (perPage === 1 ? TIERS.large : perPage === 8 ? TIERS.small : TIERS.medium);
 const PT_MM = 0.3528;
 
-/** The page split into sheet cells: [{ x, y, w, h }] in page millimetres, top-left first, row by row. */
-export function pageCells(paper, perPage) {
+/** A page's size in mm: { width, height }. Version 3 sheets are on landscape paper. */
+export function pageSize({ paper, layout }) {
   const p = Object.hasOwn(BUBBLE_PAPERS, paper) ? BUBBLE_PAPERS[paper] : null;
-  const [cols, rows] = GRID[perPage] || [];
+  return p && layout === NUMBER_VERSION ? { width: p.height, height: p.width } : p;
+}
+
+/** The page split into sheet cells: [{ x, y, w, h }] in page millimetres, top-left first, row by row. */
+export function pageCells(paper, perPage, layout = LAYOUT_VERSION) {
+  const p = pageSize({ paper, layout });
+  const [cols, rows] = layout === NUMBER_VERSION ? [2, 1] : GRID[perPage] || [];
   if (!p || !cols) return [];
   const w = (p.width - 2 * PAGE_MARGIN) / cols;
   const h = (p.height - 2 * PAGE_MARGIN) / rows;
@@ -107,15 +124,26 @@ export function pageCells(paper, perPage) {
 
 /**
  * The full geometry of one sheet.
+ * layout: 3 = the Test Maker's sheet (always A4 landscape, two on a page; paper and perPage are not asked).
  * → { ok: true, frame: { w, h }, tier, header, qr, bubbles: [{ item, choice, letter, x, y, r }],
  *     numbers: [{ item, x, y }], capacity, cell } or { ok: false, error, capacity }
  */
-export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4, parts = null } = {}) {
-  const cells = pageCells(paper, perPage);
+export function sheetLayout({ layout = 0, ...setup } = {}) {
+  if (layout !== NUMBER_VERSION) return layoutWith(setup);
+  let last;
+  for (const tier of HALF_TIERS) {
+    last = layoutWith({ ...setup, paper: 'a4', perPage: 2 }, tier);
+    if (last.ok) return last;
+  }
+  return { ...last, error: setup.parts || !(last.capacity > 0 && Number(setup.items) > last.capacity) ? last.error.replace(/Use fewer sheets per page.*/, 'Use fewer items.') : `A sheet on half an A4 page holds up to ${last.capacity} items. Use fewer items.` };
+}
+
+function layoutWith({ paper = 'a4', perPage = 4, items, choices = 4, parts = null } = {}, numbered = null) {
+  const cells = pageCells(paper, perPage, numbered ? NUMBER_VERSION : LAYOUT_VERSION);
   const letters = CHOICE_SETS[choices];
   if (!cells.length) return { ok: false, error: 'Choose a paper size and how many sheets go on one page.', capacity: 0 };
   if (!parts && !letters) return { ok: false, error: 'Choices must be A to D or A to E.', capacity: 0 };
-  const t = tierFor(perPage);
+  const t = numbered || tierFor(perPage);
   const cell = cells[0];
   const m = t.marker;
   const contentW = cell.w - 2 * CELL_PAD;
@@ -131,11 +159,18 @@ export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4, par
   const header = { x: m / 2 + 2.5, y: top, w: qr.x - (m / 2 + 2.5) - 3, h: headerH, line, lines, font: t.font };
 
   // Answer grid between the header and the bottom markers.
-  const gy0 = top + headerH + 2;
-  const gy1 = frame.h - m / 2 - 1.5;
   const gx0 = m / 2 + 1;
   const gx1 = frame.w - m / 2 - 1;
-  if (parts) return partsLayout({ parts, paper, perPage, t, m, cell, frame, header, qr, gx0, gx1, gy0, gy1 });
+  const gy1 = frame.h - m / 2 - 1.5;
+  const idGrid = numbered ? numberGrid(t, header.x, top + headerH) : null;
+  const gy0 = top + headerH + 2 + (idGrid ? idGrid.h + 2 : 0);
+  // Version 3 sheets: their number rows and side markers, whatever the items are.
+  const finish = (L) => {
+    if (!L.ok || !idGrid) return L;
+    const side = { y: frame.h / 2, size: m * 0.5 };
+    return { ...L, version: NUMBER_VERSION, landscape: true, idGrid, bubbles: [...idGrid.bubbles, ...L.bubbles], sides: [{ x: 0, ...side }, { x: frame.w, ...side }] };
+  };
+  if (parts) return finish(partsLayout({ parts, paper, perPage, t, m, cell, frame, header, qr, gx0, gx1, gy0, gy1 }));
   const colW = t.num + choices * t.pitch + t.colGap;
   const maxRows = Math.floor((gy1 - gy0) / t.row);
   const maxCols = Math.floor((gx1 - gx0 + t.colGap) / colW);
@@ -158,7 +193,16 @@ export function sheetLayout({ paper = 'a4', perPage = 4, items, choices = 4, par
     numbers.push({ item: i + 1, x: cx + t.num - 1.2, y: cy });
     letters.forEach((letter, c) => bubbles.push({ item: i + 1, choice: c, letter, x: cx + t.num + c * t.pitch + t.pitch / 2, y: cy, r: t.bubble / 2 }));
   }
-  return { ok: true, version: LAYOUT_VERSION, paper, perPage, items: n, choices, frame, tier: t, marker: m, header, qr, bubbles, numbers, capacity, cell, pad: CELL_PAD };
+  return finish({ ok: true, version: LAYOUT_VERSION, paper, perPage, items: n, choices, frame, tier: t, marker: m, header, qr, bubbles, numbers, capacity, cell, pad: CELL_PAD });
+}
+
+/** The student number: a line of words, then four rows (a box to write the digit in, and 0–9 to shade). */
+function numberGrid(t, x, y) {
+  const words = t.font * PT_MM * 1.45;
+  const box = t.bubble + 0.6;
+  const rows = NUMBER_ROWS.map((item, i) => ({ item, box: { x, y: y + words + i * t.row + (t.row - box) / 2, size: box } }));
+  const bubbles = rows.flatMap((r) => DIGITS.map((letter, c) => ({ item: r.item, choice: c, letter, x: x + box + 2 + c * t.pitch + t.pitch / 2, y: r.box.y + box / 2, r: t.bubble / 2 })));
+  return { x, y: y + words * 0.75, h: words + 4 * t.row, rows, bubbles };
 }
 
 /**
@@ -235,7 +279,7 @@ export function cutStackOrder(count, perPage) {
 export const paperCount = (count, perPage) => Math.ceil(Math.max(0, count) / perPage);
 
 // ── The learner code printed in the QR code ─────────────────────
-// "KT1:<set>:<nnn>" (version 2 sheets: "KT2:…", which older KaTuro Apps leave alone) — set = 6 letters/digits naming this quiz, nnn = the learner's number
+// "KT1:<set>:<nnn>" (version 2 and 3 sheets: "KT2:…", "KT3:…" with 4 digits, which older KaTuro Apps leave alone) — set = 6 letters/digits naming this quiz, nnn = the learner's number
 // in the list (000 = a blank sheet). Only QR "alphanumeric" characters, so it stays small.
 const SET_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -246,11 +290,11 @@ export function newSetId(random = Math.random) {
 }
 
 export function sheetCode(setId, number, version = LAYOUT_VERSION) {
-  return `KT${version}:${setId}:${String(number).padStart(3, '0')}`;
+  return `KT${version}:${setId}:${version === NUMBER_VERSION ? studentNumber(number) : String(number).padStart(3, '0')}`;
 }
 
 /** → { setId, number } or null. */
 export function parseSheetCode(text) {
-  const m = String(text || '').trim().match(/^KT[12]:([A-Z0-9]{6}):(\d{3})$/);
-  return m ? { setId: m[1], number: Number(m[2]) } : null;
+  const m = String(text || '').trim().match(/^KT(?:[12]:([A-Z0-9]{6}):(\d{3})|3:([A-Z0-9]{6}):(\d{4}))$/);
+  return m ? { setId: m[1] || m[3], number: Number(m[2] || m[4]) } : null;
 }

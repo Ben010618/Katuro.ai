@@ -151,7 +151,7 @@ export default function TestsModal({ open, onClose, onOpenCanvas }) {
           {!workspace?.handle && <p className="text-[11px] text-gray-600">Open your KaTuro folder first.</p>}
           {workspace?.handle && list === null && <p className="text-[11px] text-gray-500">Loading…</p>}
           {list?.length === 0 && !adding && (
-            <p className="text-[11px] text-gray-600">No tests yet. Click New test: KaTuro writes the questions (in 4. Tests › Test Questions), the answer key and bubble sheets with your learners&apos; names (in 4. Tests › Test BubbleSheets). Then scan the answered sheets with the KaTuro App.</p>
+            <p className="text-[11px] text-gray-600">No tests yet. Click New test: KaTuro writes the questions, the answer key, the TOS and bubble sheets with your learners&apos; names, each in its own folder in 4. Tests. Then scan the answered sheets with the KaTuro App.</p>
           )}
           {list?.length > 0 && (
             <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">

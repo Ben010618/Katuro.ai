@@ -11,7 +11,7 @@ import path from 'path';
 
 const SRC = path.resolve(__dirname, '../src');
 const IMPORT_RE = /(?:import\s[^'"]*?from\s*|import\s*\(\s*|import\s+|export\s[^'"]*?from\s*)['"]([^'"]+)['"]/g;
-const isTest = (p) => /\.test\.|__tests__|\.spec\./.test(p);
+const isTest = (p) => /\.test\.|\.test-helper\.|__tests__|\.spec\./.test(p);
 
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

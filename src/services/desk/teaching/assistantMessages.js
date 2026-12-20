@@ -36,7 +36,7 @@ export function messageFor(ev, { persona, name, prepared = {} }) {
   const facts = { name, cls: className(p.cls), time: clock(fmt(p.start)), minutes: ev.minutes };
   if (ev.type === 'after') {
     const { title, text } = assistantLine(persona, 'after', { ...facts, topic: p.lesson.item.text });
-    return { id: ev.key, kind: 'after', title, text, actions: [{ id: 'finished', label: 'Yes, finished' }, { id: 'notFinished', label: 'Not finished' }], data: { classId: p.cls.id, iso: ev.key.split('|')[1], ...(p.lesson.week ? { week: true } : {}) } };
+    return { id: ev.key, kind: 'after', title, text, actions: [{ id: 'finished', label: 'Yes, finished' }, { id: 'notFinished', label: 'Not finished' }], data: { classId: p.cls.id, iso: ev.key.split('|')[1] } };
   }
   // A reminder: what kind of day it is for this class.
   if (p.lesson.kind === 'special') {
@@ -50,7 +50,7 @@ export function messageFor(ev, { persona, name, prepared = {} }) {
   const rec = prepared[p.lesson.key];
   const status = lessonStatus(rec);
   const files = lessonFiles(rec);
-  const { title, text } = assistantLine(persona, 'remind', { ...facts, topic: p.lesson.item.text, status: p.lesson.week ? 'week' : status });
+  const { title, text } = assistantLine(persona, 'remind', { ...facts, topic: p.lesson.item.text, status });
   const actions = [];
   if (files.slides) actions.push({ id: 'openSlides', label: 'Open slides' });
   if (files.plan) actions.push({ id: 'openPlan', label: 'Open lesson plan' });

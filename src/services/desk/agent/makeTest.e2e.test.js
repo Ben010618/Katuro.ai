@@ -91,30 +91,38 @@ describe('make_test', () => {
     expect(prompts[1]).toMatch(/fix them/);
     expect(prompts.join('')).not.toMatch(/Dela Cruz|Santos/); // the learners never go to the AI
 
-    // Two parts, one name (one subject in Grade 7 Rizal, so no subject in it): the paper in Test Questions,
-    // the key and the sheets in Test BubbleSheets.
+    // Four folders, one name (one subject in Grade 7 Rizal, so no subject in it).
     const folder = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Quiz';
     const questions = '4. Tests/Test Questions/Grade 7 Rizal - Mixtures Quiz';
+    const keys = '4. Tests/Answer Keys/Grade 7 Rizal - Mixtures Quiz';
+    const tos = '4. Tests/TOS/Grade 7 Rizal - Mixtures Quiz/Mixtures Quiz - TOS.docx';
     const art = res.artifacts.find((a) => a.type === 'files');
-    expect(art.files.map((f) => f.path)).toEqual([`${questions}/Mixtures Quiz - Test.docx`, `${folder}/Mixtures Quiz - Answer Key.docx`, `${folder}/Mixtures Quiz - Bubble Sheets.pdf`]);
+    expect(art.files.map((f) => f.path)).toEqual([`${questions}/Mixtures Quiz - Test.docx`, `${keys}/Mixtures Quiz - Answer Key.docx`, tos, `${folder}/Mixtures Quiz - Bubble Sheets.pdf`]);
+    expect(res.content).toMatch(/Answer Keys, the Table of Specifications in TOS/);
     expect(res.content).toMatch(/Test Questions/);
     expect(res.content).toMatch(/Test BubbleSheets/);
     const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${QUIZ_FILE}`)));
     expect(parseQuiz(JSON.stringify(manifest))).toBeTruthy();
     expect(manifest).toMatchObject({
-      title: 'Mixtures Quiz', items: 3, choices: 4, paper: 'a4', perPage: 4, className: 'Grade 7 - Rizal - Science', recordPath: RECORD, column: 'ww3', columnLabel: 'Written Work 3',
-      testPaper: `${questions}/Mixtures Quiz - Test.docx`, answerKeyDoc: `${folder}/Mixtures Quiz - Answer Key.docx`, pdfPath: `${folder}/Mixtures Quiz - Bubble Sheets.pdf`,
+      title: 'Mixtures Quiz', items: 3, choices: 4, paper: 'a4', perPage: 2, layout: 3, section: 'Grade 7 Rizal - Science', className: 'Grade 7 - Rizal - Science', recordPath: RECORD, column: 'ww3', columnLabel: 'Written Work 3',
+      testPaper: `${questions}/Mixtures Quiz - Test.docx`, tosDoc: tos, answerKeyDoc: `${keys}/Mixtures Quiz - Answer Key.docx`, pdfPath: `${folder}/Mixtures Quiz - Bubble Sheets.pdf`,
       skills: ['Identify mixtures', 'Identify mixtures', ''], // one per item, for the learner log
     });
-    expect(manifest.learners).toEqual([{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { n: 2, name: 'Santos, Maria L.', lrn: '136512340003' }]);
+    expect(manifest.learners).toEqual([{ n: 1, name: 'Dela Cruz, Juan P.', lrn: '136512340001' }, { n: 101, name: 'Santos, Maria L.', lrn: '136512340003' }]);
     const check = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${CHECK_FILE}`)));
     expect(check).toEqual({ answerKey: ['A', 'B', 'C'], keyText: 'ABC', sheets: {}, decisions: {} });
     expect(await readFileBytes(ws.handle, `${folder}/Photos/About this folder.txt`)).toBeTruthy();
     const paper = await readDocument({ bytes: await readFileBytes(ws.handle, `${questions}/Mixtures Quiz - Test.docx`), name: 'x.docx' });
     expect(paper.text).toMatch(/Question 3: which one is a mixture\?/);
     expect(paper.text).toMatch(/Salt water/);
-    const key = await readDocument({ bytes: await readFileBytes(ws.handle, `${folder}/Mixtures Quiz - Answer Key.docx`), name: 'x.docx' });
+    const key = await readDocument({ bytes: await readFileBytes(ws.handle, `${keys}/Mixtures Quiz - Answer Key.docx`), name: 'x.docx' });
     expect(key.text).toMatch(/ABC/);
+    expect(key.text).toMatch(/0001[^]*Dela Cruz, Juan P\.[^]*Santos, Maria L\./); // the student numbers
+    // A4, whatever the teacher's own paper is.
+    const { default: JSZip } = await import('jszip');
+    for (const f of [`${questions}/Mixtures Quiz - Test.docx`, `${keys}/Mixtures Quiz - Answer Key.docx`, tos]) {
+      expect(await (await JSZip.loadAsync(await readFileBytes(ws.handle, f))).file('word/document.xml').async('string'), f).toMatch(/w:pgSz w:w="1190\d" w:h="1683\d"/);
+    }
     const pdf = await readFileBytes(ws.handle, `${folder}/Mixtures Quiz - Bubble Sheets.pdf`);
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
   });
@@ -130,7 +138,7 @@ describe('make_test', () => {
       prompt: 'two tests', workspace: ws, user: { uid: 'u1' }, profile: {}, autoApprove: true,
       confirmedPlan: { reply: '', tasks: [{ id: 't1', tool: 'make_test', args: args('Mixtures'), label: 'a' }, { id: 't2', tool: 'make_test', args: args('Cells'), label: 'b' }] },
     });
-    const folders = res.artifacts.filter((a) => a.type === 'files').map((a) => a.files[1].path.split('/').slice(0, -1).join('/')).sort();
+    const folders = res.artifacts.filter((a) => a.type === 'files').map((a) => a.files.at(-1).path.split('/').slice(0, -1).join('/')).sort();
     expect(folders).toEqual(['4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Quiz (2)']);
     // Each paper in the Test Questions folder of the same name.
     expect(res.artifacts.filter((a) => a.type === 'files').map((a) => a.files[0].path.split('/').slice(0, -1).join('/')).sort())
@@ -144,7 +152,7 @@ describe('make_test', () => {
     const ws = await home();
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Q', items: [item(1)] }) }));
     const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Q', outputFolder: '1. Learning Materials/Learning Materials/Week 3' });
-    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/'))).toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Q', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Q', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Q']);
+    expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/'))).toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Q', '4. Tests/Answer Keys/Grade 7 Rizal - Q', '4. Tests/TOS/Grade 7 Rizal - Q', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Q']);
   });
 
   it('the subject is in the name when the teacher has that section in two subjects', async () => {
@@ -157,7 +165,7 @@ describe('make_test', () => {
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Quiz 1', items: [item(1)] }) }));
     const res = await run(ws, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Quiz 1' });
     expect(res.artifacts.find((a) => a.type === 'files').files.map((f) => f.path.split('/').slice(0, -1).join('/')))
-      .toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Science - Quiz 1', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1']);
+      .toEqual(['4. Tests/Test Questions/Grade 7 Rizal - Science - Quiz 1', '4. Tests/Answer Keys/Grade 7 Rizal - Science - Quiz 1', '4. Tests/TOS/Grade 7 Rizal - Science - Quiz 1', '4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1']);
     // The sheets carry the record's learners in its order (its sheet codes), never invented.
     const quiz = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `4. Tests/Test BubbleSheets/Grade 7 Rizal - Science - Quiz 1/${QUIZ_FILE}`)));
     expect(quiz.learners.map((l) => l.name)).toEqual(LEARNERS.map((l) => l.name));
@@ -188,7 +196,7 @@ describe('make_test', () => {
     plain.files = plain.handle.getFiles();
     callGeminiProxy.mockImplementation(async () => ({ text: JSON.stringify({ title: 'Q', items: [item(1)] }) }));
     const res = await run(plain, { recordPath: RECORD, topic: 'Mixtures', items: 1, column: 'ww1', title: 'Q' });
-    expect(res.artifacts.find((a) => a.type === 'files').files[0].path).toBe('Bubble Quizzes/Q - Grade 7 - Rizal - Science/Q - Test.docx');
+    expect(res.artifacts.find((a) => a.type === 'files').files[0].path).toBe('Bubble Quizzes/Q - Grade 7 Rizal - Science/Q - Test.docx');
   });
 
   it('asks, never guesses: the class, the topic, the items, the column', async () => {

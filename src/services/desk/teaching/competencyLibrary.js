@@ -10,7 +10,6 @@
  *   reviewFile         the teacher's review (confirmFile …), only of the reading that was shown; only a confirmed
  *                      file's competencies are ever used
  *   pickCompetencies   the ones for a week, or why there are none
- *   spreadWeeks        the weeks of a guide that names none, set once by the teacher (saveSpread)
  *
  * LIBRARY_FILE (a hidden file beside the guides; electron/readTree.cjs leaves it out of the lists, the phone
  * never sees dot files):
@@ -452,29 +451,6 @@ export function groupsOf(entries = []) {
   return [...out.values()];
 }
 
-// ── The teacher's own weeks, for a guide that names none ─────────────────
-
-const spreadKey = ({ subject, grade, term }) => `${subjectKey(subject)}|${gradeKey(grade)}|${term}`;
-/** The guide's areas ("Reading", "Writing"): two to five of them can each have a part every week. */
-export const areasOf = (options) => {
-  const all = [...new Set(options.map((e) => e.topic || ''))];
-  return all.length >= 2 && all.length <= 5 && all.every(Boolean) ? all : [];
-};
-/** A list shared out over the weeks in its order, evenly; each: every area has its own part each week. → { [textKey]: [week] } */
-export function spreadWeeks(options, weeks, each = areasOf(options).length > 0) {
-  const by = {};
-  for (const list of each ? areasOf(options).map((a) => options.filter((e) => e.topic === a)) : [options]) {
-    const n = list.length;
-    list.forEach((e, i) => {
-      by[textKey(e.text)] = n >= weeks ? [Math.floor((i * weeks) / n) + 1]
-        : Array.from({ length: weeks }, (_, w) => w + 1).filter((w) => Math.floor(((w - 1) * n) / weeks) === i);
-    });
-  }
-  return by;
-}
-/** The weeks as the teacher set them. spread: { weeks, each, by } */
-export const saveSpread = (lib, place, spread) => ({ ...lib, spread: { ...lib.spread, [spreadKey(place)]: { ...spread, at: Date.now() } } });
-
 // ── Picking ──────────────────────────────────────────────────────────────
 
 /** "Describe mixtures (S7MT-Ia-1)": the competency exactly as confirmed. */
@@ -482,31 +458,8 @@ export const competencyLine = (c) => `${c.text}${c.code ? ` (${c.code})` : ''}${
 /** In a multigrade class's plan, which grade a competency is for: " (Grade 5)". */
 export const gradeTag = (c) => (c.forGrade ? ` (Grade ${c.forGrade})` : '');
 
-/** The library with its confirmed competencies sorted by subject and grade once, for many classes in a row (confirmedFor uses it). */
-export function indexLibrary(lib, files = null) {
-  const now = files ? new Map(libraryFiles(files).map((f) => [f.path, f])) : null;
-  const by = new Map();
-  const waiting = [];
-  const keys = new Map(); // a subject is written the same way on every line of a guide
-  const keyOf = (e) => {
-    const said = `${e.subject}|${e.grade}`;
-    if (!keys.has(said)) keys.set(said, `${subjectKey(e.subject)}|${gradeKey(e.grade)}`);
-    return keys.get(said);
-  };
-  for (const [path, f] of Object.entries(lib.files)) {
-    if (f.status !== 'confirmed' || (now && !sameFile(f, now.get(path) || {}))) { waiting.push(path); continue; }
-    for (const e of f.entries) {
-      const k = keyOf(e);
-      if (!by.has(k)) by.set(k, []);
-      by.get(k).push({ ...e, source: path });
-    }
-  }
-  return { ...lib, index: { by, waiting } };
-}
-
 /** A class's confirmed competencies. files: the folder's files now. → { own, waiting: [path] } (waiting: the guides not usable yet) */
 export function confirmedFor(lib, { subject, grade }, files = null) {
-  if (lib.index) return { own: lib.index.by.get(`${subjectKey(subject)}|${gradeKey(grade)}`) || [], waiting: lib.index.waiting };
   const now = files ? new Map(libraryFiles(files).map((f) => [f.path, f])) : null;
   const usable = ([path, f]) => f.status === 'confirmed' && (!now || sameFile(f, now.get(path) || {}));
   const all = Object.entries(lib.files);
@@ -521,9 +474,8 @@ export const waitsForReview = (lib, { subject, grade }, waiting) => waiting.some
  * The confirmed competencies for a week. files: the folder's files now (a guide changed since it was confirmed is
  * not used). chosen: what the teacher picked from the list they were asked about (codes, texts or its numbers).
  * strand: the one a TLE class takes (an entry's topic).
- *   → { status: 'ok', items, spread? }
- *     { status: 'ask', why: 'no_weeks' | 'no_week' | 'strands' | 'not_found', options, spread? }   options: the term's, in order
- *     spread: the weeks are the teacher's own (saveSpread); options with no weeks then came into the guide later
+ *   → { status: 'ok', items }
+ *     { status: 'ask', why: 'no_weeks' | 'no_week' | 'strands' | 'not_found', options }   options: the term's, in order
  *     { status: 'no_term', terms }        confirmed for this class, but not for that term
  *     { status: 'none', waiting: [path] } nothing confirmed (waiting: its guides to confirm, or to read)
  */
@@ -541,10 +493,7 @@ export function pickCompetencies(lib, { subject, grade, term, week, chosen = [],
     const o = byText.get(k);
     byText.set(k, o ? { ...o, code: o.code || e.code, weeks: [...new Set([...o.weeks, ...e.weeks])].sort((a, b) => a - b) } : e);
   }
-  let options = [...byText.values()];
-  const mine = inTerm.length && !options.some((e) => e.weeks.length) ? lib.spread?.[spreadKey({ subject, grade, term })] : null;
-  if (mine) options = options.map((e) => ({ ...e, weeks: mine.by?.[textKey(e.text)] || [] }));
-  const spread = mine ? { spread: true } : {};
+  const options = [...byText.values()];
   const picks = (Array.isArray(chosen) ? chosen : [chosen]).map(clean).filter(Boolean);
   if (picks.length) {
     const found = picks.map((c) => options.filter((o, i) => (o.code && o.code.toLowerCase() === c.toLowerCase()) || textKey(o.text) === textKey(c) || textKey(competencyLine(o)) === textKey(c) || c === String(i + 1)));
@@ -552,7 +501,7 @@ export function pickCompetencies(lib, { subject, grade, term, week, chosen = [],
   }
   const items = options.filter((e) => e.weeks.includes(Number(week)) && (!strand || !e.topic || e.topic === strand)); // one under no strand is for every strand
   // Each TLE strand has its own weeks: two in one week are not one lesson plan.
-  if (subjectKey(subject) === 'tle' && new Set(items.map((e) => e.topic).filter(Boolean)).size > 1) return { status: 'ask', why: 'strands', options, ...spread };
-  if (items.length && inTerm.length) return { status: 'ok', items, ...spread };
-  return { status: 'ask', why: options.some((e) => e.weeks.length) ? 'no_week' : 'no_weeks', options, ...spread };
+  if (subjectKey(subject) === 'tle' && new Set(items.map((e) => e.topic).filter(Boolean)).size > 1) return { status: 'ask', why: 'strands', options };
+  if (items.length && inTerm.length) return { status: 'ok', items };
+  return { status: 'ask', why: options.some((e) => e.weeks.length) ? 'no_week' : 'no_weeks', options };
 }

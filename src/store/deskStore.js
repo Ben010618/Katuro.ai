@@ -101,14 +101,15 @@ export const useDeskStore = create(
       // days without classes / lessons to repeat, settings, prepared lessons and shown reminders.
       myClasses: [],
       lessonSequences: {},
-      // Where a class is in its guide, when the teacher set it (teaching/weekPlans.js): { [classId]: { for, anchors, strand, follow, picks } }.
-      classPace: {},
       teachingLog: { noClass: [], noClassFor: {}, repeat: {} },
       teachingSettings: { ...DEFAULT_TEACHING_SETTINGS },
       preparedLessons: {},
-      // The week's lesson plans being made now (assistantEngine.js; never saved: after a restart nothing starts by itself):
-      // null | { total, done, failed, now: key | '', queued: [key], paused: why, finished }.
-      weekRun: null,
+      // The Lesson Plan Maker's list (teaching/planList.js): one entry for every tap of its + button, for all sections of a grade.
+      lessonPlans: [],
+      // The Test Maker's list (teaching/testList.js): one entry for every test of a section.
+      testList: [],
+      // After each lesson plan, the next robot (the Presentation Maker) makes its slides.
+      lessonPlanSlides: true,
       // Each robot's rules (KaturoBot Automation → click a robot): { [agentId]: { values, byClass, saved } }.
       agentRules: {},
       assistantFired: {},
@@ -271,9 +272,7 @@ export const useDeskStore = create(
       removeClass: (id) => set((s) => {
         const sequences = { ...s.lessonSequences };
         delete sequences[id];
-        const classPace = { ...s.classPace };
-        delete classPace[id];
-        return { myClasses: s.myClasses.filter((c) => c.id !== id), lessonSequences: sequences, classPace };
+        return { myClasses: s.myClasses.filter((c) => c.id !== id), lessonSequences: sequences };
       }),
       /**
        * Once, after KaTuroDesk moved the older folders into the numbered ones (1.35): the paths
@@ -300,14 +299,6 @@ export const useDeskStore = create(
       },
       setLessonSequence: (id, seq) => set((s) => ({ lessonSequences: { ...s.lessonSequences, [id]: seq } })),
       clearLessonSequence: (id) => set((s) => ({ lessonSequences: Object.fromEntries(Object.entries(s.lessonSequences).filter(([k]) => k !== id)) })),
-      /** patch: anchor ({ term, week, monday }: the weeks set for later Mondays go), strands (by term), follow, picks of the classes' weeks; for: their subject and grade (weekPlans.paceFor). undefined removes one. */
-      setClassPace: (classIds, forKey, { anchor, ...patch }) => set((s) => ({
-        classPace: { ...s.classPace, ...Object.fromEntries(classIds.map((id) => {
-          const old = s.classPace?.[id]?.for === forKey ? s.classPace[id] : {};
-          const anchors = anchor ? [...(old.anchors || []).filter((a) => a.monday < anchor.monday), anchor].slice(-12) : old.anchors;
-          return [id, { ...old, for: forKey, ...patch, anchors, picks: { ...old.picks, ...patch.picks }, strands: { ...old.strands, ...patch.strands } }];
-        })) },
-      })),
       setTeachingSettings: (patch) => set((s) => ({ teachingSettings: { ...s.teachingSettings, ...patch } })),
       /** Saves one robot's rules; teachingPatch: its rules that live in My classes' settings. */
       saveAgentRules: (agentId, { values = {}, byClass = {}, notes = '' } = {}, teachingPatch = null) => set((s) => ({
@@ -333,7 +324,13 @@ export const useDeskStore = create(
         if (on) list.add(iso); else list.delete(iso);
         return { teachingLog: { ...log, repeat: { ...log.repeat, [classId]: [...list].sort() } } };
       }),
-      setWeekRun: (patch) => set((s) => ({ weekRun: patch ? { ...s.weekRun, ...patch } : null })),
+      addLessonPlan: (plan) => set((s) => ({ lessonPlans: [...s.lessonPlans, plan] })),
+      updateLessonPlan: (id, patch) => set((s) => ({ lessonPlans: s.lessonPlans.map((p) => (p.id === id ? { ...p, ...patch } : p)) })),
+      removeLessonPlan: (id) => set((s) => ({ lessonPlans: s.lessonPlans.filter((p) => p.id !== id) })),
+      addTest: (test) => set((s) => ({ testList: [...s.testList, test] })),
+      updateTest: (id, patch) => set((s) => ({ testList: s.testList.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+      removeTest: (id) => set((s) => ({ testList: s.testList.filter((t) => t.id !== id) })),
+      setLessonPlanSlides: (on) => set({ lessonPlanSlides: Boolean(on) }),
       setPreparedLesson: (key, rec) => set((s) => ({ preparedLessons: { ...s.preparedLessons, [key]: { ...rec, at: rec.at || Date.now() } } })),
       markAssistantFired: (keys) => set((s) => ({ assistantFired: { ...s.assistantFired, ...Object.fromEntries((keys || []).map((k) => [k, Date.now()])) } })),
       /** Old shown-reminder keys and prepared lessons of past days are dropped. */
@@ -341,9 +338,8 @@ export const useDeskStore = create(
         const cutoff = new Date(now - 21 * 86400000).toISOString().slice(0, 10);
         return {
           assistantFired: pruneFired(s.assistantFired, now),
-          // Keys start with the lesson's date ("2026-10-26|…"), "dll|<monday>|…", "week|<monday>|…" or "made|<day>|…" (what a lesson plan file was made from).
+          // Keys start with the lesson's date ("2026-10-26|…") or "dll|<monday>|…"; older ones "week|<monday>|…" or "made|<day>|…".
           preparedLessons: Object.fromEntries(Object.entries(s.preparedLessons).filter(([k]) => (/^(dll|week|made)\|/.test(k) ? k.split('|')[1] : k.split('|')[0]) >= cutoff)),
-          classPace: Object.fromEntries(Object.entries(s.classPace || {}).map(([id, p]) => [id, p.picks ? { ...p, picks: Object.fromEntries(Object.entries(p.picks).filter(([d]) => d >= cutoff)) } : p])),
         };
       }),
 
@@ -545,6 +541,9 @@ export const useDeskStore = create(
         ...current,
         ...(persisted || {}),
         scheduledTasks: recoverInterrupted(Array.isArray(persisted?.scheduledTasks) ? persisted.scheduledTasks : []),
+        // A lesson plan that was being made when the app closed is to be made.
+        lessonPlans: (Array.isArray(persisted?.lessonPlans) ? persisted.lessonPlans : []).map((p) => (['queued', 'making'].includes(p.status) ? { ...p, status: '' } : p)),
+        testList: (Array.isArray(persisted?.testList) ? persisted.testList : []).map((t) => (['queued', 'making'].includes(t.status) ? { ...t, status: '' } : t)),
         // Settings added in later versions get their defaults.
         teachingSettings: { ...DEFAULT_TEACHING_SETTINGS, ...(persisted?.teachingSettings || {}) },
         teachingLog: { noClass: [], noClassFor: {}, repeat: {}, ...(persisted?.teachingLog || {}) },
@@ -568,7 +567,9 @@ export const useDeskStore = create(
         eSignature: state.eSignature,
         myClasses: state.myClasses,
         lessonSequences: state.lessonSequences,
-        classPace: state.classPace,
+        lessonPlans: state.lessonPlans,
+        testList: state.testList,
+        lessonPlanSlides: state.lessonPlanSlides,
         teachingLog: state.teachingLog,
         teachingSettings: state.teachingSettings,
         preparedLessons: state.preparedLessons,

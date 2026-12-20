@@ -64,20 +64,19 @@ describe("each robot's rules", () => {
     expect(hasEditableRules('test-maker')).toBe(true);
     expect(rulesReady('test-maker', {})).toBe(false);
     expect(rulesReady('test-maker', { 'test-maker': { saved: true } })).toBe(true);
-    expect(resolveRules('test-maker')).toMatchObject({ mcItems: 20, mcChoices: 4, tfItems: 0, matchItems: 0, tos: true });
-    // Every robot names its output folder where it saves (not a choice).
-    for (const a of AGENTS) expect(AGENT_RULES[a.id].saves.some((r) => r.key === 'folder' && r.text.startsWith(`${a.folder.replace(/\//g, ' › ')} › `)), a.id).toBe(true);
+    expect(resolveRules('test-maker')).toMatchObject({ mcItems: 20, mcChoices: 4, tfItems: 0, matchItems: 0 });
+    // Every robot without its own list names its output folder where it saves (not a choice).
+    for (const a of AGENTS.filter((x) => !['lesson-plan', 'test-maker'].includes(x.id))) expect(AGENT_RULES[a.id].saves.some((r) => r.key === 'folder' && r.text.startsWith(`${a.folder.replace(/\//g, ' › ')} › `)), a.id).toBe(true);
     // Out of range, wrong type → clamped or the default.
     const mc = AGENT_RULES['test-maker'].rules.find((r) => r.key === 'mcItems');
     expect(cleanValue(mc, 500)).toBe(100);
     expect(cleanValue(mc, 'x')).toBe(20);
-    expect(resolveRules('test-maker', { 'test-maker': { values: { mcChoices: 7, tos: 'yes' } } })).toMatchObject({ mcChoices: 4, tos: true });
-    // My classes' own setting is the Lesson Plan Maker's / Presentation Maker's rule.
-    expect(resolveRules('lesson-plan', {}, { teaching: { planFormat: 'dll' } }).planFormat).toBe('dll');
+    expect(resolveRules('test-maker', { 'test-maker': { values: { mcChoices: 7, tos: 'yes' } } })).toMatchObject({ mcChoices: 4 });
+    // My classes' own setting is the Presentation Maker's rule.
     expect(resolveRules('powerpoint', {}, { teaching: { slideCount: 14 } }).slideCount).toBe(14);
     // One class's own test parts (Grade 10 uses A–E); the rest stays the same for all classes.
     const stored = { 'test-maker': { values: { mcItems: 30 }, byClass: { g10: { mcChoices: 5, tos: false } }, saved: true } };
-    expect(resolveRules('test-maker', stored, { classId: 'g10' })).toMatchObject({ mcItems: 30, mcChoices: 5, tos: true });
+    expect(resolveRules('test-maker', stored, { classId: 'g10' })).toMatchObject({ mcItems: 30, mcChoices: 5 });
     expect(resolveRules('test-maker', stored, { classId: 'g7' })).toMatchObject({ mcChoices: 4 });
   });
 
@@ -123,14 +122,13 @@ describe("each robot's rules", () => {
       .toMatchObject({ slideCount: 6, animation: 'none', outputFolder: 'Mine' });
     expect(applyAgentRules('make_slides', { topic: 'Mixtures', subject: 'Science', gradeLevel: '7' }, { ...env, home: false }).findLessonIn).toBeUndefined();
 
-    const plan = applyAgentRules('write_document', { docType: 'dlp', title: 'Mixtures', instructions: 'Grade 7', subject: 'Filipino', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 4, pdf: true } } }, home: true });
-    expect(plan.args.instructions).toMatch(/Write 4 measurable objective/);
+    const plan = applyAgentRules('write_document', { docType: 'dlp', title: 'Mixtures', instructions: 'Grade 7', subject: 'Filipino', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { template: '' } } }, home: true });
     expect(plan.args.instructions).toMatch(/Filipino for Filipino/);
-    expect(plan.args.formats).toEqual(['docx', 'pdf']);
+    expect(plan.args.formats).toBeUndefined();
     expect(plan.args.outputFolder).toBeUndefined();
-    // The teacher's own template follows the same objectives and language (no PDF there).
-    const fromTemplate = applyAgentRules('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/DLP.docx', instructions: 'Grade 7', subject: 'English', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: { objectives: 2, language: 'fil', pdf: true } } } });
-    expect(fromTemplate.args.instructions).toMatch(/Write 2 measurable objective[\s\S]*Write it in Filipino\./);
+    // The teacher's own template decides everything.
+    const fromTemplate = applyAgentRules('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/DLP.docx', instructions: 'Grade 7', subject: 'English', gradeLevel: '7' }, { stored: { 'lesson-plan': { values: {} } } });
+    expect(fromTemplate.args.instructions).toMatch(/^Grade 7\nThe template decides everything/);
     expect(fromTemplate.args.formats).toBeUndefined();
     // A letter or certificate from a template is not a lesson plan: untouched.
     const cert = { templatePath: '2. Lesson Plans/Lessonplan templates/Certificate.docx', instructions: 'Recognition for Ana', subject: 'English', gradeLevel: '7' };
@@ -149,7 +147,7 @@ describe("each robot's rules", () => {
     const tfOnly = applyAgentRules('make_test', { recordPath: RECORD, column: 'WW 1', tfItems: 15 }, { stored: { 'test-maker': { values: { mcItems: 20, essayItems: 2 } } }, home: true });
     expect(tfOnly.args).toMatchObject({ items: 0, tfItems: 15, matchItems: 0, idItems: 0, essayItems: 0 });
     expect(rulesBrief({ 'test-maker': { values: { tfItems: 10 } }, powerpoint: { values: { handout: true } } }, {}))
-      .toMatch(/20 multiple choice \(A to D\), 10 true or false.*Table of Specifications/s);
+      .toMatch(/20 multiple choice \(A to D\), 10 true or false/);
   });
 });
 
@@ -250,7 +248,7 @@ describe("the Test Maker's parts", () => {
     const folder = '4. Tests/Test BubbleSheets/Grade 7 Rizal - Mixtures Test';
     const questions = '4. Tests/Test Questions/Grade 7 Rizal - Mixtures Test';
     expect(art.files.map((f) => f.path)).toEqual([
-      `${questions}/Mixtures Test - Test.docx`, `${folder}/Mixtures Test - Answer Key.docx`, `${questions}/Mixtures Test - TOS.docx`, `${folder}/Mixtures Test - Bubble Sheets.pdf`,
+      `${questions}/Mixtures Test - Test.docx`, `${folder.replace('Test BubbleSheets', 'Answer Keys')}/Mixtures Test - Answer Key.docx`, `${folder.replace('Test BubbleSheets', 'TOS')}/Mixtures Test - TOS.docx`, `${folder}/Mixtures Test - Bubble Sheets.pdf`,
     ]);
     const manifest = JSON.parse(new TextDecoder().decode(await readFileBytes(ws.handle, `${folder}/${QUIZ_FILE}`)));
     expect(manifest.items).toBe(6);
@@ -382,7 +380,7 @@ describe('a test or slides over several weeks', () => {
     const say = async (prompt, topic = 'Quiz') => (await test(await home(await plans()), { topic, items: 1 }, prompt)).content;
     const second = await say('Make a quiz for the 2nd week 20 items');
     // Right after the plan followed, before the files and the printing.
-    expect(second).toContain(`following ${nameOf(2)}. Weeks covered: 2. The test paper`);
+    expect(second).toContain(`following ${nameOf(2)}. Weeks covered: 2. In 4. Tests`);
     for (const t of ['A quiz on every week so far', 'Quiz sa lahat ng linggo', 'Quiz sa huling dalawang linggo']) expect(await say(t), t).toContain(`I could not tell which week you meant, so I used ${nameOf(4)}. Tell me the week to change it.`);
     expect(await say('A quiz on weeks nos. 1 to 2')).toContain('Weeks covered: 1 and 2.');
   });

@@ -5,7 +5,7 @@
  * library, teaching/competencyLibrary.js) → an ILAW lesson plan, or a copy of the teacher's own template, with the
  * teacher's details and e-signature. Code puts the competencies and codes in, word for word; the AI writes only the
  * lesson around them. No confirmed competency → it stops and says what to add; nothing is invented.
- * make_week_plans: the same for every class of My classes, in the assistant's queue (the panel's "Make all lesson plans").
+ * make_week_plans: every lesson plan of the Lesson Plan Maker's list (teaching/planList.js), one after another.
  */
 import { needsInfo } from './needsInfo.js';
 import { GROUNDING_RULES, extractCodes, verifySpec } from './grounding.js';
@@ -15,11 +15,9 @@ import { normalizeDocumentSpec } from '../docSpec.js';
 import { skillLabel } from '../agents/lessonHandoff.js';
 import { readDocument } from '../readers/index.js';
 import { gradeLabel, gradesOf, periodLabel, weeksIn } from '../teaching/learningAreas.js';
-import { NEEDS, compsOf, findAll, lessonPlanName, rowTitle, toMake, weekJob, weekRows, weekToPlan } from '../teaching/weekPlans.js';
-import { addDays, isoDay, mondayOf } from '../teaching/teachingDay.js';
-import { useDeskStore, workspaceIdOf } from '../../../store/deskStore.js';
+import { lessonPlanName, planTitle, toMake } from '../teaching/planList.js';
 import { keptLines, missingHeadings, otherLines, ownPlaces, placesIn, removedLines, wrongPlaces } from '../teaching/competencyPlaces.js';
-import { competencyLine, confirmedFor, gradeTag, loadLibrary, pickCompetencies, syncLibrary, textKey } from '../teaching/competencyLibrary.js';
+import { competencyLine, gradeTag, loadLibrary, pickCompetencies, syncLibrary, textKey } from '../teaching/competencyLibrary.js';
 
 const LIBRARY_PLACE = '1. Learning Materials › Competency library';
 const REVIEW_PLACE = 'Lesson Plan Maker › Competency library';
@@ -72,12 +70,6 @@ async function competenciesFor(want, ctx, report) {
     }
   }
   if (picked.status === 'ok') return picked.items;
-  // The competencies of the week's list are known ones: the teacher's own may be of another term of the guide.
-  if (want.anyTerm && want.chosen.length) {
-    const lib = await loadLibrary(io);
-    const found = findAll(lib, files, want, [...new Set(confirmedFor(lib, want, files).own.map((e) => e.term))], want.chosen.map((c) => [c]));
-    if (found) return found.items;
-  }
   if (picked.status === 'no_term') throw needsInfo(`Your Competency library has ${cls} for ${list(picked.terms.filter(Boolean))}, not ${want.term}. Which one is this lesson plan for? Or add the guide for ${want.term} to ${LIBRARY_PLACE}.`);
   const why = {
     no_weeks: `Your guide for ${cls} does not say which competencies are for Week ${want.week}.`,
@@ -86,7 +78,7 @@ async function competenciesFor(want, ctx, report) {
     not_found: `That competency is not in your confirmed list for ${cls}, ${want.term}.`,
   }[picked.why];
   // A number would not tell which grade it is for.
-  if (want.many) throw needsInfo(`${why} Choose them for this class in Lesson Plan Maker › This week's lesson plans; I made nothing yet.`);
+  if (want.many) throw needsInfo(`${why} Add this class in Lesson Plan Maker with + and choose them there; I made nothing yet.`);
   throw needsInfo(`${why} Which should I use? Answer with the numbers:\n${picked.options.map((c, i) => `${i + 1}. ${competencyLine(c)}${c.weeks.length ? ` (${picked.why === 'strands' && c.topic ? `${c.topic}, ` : ''}week ${c.weeks.join(', ')})` : ''}`).join('\n')}`);
 }
 
@@ -147,8 +139,7 @@ export function ilawSpec({ want, items, plan, ctx }) {
     meta: [
       { label: 'Learning Area', value: want.subject },
       { label: 'Grade Level', value: want.gradeLevel },
-      { label: want.sections.includes(',') ? 'Sections' : 'Section', value: want.sections },
-      { label: 'Schedule', value: want.schedule },
+      { label: 'Section', value: want.section }, // only when the teacher named one
       { label: 'Term and Week', value: `${want.term}, Week ${want.week}` },
       { label: 'Designed by', value: ctx.teacher.fullName },
       { label: 'References', value: [...new Set(items.map((c) => fileNameOf(c.source)))].join('; ') },
@@ -269,7 +260,7 @@ async function fillTemplate({ want, items, sessions, instructions, sourcePaths, 
     gradeLevel: want.gradeLevel,
     asLesson: true,
     instructions: [
-      `The lesson plan for ${want.subject}, ${want.gradeLevel}${want.sections ? ` (${want.sections.includes(',') ? 'sections' : 'section'} ${want.sections})` : ''}, ${want.term}, Week ${want.week}, for ${sessions} session(s).${want.schedule ? ` Schedule: ${want.schedule}.` : ''}`,
+      `The lesson plan for ${want.subject}, ${want.gradeLevel}${want.section ? ` (section ${want.section})` : ''}, ${want.term}, Week ${want.week}, for ${sessions} session(s).${want.section ? '' : ' It is for every section of the grade: leave blank any place for a section, a date or a time.'}`,
       'Follow the template exactly: every part it has is filled, no part is added, its headings and labels stay.',
       `The learning competencies:\n${items.map((c, i) => `C${i + 1}${gradeTag(c)}: ${c.text}`).join('\n')}`,
       'Where the template has the learning competency, write {{COMPETENCIES}} for all of them, or {{C1}}, {{C2}}… for one (e.g. one per day): the app puts in the exact text and code. Never write, reword or add a competency or a code yourself.',
@@ -295,18 +286,15 @@ export const LESSON_PLAN_TOOLS = {
   make_lesson_plan: {
     label: 'Make the lesson plan',
     description: "The Lesson Plan Maker: the lesson plan of a class for a WEEK (\"make my Science 7 lesson plan for week 3\"). It takes the week's competencies from the teacher's confirmed Competency library (never invented), writes an ILAW lesson plan or fills a copy of the teacher's template, and adds the teacher's details and e-signature. Give only what the teacher said; it asks for what is missing. Not for a DLL or DLP asked by name, or a lesson on a topic with no week (write_document / use_template).",
-    args: '{ "subject": string, "gradeLevel": string, "section"?: string, "term": "Term 1".."Term 3" | "Quarter 1".."Quarter 4" (ONLY as the teacher said), "week": number (ONLY as the teacher said), "competencies"?: [string] (ONLY the numbers, codes or texts the teacher chose from the list KaTuro asked about), "format"?: "ilaw" (when the teacher asks for ILAW), "templatePath"?: string (a .docx template the teacher names), "sessions"?: number, "instructions"?: string, "sourcePaths"?: [string], "formats"?: ["docx","pdf"] }',
+    args: '{ "subject": string, "gradeLevel": string, "section"?: string (ONLY when the teacher asks for a lesson plan of one section), "term": "Term 1".."Term 3" | "Quarter 1".."Quarter 4" (ONLY as the teacher said), "week": number (ONLY as the teacher said), "competencies"?: [string] (ONLY the numbers, codes or texts the teacher chose from the list KaTuro asked about), "format"?: "ilaw" (when the teacher asks for ILAW), "templatePath"?: string (a .docx template the teacher names), "sessions"?: number, "instructions"?: string, "sourcePaths"?: [string], "formats"?: ["docx","pdf"] }',
     async run(args, ctx, report) {
       const want = {
         subject: str(args.subject),
         gradeLevel: gradeLabel(args.gradeLevel),
-        section: str(args.section), // in the file's name
-        sections: str(args.sections) || str(args.section), // in the lesson plan: every section it is for
-        schedule: str(args.schedule),
+        section: str(args.section), // only when the teacher names one: a lesson plan is for every section of the grade
         term: periodLabel(args.term),
         week: weeksIn(args.week, true)[0] || 0,
         chosen: args.competencies || [],
-        anyTerm: args.anyTerm === true,
       };
       want.grade = want.gradeLevel;
       const missing = [!want.subject && 'subject', !want.gradeLevel && 'grade level', !want.term && 'term (Term 1 to 3, or Quarter 1 to 4)', !want.week && 'week'].filter(Boolean);
@@ -329,10 +317,6 @@ export const LESSON_PLAN_TOOLS = {
       const together = grades.length > 1 ? `This is one MULTIGRADE class: ${want.gradeLevel} are taught together by one teacher in the same session. In every session: one shared opening, then each grade works on its own competencies while the teacher goes from one grade to the other, and a shared closing. Say which grade each objective, activity and assessment is for ("Grade ${grades[0]}: …", "Grade ${grades[1]}: …").\n` : '';
       const job = { want, items, sessions, instructions: `${together}${str(args.instructions)}`, sourcePaths, formats: args.formats, templatePath, name, state };
       const made = await (templatePath ? fillTemplate : writeIlaw)(job, ctx, report);
-      // What this file teaches, so the week's list knows it by more than its name.
-      const at = Date.now();
-      const desk = useDeskStore.getState();
-      for (const f of made.files) if (/\.docx$/i.test(f.path)) desk.setPreparedLesson(`made|${isoDay(at)}|${f.path}`, { status: 'ready', files: [{ path: f.path, name: f.name, format: 'docx' }], comps: compsOf({ ...want, items }), workspaceId: workspaceIdOf(desk.workspace), at });
       const warnings = [...made.warnings];
       if (ctx.eSignature && !state.signed) warnings.push('Your e-signature was not placed: your name is not on a line of its own in the sign-off.');
       return {
@@ -345,42 +329,20 @@ export const LESSON_PLAN_TOOLS = {
     },
   },
   make_week_plans: {
-    label: "Make the week's lesson plans",
-    description: 'The Lesson Plan Maker for ALL the classes in My classes at once: the week\'s lesson plan of every class ("make the lesson plans for all my classes next week"). It makes them one at a time in the background, from the confirmed guides; classes with the same competencies share one. Not for one class (make_lesson_plan).',
-    args: '{ "week"?: "this" | "next" (only as the teacher said) }',
-    async run({ week, ...more } = {}, ctx) {
-      const said = Object.entries(more).filter(([, v]) => (Array.isArray(v) ? v.length : str(v))).map(([, v]) => str(v));
-      if (said.length || ![undefined, '', 'this', 'next'].includes(week ?? undefined)) throw needsInfo(`I can make the lesson plans of all your classes for this week or next week only${said.length ? `, not for "${said.join(', ')}"` : ''}. For one class, tell me its subject, grade, term and week.`);
-      const s = useDeskStore.getState();
-      if (!s.myClasses.length) throw needsInfo('Which classes do you teach? Add them in My classes first (subject, grade, section and schedule), then ask me again.');
-      const today = isoDay();
-      const monday = week === 'next' ? addDays(mondayOf(today), 7) : week === 'this' ? mondayOf(today) : weekToPlan(today);
-      const rows = weekRows(s, monday, { lib: await loadLibrary(libraryOf(ctx)), files: ctx.allFiles(), wsId: workspaceIdOf(s.workspace) });
-      const todo = toMake(rows);
-      const busy = s.weekRun && !s.weekRun.finished;
-      if (todo.length || busy) {
-        const { startWeekPlans } = await import('../../../pages/desk/teaching/assistantEngine.js'); // it runs this agent: not loaded with it
-        startWeekPlans(todo.map(weekJob));
-      }
-      const line = (r) => `- ${rowTitle(r)}: ${r.status === 'plan' ? `${r.term} Week ${r.week}, ${r.items.length} competenc${r.items.length === 1 ? 'y' : 'ies'}` : `${r.forGrade ? `${r.forGrade}: ` : ''}${NEEDS[r.status]}`}`;
-      const part = (title, list_) => (list_.length ? `${title}\n${list_.map(line).join('\n')}` : '');
-      const of = new Date(`${monday}T12:00:00`).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' });
-      const waiting = rows.filter((r) => r.made === 'making' || r.made === 'queued');
-      const ready = rows.filter((r) => r.made === 'ready');
-      const check = rows.filter((r) => r.made === 'check');
-      const off = rows.filter((r) => r.status === 'no_classes');
-      const blocked = rows.filter((r) => r.status !== 'plan' && r.status !== 'no_classes');
+    label: 'Make my lesson plans',
+    description: 'The Lesson Plan Maker\'s whole list at once ("make all my lesson plans"): every lesson plan the teacher added with + and that is not made yet, each followed by its slides. They are made one after another, right after this reply. Not for one class or week named by the teacher (make_lesson_plan).',
+    args: '{}',
+    async run() {
+      const { lessonPlanRun } = await import('../../../pages/desk/agents/robotRuns.js'); // it runs this agent: not loaded with it
+      const plans = lessonPlanRun.here();
+      if (!plans.length) throw needsInfo('Your lesson plan list is empty. Open KaturoBot Automation › Lesson Plan Maker and tap + for each lesson plan (one for all your sections of a grade), then ask me again. Or tell me the subject, grade, term and week, and I will make that one.');
+      if (lessonPlanRun.running()) return { summary: 'your list is being made already', reply: 'I am already making your list, one at a time.' };
+      const todo = toMake(plans);
+      if (!todo.length) throw needsInfo('Every lesson plan in your list is made. In KaturoBot Automation › Lesson Plan Maker, tap + for another one or change a week, then ask me again.');
+      lessonPlanRun.run().catch((err) => console.warn('The lesson plans could not be made:', err)); // it starts once this reply is done
       return {
-        summary: todo.length ? `${todo.length} lesson plan${todo.length === 1 ? '' : 's'} to make for the week of ${of}` : `nothing new to make for the week of ${of}`,
-        reply: [
-          part(`I am making these lesson plans for the week of ${of}, one at a time. You can keep working; they are saved in 2. Lesson Plans:`, todo),
-          part('Already in line:', waiting),
-          part('Already made:', ready),
-          part('A lesson plan of this name is already there, but I do not know if it has these competencies. Please check it in KaturoBot Automation › Lesson Plan Maker:', check),
-          part('These need you first, so I made nothing for them. Open KaturoBot Automation › Lesson Plan Maker:', blocked),
-          part('No lessons that week:', off),
-          rows.length ? '' : 'Your classes in My classes need a subject and a grade first.',
-        ].filter(Boolean).join('\n\n'),
+        summary: `${todo.length} lesson plan${todo.length === 1 ? '' : 's'} to make`,
+        reply: `I am making these now, one at a time. They are saved in 2. Lesson Plans:\n${todo.map((p) => `- ${planTitle(p)}`).join('\n')}`,
       };
     },
   },

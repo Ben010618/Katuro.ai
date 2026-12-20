@@ -8,7 +8,7 @@
  */
 import { parseClassRecordFileName } from '../records/classRecords.js';
 import { recordInfoOf } from '../records/recordDetect.js';
-import { LESSON_PLANS_DIR, MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, isUnder } from '../katuroFolders.js';
+import { LESSON_PLANS_DIR, MATERIALS_DIR, TEMPLATES_DIR, RECORD_TEMPLATE_DIR, isUnder } from '../katuroFolders.js';
 import { gradeNo, className as classLabel } from '../teaching/teachingDay.js';
 import { folderClass, gradeIn, gradesOf, periodsIn, subjectIn, subjectKey, weeksIn } from '../teaching/learningAreas.js';
 import { readRequest, weeksLabel } from '../teaching/requestWeeks.js';
@@ -40,22 +40,12 @@ export const AGENT_RULES = {
       ownFolder('doc-processing'),
     ],
   },
+  // The Lesson Plan Maker has its own panel (a list with a + button, LessonPlanPanel.jsx) and no rules: the template says
+  // what a lesson plan looks like. template: the one chosen last, for a lesson plan asked in the chat.
   'lesson-plan': {
-    info: [
-      { key: 'guide', type: 'info', label: 'Your Competency library', text: 'For a week\'s lesson plan: the competencies you confirmed, from your guides in 1. Learning Materials › Competency library. Lessons prepared from your schedule follow My classes.' },
-      { key: 'materials', type: 'switch', label: "The class's Materials folder", text: '1. Learning Materials › Learning Materials › <class> › Materials, if you keep your books, modules and LAS there.', default: true },
-    ],
-    rules: [
-      { key: 'planFormat', type: 'choice', label: 'When you just say "lesson plan"', text: 'For a topic. A lesson plan for a week is made as in the form above.', teaching: 'planFormat', default: 'dlp', options: [['dlp', 'A lesson plan (DLP) for each lesson'], ['dll', 'A Daily Lesson Log (DLL) for the week']] },
-      { key: 'template', type: 'file', label: 'Your lesson plan template', text: 'The Word file every lesson plan fills. None chosen: ILAW for a week\'s lesson plan; for the others, a template in 2. Lesson Plans › Lessonplan templates that fits, else the DepEd layout.', accept: /\.docx$/i, default: '' },
-      { key: 'objectives', type: 'number', label: 'Objectives per lesson', text: 'Measurable, with Bloom\'s verbs.', default: 3, min: 1, max: 5 },
-      { key: 'language', type: 'choice', label: 'Language', default: 'subject', options: [['subject', 'By subject (Filipino, AP and EsP in Filipino)'], ['en', 'English'], ['fil', 'Filipino']] },
-      { key: 'pdf', type: 'switch', label: 'Also save a PDF', default: false },
-    ],
-    saves: [
-      ownFolder('lesson-plan'),
-      { key: 'templates', type: 'locked', label: 'Your templates are copied, never changed' },
-    ],
+    info: [],
+    rules: [{ key: 'template', type: 'file', label: 'Your lesson plan template', accept: /\.docx$/i, default: '' }],
+    saves: [],
   },
   powerpoint: {
     info: [
@@ -73,10 +63,7 @@ export const AGENT_RULES = {
     ],
   },
   'test-maker': {
-    info: [
-      { key: 'weekLesson', type: 'switch', label: "The class's latest lesson plan", text: 'Its competencies become the skills of the items.', default: true },
-      { key: 'record', type: 'info', label: "The class's E-Class Record", text: 'Learner names and LRN for the bubble sheets.' },
-    ],
+    info: [], // each test of its list says its section (the score sheet with the learners) and its lesson plan
     rules: [
       { key: 'mcItems', type: 'number', label: 'Multiple choice items', default: 20, min: 0, max: 100, perClass: true },
       { key: 'mcChoices', type: 'choice', label: 'Multiple choice letters', default: 4, options: [[4, 'A, B, C, D'], [5, 'A, B, C, D, E']], perClass: true },
@@ -86,13 +73,12 @@ export const AGENT_RULES = {
       { key: 'essayItems', type: 'number', label: 'Essay questions', text: 'Written on the test paper; the Test Checker suggests scores.', default: 0, min: 0, max: 5, perClass: true },
       { key: 'essayPoints', type: 'number', label: 'Points per essay', default: 10, min: 2, max: 30, perClass: true },
       { key: 'mix', type: 'choice', label: 'Easy · average · difficult', default: '60-30-10', options: [['60-30-10', '60% · 30% · 10%'], ['50-30-20', '50% · 30% · 20%'], ['40-40-20', '40% · 40% · 20%']] },
-      { key: 'tos', type: 'switch', label: 'Table of Specifications (TOS)', default: true },
+      { key: 'tos', type: 'locked', label: 'Table of Specifications (TOS)' },
       { key: 'paper', type: 'locked', label: 'Paper: A4' },
     ],
     saves: [
-      // One name for both parts: "Grade 10 Dao - Quiz 1" (the subject only when that section has more than one).
-      { key: 'folder', type: 'info', label: 'The test paper and TOS', text: `${TEST_QUESTIONS_DIR.replace(/\//g, ' › ')} › the test` },
-      { key: 'sheetsFolder', type: 'info', label: 'The bubble sheets and answer key', text: `${TEST_SHEETS_DIR.replace(/\//g, ' › ')} › the test (the Test Checker and the KaTuro App read them there)` },
+      // One name in all four: "Grade 10 Dao - Quiz 1" (the subject only when that section has more than one).
+      { key: 'folder', type: 'info', label: 'Four folders in 4. Tests', text: 'Test Questions (A4), Test BubbleSheets (a sheet for every learner), Answer Keys and TOS: one folder for each test inside.' },
     ],
   },
   'test-checker': {
@@ -386,11 +372,9 @@ export function classFolderOf(args = {}, classes = []) {
 
 // ── Rules into a job's arguments ───────────────────────────
 
-const LANGUAGE = {
-  en: 'Write it in English.',
-  fil: 'Write it in Filipino.',
-  subject: 'Write it in Filipino for Filipino, Araling Panlipunan and EsP/GMRC; in English for the other subjects.',
-};
+const LANGUAGE = 'Write it in Filipino for Filipino, Araling Panlipunan and EsP/GMRC; in English for the other subjects.';
+/** A lesson plan from the teacher's template is exactly as the template says, in every way. */
+const AS_TEMPLATE = `The template decides everything: its parts and their order, its format, how many objectives and activities it has, and how long each part is. Write in the language its lessons are written in; if it is blank: ${LANGUAGE}`;
 const LESSON_TYPES = new Set(['dll', 'dlp']);
 const has = (v) => v !== undefined && v !== null && v !== '';
 /** A template job is a lesson plan only when its template or words say so (not a letter or certificate). */
@@ -420,19 +404,15 @@ export function applyAgentRules(tool, args = {}, env = {}) {
   if (isLessonJob(tool, args, stored)) {
     const cls = classOf(args, classes);
     const r = resolveRules('lesson-plan', stored, { teaching });
-    // Objectives and language go to both: the DepEd layout (write_document) and the teacher's template.
-    out.instructions = [String(args.instructions || '').trim(), `Write ${r.objectives} measurable objective(s) per lesson, each with one Bloom's verb.`, LANGUAGE[r.language]].filter(Boolean).join('\n');
-    if (tool === 'write_document' && r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
+    // The teacher's chosen template, unless the teacher asked for ILAW or named another one.
+    if (tool === 'make_lesson_plan' && r.template && !has(args.templatePath) && args.format !== 'ilaw') out.templatePath = r.template;
+    out.instructions = [String(args.instructions || '').trim(), out.templatePath && args.format !== 'ilaw' ? AS_TEMPLATE : LANGUAGE].filter(Boolean).join('\n');
     const places = placesFor(cls);
-    if (places && r.materials && !(args.sourcePaths || []).length) extra.materials = places.materials;
+    if (places && !(args.sourcePaths || []).length) extra.materials = places.materials;
     if (tool === 'make_lesson_plan') {
-      if (r.pdf && !Array.isArray(args.formats)) out.formats = ['docx', 'pdf'];
-      // The teacher's chosen template, unless the teacher asked for ILAW or named another one.
-      if (r.template && !has(args.templatePath) && args.format !== 'ilaw') out.templatePath = r.template;
       // A week has as many sessions as the class meets (My classes).
       const own = classes.find((c) => c.id && c.id === cls?.id);
       if (own?.days?.length && !has(args.sessions)) out.sessions = own.days.length;
-      if (own?.section && !has(args.section)) out.section = own.section;
       // Its materials are looked up with the week's competencies, once they are known.
       if (extra.materials && !has(args.materialsFolder)) out.materialsFolder = extra.materials;
       delete extra.materials;
@@ -463,9 +443,10 @@ export function applyAgentRules(tool, args = {}, env = {}) {
     const named = Object.keys(COUNTS).some((k) => has(args[k]));
     for (const [arg, rule] of Object.entries(COUNTS)) if (!has(args[arg])) out[arg] = named ? 0 : r[rule];
     if (!has(args.choices)) out.choices = r.mcChoices;
-    for (const k of ['essayPoints', 'mix', 'tos']) if (!has(args[k])) out[k] = r[k];
+    for (const k of ['essayPoints', 'mix']) if (!has(args[k])) out[k] = r[k];
+    if (!has(args.tos)) out.tos = true; // it has a folder of its own
     const places = placesFor(cls);
-    if (places && r.weekLesson) extra.findLessonIn = places.lessons;
+    if (places) extra.findLessonIn = places.lessons;
   }
   return { args: out, ...extra };
 }
@@ -493,7 +474,7 @@ const SCORE_TOOLS = new Set(['record_quiz_scores', 'voice_encode_scores', 'encod
 export function classOfTestPath(path, classes = []) {
   const parts = String(path || '').replace(/\\/g, '/').split('/');
   if (parts.length < 3) return null;
-  const twoParts = parts.length > 3 && /^test (bubblesheets|questions)$/i.test(parts[1].trim());
+  const twoParts = parts.length > 3 && /^(test (bubblesheets|questions)|answer keys|tos)$/i.test(parts[1].trim());
   if (twoParts) return classOfTestName(parts[2], classes);
   const rec = parseClassRecordFileName(parts[1]);
   return rec && GRADE_PART.test(rec.gradeLevel) ? classOf({ subject: rec.subject, gradeLevel: rec.gradeLevel, section: rec.section }, classes) : null;
@@ -548,7 +529,7 @@ export function testSheetOf({ quizPath = '', quiz = null, record = '', targets =
 
 /**
  * A lesson plan job: a DLL/DLP written in the DepEd layout, or made from a lesson template. The
- * teacher's chosen template (Lesson Plan Maker → Your lesson plan template) is one whatever its name.
+ * teacher's chosen template (Lesson Plan Maker's list) is one whatever its name.
  */
 export function isLessonJob(tool, args = {}, stored = {}) {
   if (tool === 'write_document') return LESSON_TYPES.has(args.docType);
@@ -586,7 +567,7 @@ export function rulesBrief(stored = {}, teaching = {}, classes = []) {
   ].filter(Boolean);
   return [
     "The teacher's robot rules (KaturoBot Automation). Use them whenever the teacher does not say otherwise, and do not ask for what they answer; the tools fill these numbers in by themselves:",
-    `- Lesson plans: "lesson plan" alone means ${lp.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : stored?.['lesson-plan']?.values?.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : `the teacher's template in "${TEMPLATES_DIR}" when one fits (use_template), else write_document`}.`,
+    `- Lesson plans: "lesson plan" alone means ${teaching.planFormat === 'dll' ? 'a DLL for the week' : 'a DLP'}; ${lp.template ? `always use_template with templatePath "${lp.template}" (the teacher's chosen template) and instructions = the full request, unless the teacher names another template` : stored?.['lesson-plan']?.values?.format === 'deped' ? 'always write_document (the DepEd layout), never use_template' : `the teacher's template in "${TEMPLATES_DIR}" when one fits (use_template), else write_document`}.`,
     `- A lesson plan for a class and a WEEK ("Science 7 lesson plan for week 3"), with no DLL or DLP named → make_lesson_plan, never write_document or use_template; leave its template out (it uses ${lp.template ? 'the chosen one' : 'ILAW'}).`,
     `- Slides: ${pp.slideCount} slides, ${pp.animation === 'none' ? 'no animation' : pp.animation === 'bullets' ? 'one bullet at a time' : 'fade in'}${pp.handout ? '; make_slides adds a printable handout by itself (no slides_handout task)' : ''}.`,
     `- Tests: ${parts.join(', ') || 'multiple choice'}${tm.tos ? ', with a Table of Specifications' : ''}. Leave the item counts out of make_test unless the teacher gives them.`,

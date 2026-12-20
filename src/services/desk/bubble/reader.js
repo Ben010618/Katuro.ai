@@ -11,6 +11,7 @@
  */
 
 import jsQR from 'jsqr';
+import { NUMBER_ROWS } from './layout.js';
 
 // How dark a bubble must be (0 = paper white, 1 = printed black), above the sheet's
 // normal empty-bubble level.
@@ -412,7 +413,8 @@ const defaultDecode = (rgba, w, h) => jsQR(rgba, w, h, { inversionAttempts: 'don
  * Reads one photo.
  *   image: { gray, width, height }   layout: sheetLayout(...)
  *   accept(code) → true when the QR text belongs to this quiz (e.g. the right set id)
- * → { ok: true, code, answers: { 1: 'A' | '' | '?' }, notes: { 1: 'two marks' | 'light mark' }, fills }
+ * → { ok: true, code, answers: { 1: 'A' | '' | '?' }, notes: { 1: 'two marks' | 'light mark' }, fills,
+ *     shaded (a sheet with a student number: the number shaded, '' when blank, '?' when not clear) }
  *   or { ok: false, error }
  */
 export function readSheet(image, layout, { accept = () => true, decode = defaultDecode } = {}) {
@@ -464,9 +466,13 @@ export function readSheet(image, layout, { accept = () => true, decode = default
     const gaps = [];
     for (let i = 0; i + 1 < row.length; i += 1) gaps.push(diskMean(gray, w, h, map, (row[i].x + row[i + 1].x) / 2, row[i].y, 0.18));
     gaps.push(diskMean(gray, w, h, map, row[0].x - row[0].r - (row[1].x - row[0].x - 2 * row[0].r) / 2, row[0].y, 0.15));
-    const white = Math.max(...gaps);
-    const range = Math.max(30, white - black);
-    fills[item] = row.map((b) => Math.max(0, Math.min(1, (white - diskMean(gray, w, h, map, b.x, b.y, b.r * 0.6)) / range)));
+    // A wide row (the student number's ten digits) may lie from light to shade: each bubble against the paper near it.
+    const wide = NUMBER_ROWS.includes(item);
+    const paper = [gaps.at(-1), ...gaps.slice(0, -1)]; // paper[i] = just left of bubble i
+    fills[item] = row.map((b, i) => {
+      const white = Math.max(...(wide ? paper.slice(Math.max(0, i - 1), i + 3) : gaps));
+      return Math.max(0, Math.min(1, (white - diskMean(gray, w, h, map, b.x, b.y, b.r * 0.6)) / Math.max(30, white - black)));
+    });
     all.push(...fills[item]);
   }
   const sorted = [...all].sort((a, b) => a - b);
@@ -487,5 +493,12 @@ export function readSheet(image, layout, { accept = () => true, decode = default
       notes[item] = 'the paper is curled here';
     }
   }
-  return { ok: true, code, answers, notes, fills, alignment: Math.round(chosen.fit * 100) / 100 };
+  // The student number's rows are not answers: read as one number.
+  let shaded;
+  if (layout.idGrid) {
+    const digits = NUMBER_ROWS.map((k) => answers[k]);
+    for (const k of NUMBER_ROWS) { delete answers[k]; delete notes[k]; delete fills[k]; }
+    shaded = digits.every((d) => /^\d$/.test(d)) ? Number(digits.join('')) : digits.every((d) => d === '') ? '' : '?';
+  }
+  return { ok: true, code, answers, notes, fills, ...(layout.idGrid ? { shaded } : {}), alignment: Math.round(chosen.fit * 100) / 100 };
 }

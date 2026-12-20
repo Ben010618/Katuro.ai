@@ -79,13 +79,28 @@ const stampOf = (f) => `${f?.lastModified || ''}:${f?.size ?? ''}`;
  */
 const hasRecordTable = (parsed) => (parsed?.sheets || []).slice(0, 3).some((sheet) => (sheet.rows || []).slice(0, 20).some((row) => {
   const cells = (row || []).map(text);
-  return cells.some((v) => /^written|^ww\s*\d/i.test(v)) && cells.some((v) => /^performance|^pt\s*\d/i.test(v));
+  return cells.some((v) => /^written|^ww\s*\d/i.test(v)) && cells.some((v) => /^(product\s*\/\s*)?performance|^pt\s*\d/i.test(v));
 }));
 
 /** What reading a parsed workbook tells: its class ({ gradeLevel, section, subject }) when it is a class record, else null. */
 export function classRecordOfParsed(parsed) {
   const header = headerOf(parsed);
   return header && hasRecordTable(parsed) ? classOfHeader(header) : null;
+}
+
+/**
+ * A file the teacher named for a section ("Grade 10 DAO_SCIENCE_2026-2027.xlsx") whose cells say the same grade and
+ * subject but another section (often a class record copied from another class): the file's name is the one the
+ * teacher sees and chose. → { …found, section: 'DAO', inside: 'TRONO' }, else found as it is.
+ */
+export function sectionByName(path, found) {
+  const grade = gradeLabel(found?.gradeLevel).replace(/^grade /i, '');
+  const subject = text(found?.subject).replace(/[^\p{L}\p{N}]+/gu, ' ');
+  if (!/^\d+$/.test(grade) || !found.section || !subject) return found;
+  const name = String(path).split('/').pop().replace(/\.\w+$/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const m = new RegExp(`^(?:grade|gr|g) ?${grade} (.+?) ${subject}( \\d{4}( \\d{4})?)?$`, 'i').exec(name);
+  const plain = (x) => text(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  return m && plain(m[1]) !== plain(found.section) ? { ...found, section: m[1], inside: found.section } : found;
 }
 
 /**
@@ -100,7 +115,7 @@ export async function detectClassRecord(file, readParsed) {
   if (hit && hit.stamp === stamp && stamp !== ':') return hit.found;
   let found;
   try {
-    found = classRecordOfParsed(await readParsed(f.path));
+    found = sectionByName(f.path, classRecordOfParsed(await readParsed(f.path)));
   } catch {
     found = null; // unreadable (open in Excel, damaged): not listed by its cells
   }

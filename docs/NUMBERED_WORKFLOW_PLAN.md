@@ -13,8 +13,10 @@ the phase-reviewer loop until CLEAN; then the next phase. Release after the last
      Lessonplan templates\   division/district templates: copied, never edited, followed exactly
 3. Slides\                  Presentation Maker (was PowerPoint Maker)
 4. Tests\                   Test Maker
-     Test Questions\         "Grade 10 Dao - Science - Quiz 1" (paper + table of specifications)
-     Test BubbleSheets\      "Grade 10 Dao - Science - Quiz 1" (printable sheets + answer key)
+     Test Questions\         "Grade 10 Dao - Science - Quiz 1" (the paper, A4)
+     Test BubbleSheets\      the same name (A4 landscape, two sheets on a page; the test's own file)
+     Answer Keys\            the same name (the key and the student numbers)
+     TOS\                    the same name (table of specifications)
 5. Checked Papers\          Test Checker: "Grade 10 Dao - Science - Quiz 1" (made by itself)
 6. Score Sheets\            Test Encoder: the classes' records
      Class Record Template\  the ready DepEd class record (copy, rename, fill in the names)
@@ -405,3 +407,21 @@ Templates → 2. Lesson Plans\Lessonplan templates; the old output folders → t
      guide and marked "(Grade 5)", in ILAW and in the teacher's template; every session has every grade. While one grade has no
      confirmed guide (or needs a choice), it is named and nothing is made. Class records and tests stay one per grade: a test of
      Grade 5 takes only the Grade 5 competencies of the plan.
+
+## Lists with a + button (KaTuroDesk 1.36, KaTuro App 3.1)
+
+Decided with the teacher on 2026-12-20 and 21.
+
+- The Lesson Plan Maker and the Test Maker have a list with a + button in place of their rules. The last part is
+  Run now or a date and time. One list runs at a time: tests wait for the lesson plans they are about.
+- The first three robots' work is generic (subject, grade, term, week), never for a section. The template is
+  followed exactly; nothing else shapes the lesson plan. The Presentation Maker goes on from it.
+- A test is for one section and subject (its class record in 6. Score Sheets), on one lesson plan.
+- Bubble sheets (layout 3): always A4 landscape, two on a page, with the name, the section and a 4-digit student
+  number to shade. QR code KT3:<test>:<number>. The test's own file says the Excel file, the term's sheet and the
+  column, so a score cannot go to another place. A number shaded that is not the printed one is asked, never guessed.
+  Phones older than App 3.1 cannot read this layout.
+- Student numbers come from the No. column: boys 0001 up, girls 0101 up when their numbers start again at 1.
+- Class records without any LRN go by the full names. A section in the file's name wins over another one in its
+  cells, and the difference is told. A record with a sheet per term and no CURRENT TERM goes by DepEd's calendar.
+  A highest score typed ahead in an empty column becomes the test's number of items; with scores it never changes.

@@ -3,19 +3,22 @@
  *
  *   "Make a 20-item quiz for Grade 7 - Rizal - Science on mixtures, counts as Written Work 3"
  *     → the AI writes the questions (JSON; topic and instructions masked), code checks them,
- *     → in the KaTuro folder, two folders with one name ("Grade 7 Rizal - Quiz 1"; the subject only when that
+ *     → in the KaTuro folder, four folders with one name ("Grade 7 Rizal - Quiz 1"; the subject only when that
  *       section has more than one), elsewhere one Bubble Quizzes/… folder:
- *         4. Tests/Test Questions/<name>/    <title> - Test.docx (and - TOS.docx)
- *         4. Tests/Test BubbleSheets/<name>/ <title> - Answer Key.docx, <title> - Bubble Sheets.pdf (one per
- *           learner of the class record, in its order), KaTuro bubble quiz.json (the manifest: class, record
- *           file and column), KaTuro check.json (the key), Photos/
+ *         4. Tests/Test Questions/<name>/    <title> - Test.docx (A4)
+ *         4. Tests/Answer Keys/<name>/       <title> - Answer Key.docx
+ *         4. Tests/TOS/<name>/               <title> - TOS.docx
+ *         4. Tests/Test BubbleSheets/<name>/ <title> - Bubble Sheets.pdf (one per learner of the class record,
+ *           in its order), KaTuro bubble quiz.json (the manifest: class, record file and column),
+ *           KaTuro check.json (the key), Photos/
  *
  * Nothing is guessed: the class (a ready E-Class Record in 6. Score Sheets), the topic, the number of
  * items and the record column must be given, or KaTuro asks.
  */
 
 import { normalizeDocumentSpec } from '../docSpec.js';
-import { readClassRecord, columnLabelOf, findRecordColumn, NO_LEARNERS_YET } from '../records/recordSheet.js';
+import { readClassRecord, studentNumbers, columnLabelOf, findRecordColumn, NO_LEARNERS_YET } from '../records/recordSheet.js';
+import { termSheetsIn } from '../records/currentTerm.js';
 import { classNameOfRecord, checkClassList, readinessText } from '../records/classRecords.js';
 import { detectClassRecords, recordClassOf } from '../records/recordDetect.js';
 import { needsInfo, gatherSourceText, handedBudget, headerFor, teacherSignatures, baseMeta } from './tools.js';
@@ -94,15 +97,6 @@ export function columnKeyFrom(text) {
   return /^(ww|pt|qa)\d{1,2}$/.test(t) ? t : '';
 }
 
-/** One of the per-page settings that fits this many items, or these parts (bigger sheets when needed). A4. */
-async function sheetSettings(items, choices, parts = null) {
-  const { capacities, sheetLayout } = await import('../bubble/layout.js');
-  if (parts) return { paper: 'a4', perPage: [4, 2, 1].find((k) => sheetLayout({ paper: 'a4', perPage: k, parts }).ok) || 1 };
-  const caps = capacities('a4', choices);
-  const perPage = [4, 2, 1].find((k) => items <= caps[k]) || 1;
-  return { paper: 'a4', perPage };
-}
-
 /** "20 multiple choice (A to D), 10 true or false, 5 matching type" */
 function describeParts(c) {
   return [
@@ -155,9 +149,9 @@ export const TEST_TOOLS = {
   },
   make_test: {
     label: 'Make a test',
-    description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name, LRN and sheet code from the class record, in its order (PDF). In the KaTuro folder a test has two folders with one name (\"Grade 10 Dao - Science - Quiz 1\"; the subject only when that section has more than one): 4. Tests/Test Questions/<name> (the test paper, the TOS) and 4. Tests/Test BubbleSheets/<name> (the bubble sheets and the answer key, with the record column remembered so the phone and the Test Checker can scan the sheets and record the scores). A class record with no learners yet is asked back; blankSheets = a number of blank sheets without names, only when the teacher asks for them. recordPath = the class's E-Class Record in 6. Score Sheets; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\").",
-    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it), "tfItems"?: number, "matchItems"?: number (up to 8), "idItems"?: number, "essayItems"?: number, "essayPoints"?: number (more parts: true or false, matching type, identification, essay; items = the multiple choice part), "blankSheets"?: number (blank sheets without names, only when the teacher asks: the class record has no learners yet) }',
-    async run({ recordPath, topic = '', items, choices = 4, column, title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', lessonPaths = [], tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '', blankSheets = 0 }, ctx, report, deps) {
+    description: "Make a whole TEST (or quiz) for one of the teacher's classes, ready to give and check with the KaTuro App: AI writes the questions on the topic or lesson (multiple choice with 4 or 5 choices, and the parts the teacher's rules or words add: true or false, matching type, identification, essay), then KaTuroDesk saves the test paper (Word), the answer key (Word), a Table of Specifications when the rules ask, and bubble sheets printed with each learner's name (and LRN) and sheet code from the class record, in its order (PDF). In the KaTuro folder a test has four folders with one name (\"Grade 10 Dao - Science - Quiz 1\"; the subject only when that section has more than one): 4. Tests/Test Questions/<name> (the test paper), 4. Tests/Answer Keys/<name>, 4. Tests/TOS/<name> and 4. Tests/Test BubbleSheets/<name> (the bubble sheets, with the record column remembered so the phone and the Test Checker can scan the sheets and record the scores). A class record with no learners yet is asked back; blankSheets = a number of blank sheets without names, only when the teacher asks for them. recordPath = the class's E-Class Record in 6. Score Sheets; column = where the scores go (e.g. \"Written Work 3\", \"PT 1\", \"Quarterly Assessment\"); sheet = the term's sheet, only when the teacher names the term (\"Term 2\").",
+    args: '{ "recordPath": string, "topic": string, "items": number, "choices"?: 4|5, "column": string, "sheet"?: string, "title"?: string, "instructions"?: string, "sourcePaths"?: [string], "subject"?: string, "gradeLevel"?: string, "skills"?: [string] (a re-test on these skills only), "learners"?: [string] (only these learners get sheets), "fromPlan"?: true (a re-test from the class\'s intervention plan: its skills, or those of `skills`, and their learners), "lessonPath"?: string (a lesson plan (DLL/DLP): items on its competencies, each tagged with one; or depend on the write_document task that writes it), "tfItems"?: number, "matchItems"?: number (up to 8), "idItems"?: number, "essayItems"?: number, "essayPoints"?: number (more parts: true or false, matching type, identification, essay; items = the multiple choice part), "blankSheets"?: number (blank sheets without names, only when the teacher asks: the class record has no learners yet) }',
+    async run({ recordPath, topic = '', items, choices = 4, column, sheet = '', title = '', instructions = '', sourcePaths = [], subject, gradeLevel, skills = [], learners: named = [], fromPlan = false, lessonPath = '', lessonPaths = [], tfItems = 0, matchItems = 0, idItems = 0, essayItems = 0, essayPoints = 10, mix = '', tos = false, testsFolder = '', blankSheets = 0 }, ctx, report, deps) {
       let focus = cleanSkills(skills, 100);
       // From the Lesson Plan Maker: the lesson's competencies are the test's skills (not a re-test).
       const lesson = lessonOfGrade(await findLesson({ lessonPath, lessonPaths, deps, ctx }), (recordPath && recordClassOf(recordPath)?.gradeLevel) || gradeLevel);
@@ -181,21 +175,27 @@ export const TEST_TOOLS = {
       const total = objectiveCount(counts);
       // The bubble sheet's limits, checked before the AI writes anything (100 items; one A4 sheet).
       const sheetParts = bubbleParts(counts);
-      const { sheetLayout } = await import('../bubble/layout.js');
-      const fit = sheetLayout({ paper: 'a4', perPage: 1, items: total, choices: k, parts: sheetParts });
-      if (total > 100 || !fit.ok) throw needsInfo(`A bubble sheet holds up to 100 items on one A4 page; this test has ${total} (${describeParts(counts)}). Use fewer items, or change the Test Maker's rules (KaturoBot Automation → Test Maker).`);
+      const { sheetLayout, NUMBER_VERSION, studentNumber } = await import('../bubble/layout.js');
+      const fit = sheetLayout({ layout: NUMBER_VERSION, items: total, choices: k, parts: sheetParts });
+      if (total > 100 || !fit.ok) throw needsInfo(`A bubble sheet (half of an A4 page) holds up to 100 items; this test has ${total} (${describeParts(counts)}). ${fit.ok ? 'Use fewer items.' : fit.error}`);
 
       // 2. The class record: its learners (for the sheets) and the column the scores go to.
       report(`Reading ${recordPath.split('/').pop()}…`);
       const parsedRecord = await ctx.readParsed(recordPath).catch(() => null);
       if (!parsedRecord?.sheets?.length || parsedRecord.notWorkbook) throw needsInfo(`I could not read ${recordPath.split('/').pop()} (it may be open in Excel, locked or damaged). Close or fix it, or move it out of 6. Score Sheets, then ask me again.`);
-      let record = readClassRecord(parsedRecord);
+      // A record with a sheet per term: the term named, else the current one. The scores go there, whenever they come.
+      const terms = termSheetsIn(parsedRecord.sheets.map((s) => s.name));
+      const plainName = (x) => String(x).toLowerCase().replace(/\s+/g, '');
+      const term = sheet ? terms.find((n) => plainName(n) === plainName(sheet)) : '';
+      if (sheet && !term) throw needsInfo(`I could not find the sheet "${sheet}" in ${recordPath.split('/').pop()}. Which term do the scores go to?`);
+      const where = { sheet: term };
+      let record = readClassRecord(parsedRecord, where);
       // The sheets carry the record's learners, in its order (boys, then girls, as the record has them): never
       // invented. A record with none yet is asked back; blank sheets (no names) only when the teacher says so.
       const blanks = Math.min(200, Math.max(0, Math.floor(Number(blankSheets) || 0)));
       const blankOnly = record.error === NO_LEARNERS_YET && blanks > 0;
-      if (blankOnly) record = readClassRecord(parsedRecord, { emptyOk: true });
-      else if (record.error === NO_LEARNERS_YET) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} The bubble sheets are printed with each learner's name and LRN from it. Or should I make blank sheets (no names; each learner writes theirs)? Then say how many, for example "with 40 blank sheets".`);
+      if (blankOnly) record = readClassRecord(parsedRecord, { ...where, emptyOk: true });
+      else if (record.error === NO_LEARNERS_YET) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} The bubble sheets are printed with each learner's name from it. Or should I make blank sheets (no names; each learner writes theirs)? Then say how many, for example "with 40 blank sheets".`);
       if (record.error) throw needsInfo(`${recordPath.split('/').pop()}: ${record.error} Tests are made for a class with a DepEd E-Class Record in 6. Score Sheets.`);
       if (!blankOnly && !record.ready) throw needsInfo(readinessText(recordPath.split('/').pop(), checkClassList(record.learners)));
       const exams = record.columns.filter((c) => c.examLabel).map(columnLabelOf);
@@ -206,7 +206,8 @@ export const TEST_TOOLS = {
       if (!col) {
         throw needsInfo(`${column ? `I could not find "${column}" in ${recordPath.split('/').pop()}. ` : ''}Which column should this test's scores go to? For example: ${[...choicesText.filter((_, i) => i % 3 === 0).slice(0, 5), ...exams].join(', ')}.`);
       }
-      const columnLabel = columnLabelOf(col);
+      const recordSheet = terms.length > 1 && terms.includes(record.sheet) ? record.sheet : '';
+      const columnLabel = `${columnLabelOf(col)}${recordSheet ? ` (${recordSheet})` : ''}`;
       // A re-test from the Intervention Teacher's plan: its skills (or the ones asked for) and the learners on them.
       if (fromPlan) {
         const plan = await readPlan(classNameOfRecord(recordPath), ctx);
@@ -281,25 +282,28 @@ export const TEST_TOOLS = {
       const testTitle = clean(title) || (focus.length && !clean(topic) ? `Re-test - ${focus[0]}` : '') || test.title || `${clean(topic) || 'Test'}`;
       const answerKey = objective.map((it) => it.answer);
 
-      // 4. The folders, one name for both parts: 4. Tests/Test Questions/<name> (the paper, the TOS) and
-      // 4. Tests/Test BubbleSheets/<name> (the sheets, the answer key), "Grade 10 Dao - Science - Quiz 1"; the
+      // 4. The folders, one name for every part (the paper, the sheets, the key, the TOS): "Grade 10 Dao - Science - Quiz 1"; the
       // subject only when the teacher has this section in more than one subject (by the class records' cells).
       const B = await import('../bubble/quiz.js');
       const nameOfTest = cls.gradeLevel && cls.section ? B.testNameFor(cls, testTitle, records.map((p) => recordClassOf(p))) : B.testName({}, `${className} - ${testTitle}`);
+      const numbers = studentNumbers(record.learners);
       const made = B.newQuiz({
         title: testTitle,
         testName: nameOfTest,
-        section: className,
+        section: cls.gradeLevel && cls.section ? [`${cls.gradeLevel} ${cls.section}`, cls.subject].filter(Boolean).join(' - ') : className, // printed on the sheets
         className,
         recordPath,
         column: col.key,
         columnLabel,
+        recordSheet,
         items: total,
         choices: k,
         ...(sheetParts ? { parts: sheetParts } : {}),
-        ...(await sheetSettings(total, k, sheetParts)),
+        layout: NUMBER_VERSION, // A4 landscape, two sheets on a page, with the student number to shade
+        paper: 'a4',
+        perPage: 2,
         blanks: blankOnly ? blanks : 0,
-        learners: sheetLearners.map((l) => ({ name: l.name, lrn: l.lrn })),
+        learners: sheetLearners.map((l) => ({ name: l.name, lrn: l.lrn, number: numbers.get(l) })),
         listPath: recordPath,
       });
       if (!made.ok) throw new Error(made.problems.join(' '));
@@ -312,6 +316,7 @@ export const TEST_TOOLS = {
       const meta = baseMeta(ctx, [{ label: 'Class', value: className }, { label: 'Learning Area', value: area || '' }]);
       const paperSpec = normalizeDocumentSpec({
         title: testTitle,
+        paper: 'a4',
         header: headerFor(ctx),
         meta,
         blocks: paperBlocks(test, counts, { directions: test.directions }),
@@ -319,9 +324,16 @@ export const TEST_TOOLS = {
       });
       const keySpec = normalizeDocumentSpec({
         title: `${testTitle} - Answer Key`,
+        paper: 'a4',
         header: headerFor(ctx),
         meta: [...meta, { label: 'Counts as', value: columnLabel }],
-        blocks: keyBlocks(test, counts),
+        blocks: [
+          ...keyBlocks(test, counts),
+          ...(quiz.learners.length ? [
+            { type: 'heading', level: 1, text: 'Student numbers (shaded on the bubble sheet)' },
+            { type: 'table', columns: ['Student number', 'Learner'], rows: quiz.learners.map((l) => [studentNumber(l.n), l.name]) },
+          ] : []),
+        ],
         signatures: teacherSignatures(ctx),
       });
       // Chosen against the disk and held, so two tests made at once never share a name (" (2)" in both parts).
@@ -333,17 +345,17 @@ export const TEST_TOOLS = {
       let tosFile = null;
       try {
         paperFile = await ctx.saveOutput(`${name} - Test.docx`, await buildDocx(paperSpec), 'docx', questions);
-        // The answer key stays with the sheets (the Test Checker and the phone read them there).
-        keyFile = await ctx.saveOutput(`${name} - Answer Key.docx`, await buildDocx(keySpec), 'docx', folder);
+        keyFile = await ctx.saveOutput(`${name} - Answer Key.docx`, await buildDocx(keySpec), 'docx', B.keysFolderOf(folder));
         if (tos === true) {
           const tosSpec = normalizeDocumentSpec({
             title: `${testTitle} - Table of Specifications`,
+            paper: 'a4',
             header: headerFor(ctx),
             meta,
             blocks: [{ type: 'table', ...buildTos(test) }],
             signatures: teacherSignatures(ctx),
           });
-          tosFile = await ctx.saveOutput(`${name} - TOS.docx`, await buildDocx(tosSpec), 'docx', questions);
+          tosFile = await ctx.saveOutput(`${name} - TOS.docx`, await buildDocx(tosSpec), 'docx', B.tosFolderOf(folder));
         }
       } catch (err) {
         B.releaseQuizFolder(folder);
@@ -360,13 +372,13 @@ export const TEST_TOOLS = {
         writePdf: (p, bytes) => ctx.saveOutput(p.split('/').pop(), bytes, 'pdf', folder),
         remove: (p) => ctx.removeOwnOutput?.(p),
         // The skill of every item, for the learner log (the Test Checker, Test Encoder and Intervention Teacher read it).
-        extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path, skills: objective.map((it) => it.skill) },
+        extra: { testPaper: paperFile.path, answerKeyDoc: keyFile.path, ...(tosFile ? { tosDoc: tosFile.path } : {}), skills: objective.map((it) => it.skill) },
         key: answerKey,
       });
 
       const warnings = [];
       if (col.filled) warnings.push(`${columnLabel} already has ${col.filled} score(s) in ${className}; recording will ask before replacing them.`);
-      if (col.hps !== null && col.hps !== total) warnings.push(`${columnLabel} has ${col.hps} as its highest possible score, not ${total}.`);
+      if (col.hps !== null && col.hps !== total) warnings.push(`${columnLabel} has ${col.hps} as its highest possible score, not ${total}. ${col.filled ? `The scores can only be recorded after that is the same: make the test ${col.hps} items, or use another column.` : `It has no scores yet, so it becomes ${total} when this test's scores go in.`}`);
       if (counts.id || counts.essay) warnings.push(`The bubble sheet scores the first ${total} items only; check the ${[counts.id && 'identification', counts.essay && 'essay'].filter(Boolean).join(' and ')} part on the test paper and add those points yourself.`);
       const quoted = (xs) => `${xs.slice(0, 8).map((x) => `"${x}"`).join('; ')}${xs.length > 8 ? `; and ${xs.length - 8} more` : ''}`;
       if (left.length) warnings.push(`${room} item${room === 1 ? '' : 's'} cannot check every competency, so ${left.length === 1 ? 'this one is' : 'these are'} not in the test: ${quoted(left)}. Ask for more items to add ${left.length === 1 ? 'it' : 'them'}.`);
@@ -377,7 +389,7 @@ export const TEST_TOOLS = {
       if (unread.length) warnings.push(`I could not find the competencies of ${unread.map((l) => l.title).join('; ')}; I only read its text.`);
       const what = hasParts(counts) ? describeParts(counts) : `${n} items (A to ${LETTERS[k - 1]})`;
       return {
-        summary: `Made "${testTitle}" for ${className}: ${what}, counts as ${columnLabel}${followedText(lesson)}. ${ctx.weeksLine ? `${ctx.weeksLine} ` : ''}${questions !== folder ? `The test paper (${paperFile.name})${tosFile ? ` and the Table of Specifications (${tosFile.name})` : ''} are in ${questions}; ${sheetsText} (${pdfFile.name}) and the answer key (${keyFile.name}) are in ${folder}.` : `Everything is in ${folder}: the test paper (${paperFile.name}), the answer key (${keyFile.name})${tosFile ? `, the Table of Specifications (${tosFile.name})` : ''} and ${sheetsText} (${pdfFile.name}).`} Print the bubble sheets; then scan them with the KaTuro App (Camera → Test papers).${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`,
+        summary: `Made "${testTitle}" for ${className}: ${what}, counts as ${columnLabel}${followedText(lesson)}. ${ctx.weeksLine ? `${ctx.weeksLine} ` : ''}${questions !== folder ? `In 4. Tests, under "${folder.split('/').pop()}": the test paper in Test Questions, ${sheetsText} in Test BubbleSheets, the answer key in Answer Keys${tosFile ? ', the Table of Specifications in TOS' : ''}.` : `Everything is in ${folder}: the test paper (${paperFile.name}), the answer key (${keyFile.name})${tosFile ? `, the Table of Specifications (${tosFile.name})` : ''} and ${sheetsText} (${pdfFile.name}).`} Print the bubble sheets; then scan them with the KaTuro App (Camera → Test papers).${warnings.length ? ` Note: ${warnings.join(' ')}` : ''}`,
         warnings,
         artifacts: [{ type: 'files', title: `Test: ${testTitle}`, subtitle: `${className} · ${total + counts.id} items${counts.essay ? ` + ${counts.essay} essay` : ''} · ${columnLabel}`, files: [paperFile, keyFile, ...(tosFile ? [tosFile] : []), pdfFile] }],
         data: { folder, questionsFolder: questions, quizPath: `${folder}/${B.QUIZ_FILE}` },

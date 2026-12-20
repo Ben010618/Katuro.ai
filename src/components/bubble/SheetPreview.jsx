@@ -6,7 +6,7 @@ import { BUBBLE_PAPERS, sheetLayout } from '../../services/desk/bubble/layout';
  *   quiz: { title, paper, perPage, items & choices | parts }   learner: { name, n } (optional)
  */
 export default function SheetPreview({ quiz, learner = null, className = '' }) {
-  const L = useMemo(() => sheetLayout({ paper: quiz.paper, perPage: Number(quiz.perPage), items: Number(quiz.items), choices: Number(quiz.choices), parts: quiz.parts || null }), [quiz.paper, quiz.perPage, quiz.items, quiz.choices, quiz.parts]);
+  const L = useMemo(() => sheetLayout({ layout: quiz.layout, paper: quiz.paper, perPage: Number(quiz.perPage), items: Number(quiz.items), choices: Number(quiz.choices), parts: quiz.parts || null }), [quiz.layout, quiz.paper, quiz.perPage, quiz.items, quiz.choices, quiz.parts]);
   if (!L.ok) return <p role="alert" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{L.error}</p>;
   const m = L.marker;
   const pad = m / 2 + L.pad;
@@ -23,6 +23,7 @@ export default function SheetPreview({ quiz, learner = null, className = '' }) {
       <text x={h.x} y={h.y + h.line * 0.8} fontSize={f} fontWeight="bold" fill="#000">{String(quiz.title || 'Title of the test').slice(0, 42)}</text>
       <text x={h.x} y={h.y + h.line * 1.8} fontSize={f} fontWeight="bold" fill="#000">Name: {learner?.name || '______________________'}</text>
       <text x={h.x} y={h.y + h.line * 2.8} fontSize={f} fill="#333">{learner?.n ? `No. ${learner.n}   ` : ''}{quiz.section || ''}</text>
+      {(L.idGrid?.rows || []).map(({ item, box }) => <rect key={item} x={box.x} y={box.y} width={box.size} height={box.size} fill="none" stroke="#333" strokeWidth="0.21" />)}
       {(L.headings || []).map((hd) => <text key={`${hd.x}-${hd.y}`} x={hd.x} y={hd.y} fontSize={Math.min(f, (hd.w / hd.text.length) * 1.75)} fontWeight="bold" fill="#000">{hd.text}</text>)}
       {L.numbers.map((n) => <text key={n.item} x={n.x} y={n.y} fontSize={f} textAnchor="end" dominantBaseline="central" fill="#000">{n.item}.</text>)}
       {L.bubbles.map((b) => (

@@ -4,7 +4,7 @@
  */
 
 import qrcode from 'qrcode-generator';
-import { sheetLayout, pageCells, cutStackOrder, sheetCode, BUBBLE_PAPERS } from './layout.js';
+import { sheetLayout, pageCells, pageSize, cutStackOrder, sheetCode, studentNumber } from './layout.js';
 import { pdfSafe } from '../generators/pdfFromSpec.js';
 
 const PT = 72 / 25.4;
@@ -40,8 +40,8 @@ export async function buildBubbleSheetsPdf(quiz) {
   doc.setCreator('KaTuroDesk');
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const paper = BUBBLE_PAPERS[quiz.paper];
-  const cells = pageCells(quiz.paper, quiz.perPage);
+  const paper = pageSize(quiz);
+  const cells = pageCells(quiz.paper, quiz.perPage, quiz.layout);
   const order = cutStackOrder(sheets.length, quiz.perPage);
   const black = rgb(0, 0, 0);
   const ink = rgb(0.2, 0.2, 0.2);
@@ -65,7 +65,7 @@ export async function buildBubbleSheetsPdf(quiz) {
       for (const x of xs) page.drawLine({ start: { x: x * PT, y: Y(3) }, end: { x: x * PT, y: Y(paper.height - 3) }, thickness: 0.5, color: faint, dashArray: [4, 3] });
       for (const y of ys) page.drawLine({ start: { x: 3 * PT, y: Y(y) }, end: { x: (paper.width - 3) * PT, y: Y(y) }, thickness: 0.5, color: faint, dashArray: [4, 3] });
     }
-    text(fit(font, `${quiz.title} - page ${pageIndex + 1} of ${order.length}${quiz.perPage > 1 ? ' - cut along the dashed lines and stack the piles in order (top-left first)' : ''}`, 6, paper.width - 12), 6, paper.height - 2.2, 6, font, faint);
+    text(fit(font, `${quiz.title} - page ${pageIndex + 1} of ${order.length}${quiz.perPage > 1 ? ` - cut along the dashed line${quiz.perPage > 2 ? 's' : ''} and stack the piles in order (${quiz.perPage > 2 ? 'top-left' : layout.landscape ? 'left' : 'top'} first)` : ''}`, 6, paper.width - 12), 6, paper.height - 2.2, 6, font, faint);
 
     slots.forEach((sheetIndex, pos) => {
       if (sheetIndex === null) return;
@@ -116,9 +116,20 @@ export async function buildBubbleSheetsPdf(quiz) {
         while (bold.widthOfTextAtSize(`${nameLine}_`, size) / PT <= h.w) nameLine += '_';
       }
       text(fit(bold, nameLine, size, h.w), hx, line(1), size, bold, black);
+      if (layout.idGrid) {
+        // The section (it is this test's; a blank sheet says it too) and the learner's own number to shade.
+        text(fit(font, `Section: ${quiz.section || '____________________'}`, size, h.w), hx, line(2), size);
+        text(fit(font, [sheet.number ? `Student number: ${studentNumber(sheet.number)}` : '', sheet.lrn ? `LRN: ${sheet.lrn}` : ''].filter(Boolean).join('   ') || 'Shade one circle fully for each item.', size, h.w), hx, line(3), size, sheet.number ? bold : font, sheet.number ? black : faint);
+        const [gx, gy] = P(layout.idGrid.x, layout.idGrid.y);
+        text('Student number: write it in the boxes, then shade one circle in each row.', gx, gy, size * 0.85, font, ink);
+        for (const { box } of layout.idGrid.rows) {
+          const [px, py] = P(box.x, box.y + box.size);
+          page.drawRectangle({ x: px * PT, y: Y(py), width: box.size * PT, height: box.size * PT, borderColor: ink, borderWidth: 0.6 });
+        }
+      }
       const idLine = [sheet.lrn ? `LRN: ${sheet.lrn}` : sheet.number ? '' : 'LRN: ____________', sheet.number ? `No. ${sheet.number}` : '', quiz.section || ''].filter(Boolean).join('   ');
-      text(fit(font, idLine, size, h.w), hx, line(2), size);
-      if (h.lines > 3) text(fit(font, 'Shade one circle fully for each item.', size * 0.92, h.w), hx, line(3), size * 0.92, font, faint);
+      if (!layout.idGrid) text(fit(font, idLine, size, h.w), hx, line(2), size);
+      if (h.lines > 3 && !layout.idGrid) text(fit(font, 'Shade one circle fully for each item.', size * 0.92, h.w), hx, line(3), size * 0.92, font, faint);
 
       // Item numbers and bubbles.
       const numSize = layout.tier.font;

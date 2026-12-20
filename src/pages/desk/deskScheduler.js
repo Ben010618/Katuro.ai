@@ -9,10 +9,11 @@
 import { useEffect, useRef } from 'react';
 import { useDeskStore, workspaceIdOf } from '../../store/deskStore';
 import { findEntryByPath } from '../../services/localFileSystem';
-import { dueTasks, startRun, finishRun } from '../../services/desk/schedule/schedule';
+import { anyFolder, dueTasks, startRun, finishRun } from '../../services/desk/schedule/schedule';
 import { runChatTurn } from './runChatTurn';
 import { agentById } from '../../services/desk/agents/roster';
 import { scanRecorder } from './scanRecording';
+import { lessonPlanRun, setListAccount, testRun } from './agents/robotRuns';
 
 const TICK_MS = 15000;
 let running = false; // module-wide: the chat "Run now" button and the timer share one lock
@@ -62,7 +63,7 @@ export async function runScheduledTask(taskId, { user, profile, manual = false, 
   const store = useDeskStore.getState();
   const task = store.scheduledTasks.find((t) => t.id === taskId);
   if (!task || running || store.isGenerating || !user) return null;
-  if (!task.action && task.workspaceId !== workspaceIdOf(store.workspace)) {
+  if (!anyFolder(task) && task.workspaceId !== workspaceIdOf(store.workspace)) {
     throw new Error(`Open the folder "${task.workspaceName || 'of this task'}" first.`);
   }
   running = true;
@@ -83,6 +84,9 @@ export async function runScheduledTask(taskId, { user, profile, manual = false, 
         ? 'The scanned results could not be recorded: KaTuroDesk\'s phone link is not on.'
         : !results.length ? 'No scanned results were waiting.' : `Recorded the scanned results of ${done.length} test${done.length === 1 ? '' : 's'}${results.length > done.length ? `; ${results.length - done.length} still wait (see the messages)` : ''}.`;
       outcome = { status: recorder && results.length === done.length ? 'done' : 'error', content, files: [] };
+    } else if (task.action === 'lessonPlans' || task.action === 'tests') {
+      // The Lesson Plan Maker's or the Test Maker's own time: its list.
+      outcome = await (task.action === 'tests' ? testRun : lessonPlanRun).run({ weekly: task.schedule.repeat === 'weekly' && !manual, scheduled: { id: task.id, name: task.name }, user, profile, onOpenCanvas });
     } else if (missing.length) {
       const content = `Scheduled task "${task.name}" did not run because ${missing.length === 1 ? 'this file was' : 'these files were'} not found in your folder: ${missing.join(', ')}. Please check the task's files.`;
       useDeskStore.getState().addMessage({ role: 'assistant', agentId: 'katuro_assistant', content });
@@ -120,6 +124,7 @@ export function useDeskScheduler({ user, profile, onOpenCanvas }) {
   });
 
   useEffect(() => {
+    setListAccount(() => ctx.current);
     let cancelled = false;
     const tick = async () => {
       if (cancelled || running) return;

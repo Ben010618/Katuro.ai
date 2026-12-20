@@ -180,6 +180,9 @@ export async function markTestRecorded({ path, readText, write, now = new Date()
   return updateProgress({ path, readText, write, hasPhoto });
 }
 
+/** A test's column in its class record: 'ww3', or 'Term 2!ww3' in a record with a sheet per term. */
+export const columnIdOf = (quiz) => (quiz.column ? `${quiz.recordSheet ? `${quiz.recordSheet}!` : ''}${quiz.column}` : '');
+
 /**
  * Writes a recorded test into its class's learner log again, from the check file as it is now
  * (sheets from a phone that arrive after the recording count too). The test replaces its own
@@ -199,7 +202,7 @@ export async function updateProgress({ path, readText, write, hasPhoto = () => t
         title: quiz.title,
         date: String(quiz.recordedAt).slice(0, 10),
         column: quiz.columnLabel || '',
-        columnKey: quiz.column || '',
+        columnKey: columnIdOf(quiz),
         skills: Array.from({ length: quiz.items }, (_, i) => (Array.isArray(quiz.skills) ? String(quiz.skills[i] ?? '') : '')),
         learners,
       });
@@ -318,6 +321,7 @@ function cleanAnswers(quiz, raw, extra) {
   return out;
 }
 
+const learnerNo = (n, most = 999) => (Number.isInteger(n) && n >= 0 && n <= most ? n : null);
 /**
  * The check file with a phone's scanned sheets added. Nothing is ever taken away: every scan has its
  * own id, decisions made here and on the phone are joined (the later counts), and photos, the key and other phones stay.
@@ -331,7 +335,7 @@ export function withPhoneSheets(quiz, check, deviceId, sheets, decisions) {
     const answers = cleanAnswers(quiz, s.answers, ['?']);
     for (let i = 1; i <= quiz.items; i += 1) if (!(i in answers)) answers[i] = '?'; // missing or odd: for the teacher to look at
     const notes = Object.fromEntries(own(s.notes).filter(([i, t]) => answers[i] === '?' && typeof t === 'string').map(([i, t]) => [i, t.slice(0, 40)]));
-    next.sheets[mine + name] = { ok: true, number: Number.isInteger(s.number) && s.number >= 0 && s.number <= 999 ? s.number : null, answers, notes };
+    next.sheets[mine + name] = { ok: true, number: learnerNo(s.number), ...(learnerNo(s.shaded, 9999) !== null || s.shaded === '?' ? { shaded: s.shaded } : {}), ...(learnerNo(s.clash) ? { clash: s.clash } : {}), answers, notes };
     const d = own(decisions).find(([x]) => x === id)?.[1];
     if (d && typeof d === 'object') {
       const decision = {

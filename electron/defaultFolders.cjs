@@ -6,7 +6,7 @@
  *                               are the Doc Processing Head's inbox
  *     2. Lesson Plans\          Lessonplan templates\ (the teacher's own: copied, never edited)
  *     3. Slides\
- *     4. Tests\                 Test Questions\ (paper + TOS), Test BubbleSheets\ (sheets + answer key),
+ *     4. Tests\                 Test Questions\, Test BubbleSheets\, Answer Keys\, TOS\,
  *                               one folder per test in each, under the same name
  *     5. Checked Papers\        Scans\ (the copier's stack)
  *     6. Score Sheets\          the classes' records; Class Record Template\ (the ready DepEd class
@@ -46,7 +46,7 @@ const CHECKED = '5. Checked Papers';
 const SCORES = '6. Score Sheets';
 const INTERVENTION = '7. Intervention Plans';
 const MAIN_FOLDERS = Object.freeze([LEARNING, LESSON_PLANS, SLIDES, TESTS, CHECKED, SCORES, INTERVENTION]);
-const SUB_FOLDERS = Object.freeze([`${LEARNING}/Competency library`, MATERIALS, `${LESSON_PLANS}/Lessonplan templates`, `${TESTS}/Test Questions`, `${TESTS}/Test BubbleSheets`, `${CHECKED}/Scans`, `${SCORES}/Class Record Template`, `${INTERVENTION}/Learner Progress`]);
+const SUB_FOLDERS = Object.freeze([`${LEARNING}/Competency library`, MATERIALS, `${LESSON_PLANS}/Lessonplan templates`, `${TESTS}/Test Questions`, `${TESTS}/Test BubbleSheets`, `${TESTS}/Answer Keys`, `${TESTS}/TOS`, `${CHECKED}/Scans`, `${SCORES}/Class Record Template`, `${INTERVENTION}/Learner Progress`]);
 
 // Where older versions kept things → where they are now (the more exact places first: they move
 // before their whole folder does). moveOldFolders() moves what is in them once per KaTuro folder (a

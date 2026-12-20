@@ -3,7 +3,7 @@ import { X, Plus, Trash2, Pencil, RefreshCw, FileText, Presentation } from 'luci
 import { useDeskPick, useDeskStore, workspaceIdOf } from '../../../store/deskStore';
 import { flattenFileTree, openInDefaultApp, readFileBytes } from '../../../services/localFileSystem';
 import { readDocument } from '../../../services/desk/readers/index';
-import { DEFAULT_SETTINGS, MAX_CLASSES, classProblems, className, clock, isoDay, addDays, noSchedule, weekday, lessonFor, periodsOn, toMin, weekLesson } from '../../../services/desk/teaching/teachingDay';
+import { DEFAULT_SETTINGS, MAX_CLASSES, classProblems, className, clock, isoDay, addDays, noSchedule, weekday, lessonFor, periodsOn, toMin } from '../../../services/desk/teaching/teachingDay';
 import { matatagTerms, matatagSequence, typedSequence, sequenceText } from '../../../services/desk/teaching/sequence';
 import { extractGuideSequence } from '../../../services/desk/teaching/guideImport';
 import { lessonFiles, lessonStatus } from '../../../services/desk/teaching/assistantMessages';
@@ -35,10 +35,7 @@ function TodayTab({ onError }) {
   const today = isoDay();
   const rows = s.myClasses
     .filter((c) => (c.days || []).includes(weekday(day)) && !classProblems(c).length)
-    .map((c) => {
-      const lesson = lessonFor(c, day, s.lessonSequences[c.id], s.teachingLog);
-      return { cls: c, lesson: (['noSequence', 'finished'].includes(lesson.kind) && weekLesson(c, day, prepared)) || lesson };
-    })
+    .map((c) => ({ cls: c, lesson: lessonFor(c, day, s.lessonSequences[c.id], s.teachingLog) }))
     .sort((a, b) => toMin(a.cls.start) - toMin(b.cls.start));
   const allOff = (s.teachingLog.noClass || []).includes(day);
   const realFolder = s.workspace?.handle?.kind === 'electron';
@@ -91,17 +88,17 @@ function TodayTab({ onError }) {
                 {lesson.kind === 'lesson' && <span className={`text-[11px] font-semibold ${STATUS[st][1]}`}>{STATUS[st][0]}</span>}
               </div>
               {lesson.kind === 'lesson' && (
-                <p className="mt-1 text-xs text-gray-800">{lesson.item.code ? <span className="font-semibold">{lesson.item.code} </span> : null}{lesson.item.text} <span className="text-gray-500">({lesson.week ? `${lesson.week.term} Week ${lesson.week.week}, its week's lesson plan` : `meeting ${lesson.session} of ${lesson.sessions}`})</span></p>
+                <p className="mt-1 text-xs text-gray-800">{lesson.item.code ? <span className="font-semibold">{lesson.item.code} </span> : null}{lesson.item.text} <span className="text-gray-500">(meeting {lesson.session} of {lesson.sessions})</span></p>
               )}
               {lesson.kind === 'special' && <p className="mt-1 text-xs text-gray-700">{lesson.special.title}. No new lesson.</p>}
               {lesson.kind === 'none' && <p className="mt-1 text-xs text-gray-500">No class: {lesson.reason}.</p>}
-              {lesson.kind === 'noSequence' && <p className="mt-1 text-xs text-amber-700">The next lesson is not known yet. Make its week's lesson plan (Lesson Plan Maker), or set this class's lessons in the Lessons tab.</p>}
+              {lesson.kind === 'noSequence' && <p className="mt-1 text-xs text-amber-700">The next lesson is not known yet. Set this class's lessons in the Lessons tab.</p>}
               {lesson.kind === 'finished' && <p className="mt-1 text-xs text-amber-700">All the lessons you set are done. Add the next ones in the Lessons tab.</p>}
               {rec?.note && <p className="mt-1 text-[11px] text-gray-500">{rec.note}</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {files.slides && <button type="button" className={btn} onClick={() => open(files.slides)}><Presentation size={12} /> Open slides</button>}
                 {files.plan && <button type="button" className={btn} onClick={() => open(files.plan)}><FileText size={12} /> Open lesson plan</button>}
-                {lesson.kind === 'lesson' && !lesson.week && st !== 'preparing' && (
+                {lesson.kind === 'lesson' && st !== 'preparing' && (
                   <button type="button" className={btn} disabled={!realFolder} onClick={() => { requestPrepare([{ key: lesson.key, iso: day, cls, sections: [cls], lesson, start: toMin(cls.start) }]); onError(`Preparing ${className(cls)} in the background.`); }}>
                     <RefreshCw size={12} /> {st === 'ready' ? 'Make again' : 'Prepare now'}
                   </button>
@@ -124,7 +121,7 @@ const EMPTY = { subject: '', grade: '', section: '', room: '', days: [1, 2, 3, 4
 
 const CHIP = {
   ready: ['List ready', 'text-emerald-700'], waiting: ['Guide waiting for your review', 'text-amber-700'],
-  none: ['No guide yet: add one', 'text-amber-700'], weeks: ['Set the weeks of its guide once', 'text-amber-700'],
+  none: ['No guide yet: add one', 'text-amber-700'],
 };
 /** What the Competency library has for each class, read when this tab opens (nothing is read before). → { [classId]: { status, count? } } */
 function useGuides(s) {
@@ -135,11 +132,11 @@ function useGuides(s) {
     let live = true;
     (async () => {
       const [{ loadLibrary }, { libraryIo }, { guideOf }] = await Promise.all([
-        import('../../../services/desk/teaching/competencyLibrary'), import('../../../services/desk/teaching/libraryIo'), import('../../../services/desk/teaching/weekPlans'),
+        import('../../../services/desk/teaching/competencyLibrary'), import('../../../services/desk/teaching/libraryIo'), import('../../../services/desk/teaching/planList'),
       ]);
       const lib = await loadLibrary(libraryIo(workspace.handle));
       const files = flattenFileTree(workspace.files || []);
-      if (live) setGuides(Object.fromEntries(myClasses.map((c) => [c.id, guideOf(lib, c, files, mondayOf(isoDay()))])));
+      if (live) setGuides(Object.fromEntries(myClasses.map((c) => [c.id, guideOf(lib, c, files)])));
     })().catch(() => {}); // the Lesson Plan Maker's panel says what is wrong with it
     return () => { live = false; };
   }, [workspace, myClasses]);

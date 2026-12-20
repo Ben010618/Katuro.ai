@@ -8,8 +8,10 @@
  *        Lessonplan templates\   the teacher's own templates: copied, never edited
  *   3. Slides\                  the Presentation Maker
  *   4. Tests\                   the Test Maker
- *        Test Questions\         "Grade 10 Dao - Science - Quiz 1": the test paper and its TOS
- *        Test BubbleSheets\      "Grade 10 Dao - Science - Quiz 1": the bubble sheets, the answer key, the check
+ *        Test Questions\         "Grade 10 Dao - Science - Quiz 1": the test paper (A4)
+ *        Test BubbleSheets\      the same name: the bubble sheets and the check
+ *        Answer Keys\            the same name: the answer key
+ *        TOS\                    the same name: the Table of Specifications
  *   5. Checked Papers\          the Test Checker (Scans\: the copier's stack, sorted by code)
  *   6. Score Sheets\            the Test Encoder: the classes' records (Class Record Template\: the ready one)
  *   7. Intervention Plans\      the Intervention Teacher (Learner Progress\: each class's learner log)
@@ -27,10 +29,13 @@ export const LESSON_PLANS_DIR = '2. Lesson Plans';
 export const TEMPLATES_DIR = `${LESSON_PLANS_DIR}/Lessonplan templates`;
 export const SLIDES_DIR = '3. Slides';
 export const TESTS_DIR = '4. Tests';
-/** A test in two parts, under one name ("Grade 10 Dao - Science - Quiz 1"): the paper and its TOS … */
+/** A test in four parts, under one name ("Grade 10 Dao - Science - Quiz 1"): the paper … */
 export const TEST_QUESTIONS_DIR = `${TESTS_DIR}/Test Questions`;
-/** … and the printable bubble sheets with the answer key (what the Test Checker and the phone read). */
+/** … the printable bubble sheets (with what the Test Checker and the phone read) … */
 export const TEST_SHEETS_DIR = `${TESTS_DIR}/Test BubbleSheets`;
+/** … the answer key, and the Table of Specifications. */
+export const TEST_KEYS_DIR = `${TESTS_DIR}/Answer Keys`;
+export const TEST_TOS_DIR = `${TESTS_DIR}/TOS`;
 export const CHECKED_DIR = '5. Checked Papers';
 export const SCANS_DIR = `${CHECKED_DIR}/Scans`;
 export const SCORES_DIR = '6. Score Sheets';
@@ -45,7 +50,7 @@ export const PAPERS_DIR = `${LEARNING_DIR}/School Papers`;
 /** The KaTuro folder's main folders, in the teacher's order (made on every start). */
 export const NUMBERED_FOLDERS = Object.freeze([LEARNING_DIR, LESSON_PLANS_DIR, SLIDES_DIR, TESTS_DIR, CHECKED_DIR, SCORES_DIR, INTERVENTION_DIR]);
 /** KaTuro's own folders inside them. */
-export const NUMBERED_SUB_FOLDERS = Object.freeze([COMPETENCY_DIR, MATERIALS_DIR, TEMPLATES_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, SCANS_DIR, RECORD_TEMPLATE_DIR, PROGRESS_DIR]);
+export const NUMBERED_SUB_FOLDERS = Object.freeze([COMPETENCY_DIR, MATERIALS_DIR, TEMPLATES_DIR, TEST_QUESTIONS_DIR, TEST_SHEETS_DIR, TEST_KEYS_DIR, TEST_TOS_DIR, SCANS_DIR, RECORD_TEMPLATE_DIR, PROGRESS_DIR]);
 
 /**
  * Where older versions kept things → where they are now. The more exact places come first (they

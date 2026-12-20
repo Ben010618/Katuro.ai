@@ -51,9 +51,13 @@ describe('readClassRecord', () => {
     expect(r.columns[0]).toMatchObject({ label: 'WW 1', cell: 'D', hps: null, hpsCell: 'D9', filled: 0 });
   });
 
-  it('a record without LRNs is read but not ready', async () => {
+  it('a record without LRNs goes by the names; with some LRNs missing it is not ready', async () => {
     const r = await parse(await ecr(LEARNERS.map((l) => ({ ...l, lrn: '' }))));
-    expect(r.ready).toBe(false);
+    expect(r.ready).toBe(true);
+    const plan = planRecord(r, { column: 'ww1', hps: 10, scores: r.learners.map((l, i) => ({ lrn: '', name: l.name, score: 5 + i })) });
+    expect(plan.edits.filter((e) => e.cell !== 'D9').map((e) => [e.cell, e.value])).toEqual(r.learners.map((l, i) => [`D${l.row}`, 5 + i]));
+    expect(planRecord(r, { column: 'ww1', hps: 10, scores: [{ lrn: '', name: 'Somebody, Else', score: 5 }] })).toMatchObject({ ok: false, reason: 'unknown_learners' });
+    expect((await parse(await ecr(LEARNERS.map((l, i) => (i ? l : { ...l, lrn: '' }))))).ready).toBe(false);
   });
 });
 
@@ -76,7 +80,7 @@ describe('planRecord', () => {
     expect(planRecord(r, { column: 'ww1', hps: 10, scores: [{ lrn: '136512340001', score: 11 }] })).toMatchObject({ ok: false, reason: 'invalid' });
     expect(planRecord(r, { column: 'ww1', hps: 10, scores: [{ lrn: '999999999999', score: 5 }] })).toMatchObject({ ok: false, reason: 'unknown_learners' });
     expect(planRecord(r, { column: 'zz9', hps: 10, scores: [] })).toMatchObject({ ok: false, reason: 'no_column' });
-    const notReady = await parse(await ecr(LEARNERS.map((l) => ({ ...l, lrn: '' }))));
+    const notReady = await parse(await ecr(LEARNERS.map((l, i) => (i ? l : { ...l, lrn: '' }))));
     expect(planRecord(notReady, { column: 'ww1', hps: 10, scores: [] })).toMatchObject({ ok: false, reason: 'not_ready' });
   });
 });
@@ -183,7 +187,7 @@ describe('history and undo of phone recordings', () => {
     await ask('record', { id: 'r2', path: RECORD, column: 'ww1', hps: 20, overwrite: true, scores: [{ lrn: '136512340001', score: 19 }, { lrn: '136512340003', score: 20 }] }, phone);
     const { history } = await ask('history', { path: RECORD });
     expect(history.map((h) => [h.id, h.device, h.columnLabel, h.count])).toEqual([['r2', "Ma'am Ana's phone", 'WW 1', 2], ['r1', "Ma'am Ana's phone", 'WW 1', 1]]);
-    expect(history[0].cells).toEqual([{ lrn: '136512340001', name: 'Dela Cruz, Juan P.', before: 18, after: 19 }, { lrn: '136512340003', name: 'Santos, Maria L.', before: null, after: 20 }]);
+    expect(history[0].cells).toEqual([{ id: '136512340001', lrn: '136512340001', name: 'Dela Cruz, Juan P.', before: 18, after: 19 }, { id: '136512340003', lrn: '136512340003', name: 'Santos, Maria L.', before: null, after: 20 }]);
 
     // The test of WW 1 is in the learner log (and another test in WW 2).
     const LOG = '7. Intervention Plans/Learner Progress/Grade 7 - Rizal - Science.json';

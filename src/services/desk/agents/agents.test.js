@@ -181,9 +181,9 @@ describe('robot notes, schedules and the chosen lesson plan template', () => {
 
   it('treats the chosen template as a lesson plan whatever its name', async () => {
     const { applyAgentRules: apply } = await import('./agentRules.js');
-    const stored = { 'lesson-plan': { values: { template: '2. Lesson Plans/Lessonplan templates/School format.docx', objectives: 2 } } };
+    const stored = { 'lesson-plan': { values: { template: '2. Lesson Plans/Lessonplan templates/School format.docx' } } };
     const out = apply('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/School format.docx', instructions: 'Cells, Science 7' }, { stored });
-    expect(out.args.instructions).toMatch(/Write 2 measurable objective/);
+    expect(out.args.instructions).toMatch(/The template decides everything/);
     const other = apply('use_template', { templatePath: '2. Lesson Plans/Lessonplan templates/Letter.docx', instructions: 'A letter to parents' }, { stored });
     expect(other.args.instructions).toBe('A letter to parents');
   });

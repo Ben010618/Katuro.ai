@@ -1,13 +1,18 @@
 /**
  * currentTerm.js — the term a class record with a sheet per term records into (the Class Record Template's
- * Summary › CURRENT TERM), for every reader and writer that picks a sheet itself. No imports: the
- * workbook writers (fillTemplates.js) and the readers (recordSheet.js) both use it.
+ * Summary › CURRENT TERM; a record without one goes by DepEd's calendar), for every reader and writer that
+ * picks a sheet itself: the workbook writers (fillTemplates.js) and the readers (recordSheet.js) both use it.
  */
+import { calendarPosition } from '../knowledge/schoolCalendar.js';
 
 const TERM_LABEL = /^current\s+term:?$/i;
 
+/** The sheets for a term ("Term 1", "TERM2") among sheet names. */
+export const termSheetsIn = (names) => (names || []).filter((n) => /^term\s*\d$/i.test(String(n || '').trim()));
+
 /**
- * The CURRENT TERM (1, 2 or 3) in the first 8 rows of any sheet, or 0 when the workbook has none.
+ * The CURRENT TERM (1, 2 or 3) in the first 8 rows of any sheet; a workbook that names none but has a sheet for
+ * each term: the term of today (schoolCalendar.js). Else 0.
  * parsed = { sheets: [{ name, rows: [[value…]] }] } (readDocument(...) of an .xlsx, or rows made from cells).
  */
 export function currentTermOf(parsed) {
@@ -20,7 +25,9 @@ export function currentTermOf(parsed) {
       if ([1, 2, 3].includes(n)) return n;
     }
   }
-  return 0;
+  if (termSheetsIn((parsed?.sheets || []).map((s) => s.name)).length < 2) return 0;
+  const today = calendarPosition();
+  return Number(today?.term) || Math.max(0, Number(today?.nextTerm) - 1) || 0; // between terms: the one that just ended
 }
 
 /** The name of term `term`'s sheet among `names` ("Term 2"), or ''. */

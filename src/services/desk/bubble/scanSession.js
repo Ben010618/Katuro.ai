@@ -11,6 +11,7 @@
  *   mode 'key':    one sheet filled as the answer key → { status: 'key', key: ['A', …] }
  */
 import { itemLetters, parseSheetCode } from './layout.js';
+import { whoseSheet } from './quiz.js';
 
 export const SCAN_STATUS = {
   searching: 'Point the camera at a sheet: all four black corners in view.',
@@ -57,10 +58,10 @@ export function createIdentifier() {
 }
 
 const answersOf = (res) => Object.keys(res.answers || {}).sort((a, b) => a - b).map((k) => res.answers[k]).join('');
-const signature = (res) => `${res.code || '-'}|${answersOf(res)}`;
+const signature = (res) => `${res.code || '-'}|${res.shaded ?? ''}|${answersOf(res)}`;
 
 /**
- * quiz: { setId, items, learners: [{ n }] }
+ * quiz: { setId, items, learners: [{ n, name }] }
  * → { feed(readSheetResult) → { status, sheet?, number?, key?, items? }, taken: Set(numbers) }
  */
 export function createScanSession(quiz, { mode = 'sheets', taken = [] } = {}) {
@@ -79,7 +80,8 @@ export function createScanSession(quiz, { mode = 'sheets', taken = [] } = {}) {
     }
     const code = res.code ? parseSheetCode(res.code) : null;
     if (code && code.setId !== quiz.setId) { last = ''; return { status: 'otherQuiz' }; }
-    const number = code ? code.number : null;
+    const who = whoseSheet({ learners: quiz.learners || [] }, code ? code.number : null, res.shaded);
+    const { number } = who;
     const sig = signature(res);
     if (sig !== last) { last = sig; return { status: 'steady' }; }
 
@@ -96,13 +98,13 @@ export function createScanSession(quiz, { mode = 'sheets', taken = [] } = {}) {
       done.add(number);
       justTaken = sig;
       justAnswers = answersOf(res);
-      return { status: 'accepted', number, sheet: { ok: true, number, answers: res.answers, notes: res.notes || {} } };
+      return { status: 'accepted', number, sheet: { ok: true, ...who, answers: res.answers, notes: res.notes || {} } };
     }
     // No usable learner code (blank sheet, torn code): the teacher picks the learner in the review.
     justTaken = sig;
     justAnswers = answersOf(res);
     unknown += 1;
-    return { status: 'accepted', number, sheet: { ok: true, number, answers: res.answers, notes: res.notes || {} } };
+    return { status: 'accepted', number, sheet: { ok: true, ...who, answers: res.answers, notes: res.notes || {} } };
   }
 
   return { feed, taken: done, get count() { return done.size + unknown; } };

@@ -194,11 +194,12 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
 
   // sheet: KaTuroDesk's own recordings only (a test's scans stay in the term they started in).
-  async function record(args, device, { sheet = '' } = {}) {
+  // newHps: a test's own column with no scores yet takes the test's number of items.
+  async function record(args, device, { sheet = '', newHps = false } = {}) {
     const id = String(args.id || '');
     if (id && applied.get(id)) return { ...applied.get(id), repeated: true };
     const { file, bytes, record: rec } = await load(String(args.path || ''), { sheet });
-    const plan = planRecord(rec, { column: args.column, hps: args.hps, scores: args.scores || [], overwrite: Boolean(args.overwrite) });
+    const plan = planRecord(rec, { column: args.column, hps: args.hps, scores: args.scores || [], overwrite: Boolean(args.overwrite), newHps });
     if (!plan.ok) throw new RequestError(plan.message, plan.reason.toUpperCase(), { details: { conflicts: plan.conflicts, invalid: plan.invalid, unknown: plan.unknown, hpsInFile: plan.hpsInFile } });
     let saved = null;
     let skipped = [];
@@ -217,8 +218,8 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
         columnLabel: col.label,
         hps: plan.hpsSet ? { before: col.hps, after: plan.hps } : null,
         cells: plan.written
-          .filter((w) => !skippedCells.has(`${col.cell}${rec.learners.find((l) => l.lrn === w.lrn)?.row}`))
-          .map((w) => ({ lrn: w.lrn, name: w.name, before: w.before ?? null, after: w.score })),
+          .filter((w) => !skippedCells.has(`${col.cell}${rec.learners.find((l) => l.id === w.id)?.row}`))
+          .map((w) => ({ id: w.id, lrn: w.lrn, name: w.name, before: w.before ?? null, after: w.score })),
         undoneAt: null,
       });
     }
@@ -263,12 +264,12 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const col = rec.columns.find((c) => c.key === entry.column);
     if (!col) throw new RequestError(`${entry.columnLabel} is no longer in ${file.name}.`, 'NO_COLUMN');
     const now0 = rec.scores[entry.column] || {};
-    const changedSince = entry.cells.filter((c) => (now0[c.lrn] ?? null) !== c.after);
+    const changedSince = entry.cells.filter((c) => (now0[c.id || c.lrn] ?? null) !== c.after);
     if (changedSince.length) {
       throw new RequestError(`Not undone: ${changedSince.length} score(s) in ${entry.columnLabel} were changed after this recording (${changedSince.slice(0, 3).map((c) => c.name).join(', ')}). Fix them on KaTuroDesk.`, 'CHANGED_SINCE');
     }
-    const rows = new Map(rec.learners.map((l) => [l.lrn, l.row]));
-    const edits = entry.cells.filter((c) => rows.has(c.lrn)).map((c) => ({ sheet: rec.sheet, cell: `${col.cell}${rows.get(c.lrn)}`, value: c.before }));
+    const rows = new Map(rec.learners.map((l) => [l.id, l.row]));
+    const edits = entry.cells.filter((c) => rows.has(c.id || c.lrn)).map((c) => ({ sheet: rec.sheet, cell: `${col.cell}${rows.get(c.id || c.lrn)}`, value: c.before }));
     if (entry.hps && col.hpsCell && col.hps === entry.hps.after) edits.push({ sheet: rec.sheet, cell: col.hpsCell, value: entry.hps.before });
     if (edits.length) await writeRecord(file, bytes, edits);
     history.update(id, { undoneAt: now(), undoneBy: device?.name || 'Phone' });
@@ -282,12 +283,13 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * (so sheets a phone sends later do not put them back), and they leave the class's learner log.
    * Best effort: the undo itself is done.
    */
+  const sameSheet = (a, b) => !a || !b || a === b; // none named: any sheet
   async function forgetColumnProgress(recordPath, columnKey, sheet = '') {
     try {
       const left = (await load(recordPath, { sheet })).record.scores?.[columnKey] || {};
       if (Object.keys(left).length) return;
       for (const { test, quiz } of await listTests({ paths: (await allFiles()).map((f) => f.path), readText })) {
-        if (quiz.recordedAt && quiz.recordPath === recordPath && quiz.column === columnKey) {
+        if (quiz.recordedAt && quiz.recordPath === recordPath && quiz.column === columnKey && sameSheet(quiz.recordSheet, sheet)) {
           // (Phone writes run one at a time, so no recording of this test is in between.)
           const raw = JSON.parse(await readText(test.path));
           delete raw.recordedAt;
@@ -299,7 +301,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       if (!logPath || !(await fileExists(handle, logPath))) return;
       await withCheckFile(null, logPath, async () => {
         const log = parseLog(await readText(logPath));
-        const next = withoutColumn(log, columnKey);
+        const next = withoutColumn(sheet ? withoutColumn(log, `${sheet}!${columnKey}`) : log, columnKey);
         if (next.tests.length !== log.tests.length) await writeFileToDirectory(handle, logPath, JSON.stringify(next, null, 2), 'application/json');
       });
       onWrote(logPath);
@@ -312,7 +314,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   async function attendanceFor(path) {
     const { file, record: rec } = await load(String(path || ''));
     if (rec.error) throw new RequestError(rec.error, 'NOT_A_RECORD');
-    if (!rec.ready) throw new RequestError('This class record is not ready yet: every learner needs a clear full name and a 12-digit LRN. Fix it on KaTuroDesk first.', 'NOT_READY');
+    if (!rec.ready || !rec.learners.some((l) => l.lrn)) throw new RequestError('Attendance needs a class record with a clear full name and a 12-digit LRN for every learner. Fix it on KaTuroDesk first.', 'NOT_READY');
     const attPath = attendancePathFor(file.path);
     const exists = await fileExists(handle, attPath);
     return { file, rec, attPath, exists };
@@ -627,7 +629,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const claims = [];
     const files = await allFiles();
     for (const { test, quiz, check } of await listTests({ paths: files.map((f) => f.path), readText })) {
-      if (quiz.column && quiz.recordPath) claims.push({ testPath: test.path, path: quiz.recordPath, column: quiz.column, sheet: '' });
+      if (quiz.column && quiz.recordPath) claims.push({ testPath: test.path, path: quiz.recordPath, column: quiz.column, sheet: quiz.recordSheet || '' });
       const to = check?.recordTo;
       if (to?.path && to.column) claims.push({ testPath: test.path, path: to.path, column: to.column, sheet: to.sheet || '' });
     }
@@ -642,7 +644,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
   }
   /** The columns of a class record other tests have (on this sheet). */
   const claimedColumns = (claims, recordPath, sheet, testPath) => new Set(claims
-    .filter((c) => c.testPath !== testPath && c.path === recordPath && (!c.sheet || !sheet || c.sheet === sheet))
+    .filter((c) => c.testPath !== testPath && c.path === recordPath && sameSheet(c.sheet, sheet))
     .map((c) => c.column));
 
   /** Keeps a test's column as its own (check.json and its results file): no other test takes it, the term stays. */
@@ -668,7 +670,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
    * Where (the rule of BubbleCheck and the chat's record_quiz_scores): the record this test's scans were
    * given before, else targetFor(testPath, quiz, { record, targets }) = testSheetOf (the class's chosen
    * score sheet, else the test's own detected class record); without targetFor its own record. Never a guess.
-   * The sheet: the one given before (a late batch stays in its term), else the current term. The column: the
+   * The sheet: the one given before (a late batch stays in its term), else the test's own term, else the current one. The column: the
    * one given before, the test's own (for its own record), else the next empty Written Work column no other
    * test has (HPS = items); it is kept as the test's own at once (with its HPS, even if all were absent).
    * Backup first (writeRecord). A cell holding another score is never replaced: a conflict, told. Absent
@@ -699,14 +701,18 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     }
     if (!target) return { ...base, status: 'no_record', message: `No class record found for ${base.testName}. Choose its class's score sheet in Test Encoder → Each class's score sheet, or make the test from its class record. The results wait in 5. Checked Papers.` };
 
+    // The test's own term (chosen when it was made), also when its papers are checked in the next one.
+    const ownSheet = target === quiz.recordPath ? quiz.recordSheet || '' : '';
+    const wantedSheet = given ? given.sheet || '' : ownSheet;
     let loaded;
     try {
-      loaded = await load(target, { sheet: given?.sheet || '' });
+      loaded = await load(target, { sheet: wantedSheet });
     } catch (err) {
       return { ...base, status: 'error', recordPath: target, message: err.message };
     }
     const { file: recFile, record: rec } = loaded;
     if (rec.error) return { ...base, status: 'not_a_record', recordPath: target, message: rec.error };
+    if (ownSheet && wantedSheet && rec.sheet !== wantedSheet) return { ...base, status: 'no_column', recordPath: target, recordName: recFile.name, message: `${recFile.name} has no ${wantedSheet} sheet any more, where the scores of ${base.testName} go. The results wait until it is there again.` };
     if (!rec.ready) return { ...base, status: 'not_ready', recordPath: target, recordName: recFile.name, message: `${recFile.name} is not ready: ${rec.problems[0]?.detail || 'check its class list'}. Fix it on KaTuroDesk; the results wait until then.` };
 
     // The column: the one given before, the test's own (for its own record), else the next free Written Work.
@@ -720,7 +726,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       if (col && listedBefore) {
         const now0 = await listTests({ paths: (await allFiles()).map((f) => f.path), readText });
         const fresh = now0.some(({ test, quiz: q, check: c }) => test.path !== testPath
-          && ((q.recordPath === target && q.column === col.key) || (c?.recordTo?.path === target && c.recordTo.column === col.key && (!c.recordTo.sheet || c.recordTo.sheet === rec.sheet))));
+          && ((q.recordPath === target && q.column === col.key && sameSheet(q.recordSheet, rec.sheet)) || (c?.recordTo?.path === target && c.recordTo.column === col.key && (!c.recordTo.sheet || c.recordTo.sheet === rec.sheet))));
         if (fresh) {
           run.claims = null;
           col = pick(claimedColumns(await claimsOf(run), target, rec.sheet, testPath));
@@ -729,7 +735,9 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     }
     if (!col) return { ...base, status: 'no_column', recordPath: target, recordName: recFile.name, message: `${recFile.name} has no free Written Work column for ${base.testName} (each column belongs to one test). Add a column, or record it with the Test Encoder; the results wait until then.` };
     const label = columnLabelOf(col);
-    if (col.hps !== null && col.hps !== quiz.items) return { ...base, status: 'hps_differs', recordPath: target, recordName: recFile.name, column: label, message: `${label} in ${recFile.name} has ${col.hps} as its highest possible score, but ${base.testName} has ${quiz.items} items. Check it on KaTuroDesk.` };
+    // A highest score typed ahead (e.g. 10) with no scores under it yet takes the test's; with scores it is never changed.
+    const ownHps = col.hps === quiz.items ? undefined : quiz.items;
+    if (col.hps !== null && ownHps && (col.filled || !col.hpsCell)) return { ...base, status: 'hps_differs', recordPath: target, recordName: recFile.name, column: label, message: `${label} in ${recFile.name} has ${col.hps} as its highest possible score, but ${base.testName} has ${quiz.items} items. Check it on KaTuroDesk.` };
     const recordTo = { path: target, column: col.key, sheet: rec.sheet };
     if (!given || given.path !== target || given.column !== col.key || given.sheet !== rec.sheet) {
       await claimColumn(testPath, resultsPath, quiz, recordTo);
@@ -737,7 +745,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     }
 
     // The learners: by LRN, else by one clear name (an LRN corrected in the record since).
-    const byLrn = new Map(rec.learners.map((l) => [l.lrn, l]));
+    const byLrn = new Map(rec.learners.filter((l) => l.lrn).map((l) => [l.lrn, l]));
     const learnerOf = (r) => byLrn.get(r.lrn) || (() => { const same = rec.learners.filter((l) => normName(l.name) && normName(l.name) === normName(r.name)); return same.length === 1 ? same[0] : null; })();
     const existing = rec.scores[col.key] || {};
     const scores = [];
@@ -747,7 +755,7 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
       const l = learnerOf(r);
       if (!l) { notInRecord.push({ name: r.name, lrn: r.lrn, score: r.score }); continue; }
       const value = round2(r.score);
-      const was = existing[l.lrn];
+      const was = existing[l.id];
       if (was !== undefined && was !== value) { conflicts.push({ name: l.name, lrn: l.lrn, before: was, after: value }); continue; }
       scores.push({ lrn: l.lrn, name: l.name, score: value });
     }
@@ -757,9 +765,9 @@ export function createDeskRequestHandler({ handle, applied = memoryAppliedStore(
     const historyId = `scan:${await sha256Hex(new TextEncoder().encode(`${testPath}\n${[...ids].sort().join('\n')}`))}`;
     let res = { written: 0, unchanged: 0 };
     // Its HPS goes in with the first batch, even when every learner was absent.
-    if (scores.length || col.hps === null) {
+    if (scores.length || ownHps) {
       try {
-        res = await record({ id: historyId, path: target, column: col.key, hps: col.hps === null ? quiz.items : undefined, scores }, { name: 'Test Encoder' }, { sheet: rec.sheet });
+        res = await record({ id: historyId, path: target, column: col.key, hps: ownHps, scores }, { name: 'Test Encoder' }, { sheet: rec.sheet, newHps: true });
       } catch (err) {
         const status = err.code === 'FILE_OPEN' || err.code === 'FILE_CHANGED' ? 'locked' : 'error';
         const message = status === 'locked' ? `${recFile.name} is open in Excel (or was just changed). Close it: KaTuroDesk tries again every 5 minutes (after a restart too), or tap Try again now.` : err.message;

@@ -144,8 +144,18 @@
 .kt-rules-class select { padding: 5px 8px; font-size: 12.5px; max-width: 100%; }
 .kt-rules-warn { font-size: 12px; color: var(--neu-amber-text); }
 .kt-rules-note { margin: 8px 18px 0; font-size: 11.5px; color: var(--neu-amber-text); }
-.kt-rules-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: grid; gap: 16px; align-content: start; }
-.kt-rule-list { display: grid; gap: 8px; }
+.kt-rules-body { flex: 1; overflow-y: auto; padding: 14px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+.kt-rule-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.kt-rules-title { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em; color: var(--neu-accent-text); }
+/* The Lesson Plan Maker's list: one card for every tap of the + button; its last part says when it runs. */
+.kt-plan-add {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 14px; border-radius: 14px;
+  font-size: 13.5px; font-weight: 700; color: var(--neu-accent-text); background: var(--neu-bg); border: 2px dashed var(--neu-accent);
+}
+.kt-plan-add:hover { background: var(--neu-accent-soft); }
+.kt-plan-add span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: #ffffff; background: #2d6a4f; }
+.kt-plan-time { flex-basis: 100%; min-width: 0; display: grid; gap: 8px; }
+.kt-plan-line { flex-basis: 100%; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--neu-text-2); }
 .kt-rule-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 12px; border-radius: 12px; background: var(--neu-bg); box-shadow: var(--neu-raised-xs);
